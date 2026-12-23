@@ -80,6 +80,8 @@ pub fn sample_journal() -> Journal {
             checked: Vec::new(),
             screenshot: None,
             news: None,
+            one_r: None,
+            path: Vec::new(),
         });
     }
     journal.runs.push(Run {
@@ -88,6 +90,7 @@ pub fn sample_journal() -> Journal {
         start_ms: day0,
         name: "Oro gennaio".into(),
         saved: true,
+        account: None,
     });
     journal
 }
@@ -110,9 +113,12 @@ fn window(ui: &mut egui::Ui, state: &mut BacktestState, dashboard: bool) {
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(theme::background()))
         .show(ui, |_| {});
+    super::start::show(ui.ctx(), state);
+    super::prop::show(ui.ctx(), state);
     super::close::show(ui.ctx(), state);
     super::checklist::editor(ui.ctx(), state);
     super::review::show(ui.ctx(), state);
+    super::milestone::show(ui.ctx(), state);
 }
 
 #[test]
@@ -277,4 +283,161 @@ fn the_dashboard_header_fits_a_narrow_window() {
     if let Some(span) = span {
         assert!(span.right() <= size.x, "{span:?}");
     }
+}
+
+/// The account's sheet, a challenge's rules and bar, and the screens of its milestones.
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_the_accounts() {
+    use crate::backtest::prop::{Failure, Passed, Phase, Rule};
+    use crate::backtest::{Choice, Milestone};
+    use crate::service::shared_balance::room::Code;
+    let _restore = theme::RestoreDefaultTheme;
+    let day = 86_400_000i64;
+    // A challenge on its way: 6.1% made in two days, 0.9% lost today.
+    let challenge = || {
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("EURUSD_PRO", 1_736_787_600_000)));
+        state.choose(Choice::NewChallenge(100_000.0));
+        let run = state.run_id().unwrap();
+        for (index, r) in [3.0, 3.1, -0.9].into_iter().enumerate() {
+            let mut trade = sample_journal().trades[index].clone();
+            trade.uid += 1_000_000;
+            trade.run_id = run;
+            trade.r = r;
+            trade.one_r = Some(1_000.0);
+            trade.entry_ms = 1_736_787_600_000 + index as i64 * day;
+            trade.exit_ms = trade.entry_ms + 60_000;
+            state.journal.trades.push(trade);
+        }
+        state.observe(Vec::new(), 1_736_787_600_000 + 3 * day, &[], |_| None);
+        state
+    };
+    let passed = |phase: Phase| Milestone::Passed {
+        name: "Goat 100K".into(),
+        size: 100_000.0,
+        passed: Passed {
+            phase,
+            balance: 110_240.0,
+            trades: 14,
+            wins: 9,
+            days: 9,
+            curve: vec![100_000.0, 101_000.0, 100_200.0, 103_000.0, 102_000.0, 105_100.0, 104_000.0, 107_500.0, 106_600.0, 110_240.0],
+        },
+    };
+    let failed = Milestone::Failed {
+        name: "Goat 100K".into(),
+        size: 100_000.0,
+        phase: Phase::Two,
+        failure: Failure { rule: Rule::DailyLoss, at_ms: 0, equity: 94_860.0, floor: 95_000.0 },
+    };
+    let funded = Milestone::Funded { name: "Goat 100K".into(), size: 100_000.0 };
+    for (name, light, seconds) in [
+        ("start-alone-dark", false, 0.0),
+        ("start-alone-light", true, 0.0),
+        ("start-going-dark", false, 0.0),
+        ("start-friend-dark", false, 0.0),
+        ("start-friend-light", true, 0.0),
+        ("prop-rules-dark", false, 0.0),
+        ("prop-bar-dark", false, 0.0),
+        ("prop-bar-light", true, 0.0),
+        ("room-bar-dark", false, 0.0),
+        ("milestone-climb-dark", false, 0.8),
+        ("milestone-one-dark", false, 3.1),
+        ("milestone-two-light", true, 3.1),
+        ("milestone-funded-dark", false, 3.1),
+        ("milestone-failed-dark", false, 3.1),
+    ] {
+        // DEGENVIEW_GALLERY_ONLY=start draws those alone, so several can be drawn at once.
+        if std::env::var("DEGENVIEW_GALLERY_ONLY").is_ok_and(|only| !name.starts_with(&only)) {
+            continue;
+        }
+        let mut state = challenge();
+        match name {
+            _ if name.starts_with("start-alone") || name.starts_with("start-friend") => {
+                state = BacktestState::with_journal(Journal::default());
+                state.follow(Some(("EURUSD_PRO", 1_736_787_600_000)));
+                let start = state.choosing.as_mut().unwrap();
+                if name.contains("friend") { start.show_friend() } else { start.light_challenge() }
+            }
+            "start-going-dark" => state.choosing = Some(super::start::StartState::of(&state)),
+            "prop-rules-dark" => state.showing_rules = true,
+            "room-bar-dark" => state.choose(Choice::Room(Code::new(10_000.0))),
+            "milestone-climb-dark" | "milestone-one-dark" => state.milestones.push_back(passed(Phase::One)),
+            "milestone-two-light" => state.milestones.push_back(passed(Phase::Two)),
+            "milestone-funded-dark" => state.milestones.push_back(funded.clone()),
+            "milestone-failed-dark" => state.milestones.push_back(failed.clone()),
+            _ => {}
+        }
+        state.review = None;
+        let bar = name.contains("bar");
+        let mut screen = Screen::new(Vec2::new(1440.0, if bar { 160.0 } else { 860.0 }));
+        screen.ctx.set_theme(if light { egui::ThemePreference::Light } else { egui::ThemePreference::Dark });
+        let mut last = None;
+        state.milestone_since = Some(-seconds);
+        for _ in 0..4 {
+            last = Some(screen.run(vec![], |ui| window(ui, &mut state, false)));
+        }
+        screen.save(name, last.unwrap());
+    }
+}
+
+/// The account's sheet by mouse and keyboard: a balance typed, a challenge, a friend's code, and the
+/// screen of a challenge lost.
+#[test]
+fn an_account_is_chosen_by_clicking_and_typing() {
+    use crate::backtest::Milestone;
+    use crate::backtest::journal::RunAccount;
+    use crate::backtest::prop::{Failure, Phase, Rule};
+    use crate::service::shared_balance::room::Code;
+    use crate::ui::render_tests::Clicker;
+    let mut clicks = Clicker::new(Vec2::new(1440.0, 900.0));
+    let mut state = BacktestState::with_journal(Journal::default());
+    let typed = |text: &str| vec![egui::Event::Text(text.to_owned())];
+    let settle = |clicks: &mut Clicker, state: &mut BacktestState| {
+        for _ in 0..3 {
+            clicks.frame(vec![], &mut |ui| window(ui, state, false));
+        }
+    };
+
+    state.follow(Some(("EURUSD_PRO", 60)));
+    settle(&mut clicks, &mut state);
+    clicks.click_text("Altro saldo", &mut |ui| window(ui, &mut state, false));
+    clicks.frame(typed("100"), &mut |ui| window(ui, &mut state, false));
+    settle(&mut clicks, &mut state);
+    clicks.click_text("Inizia", &mut |ui| window(ui, &mut state, false));
+    assert_eq!(state.run_account(), Some(&RunAccount::Broker { start: 100.0 }));
+    assert!(state.choosing.is_none());
+
+    state.follow(Some(("EURUSD_PRO", 120)));
+    settle(&mut clicks, &mut state);
+    let tile = clicks.rects_of("25.000 $")[1].center();
+    clicks.click_at(tile, &mut |ui| window(ui, &mut state, false));
+    settle(&mut clicks, &mut state);
+    assert!(clicks.words().iter().any(|word| word == "Obiettivo di profitto"), "its rules show");
+    clicks.click_text("Inizia", &mut |ui| window(ui, &mut state, false));
+    assert_eq!(state.account_name(), "Goat 25K");
+
+    state.follow(Some(("EURUSD_PRO", 180)));
+    settle(&mut clicks, &mut state);
+    clicks.click_text("Con un amico", &mut |ui| window(ui, &mut state, false));
+    settle(&mut clicks, &mut state);
+    clicks.click_text("K7P4-9QXM-2LTC-10000", &mut |ui| window(ui, &mut state, false));
+    let code = Code::new(5_000.0).text();
+    clicks.frame(typed(&code), &mut |ui| window(ui, &mut state, false));
+    settle(&mut clicks, &mut state);
+    clicks.click_text("Inizia", &mut |ui| window(ui, &mut state, false));
+    assert_eq!(state.run_account(), Some(&RunAccount::Shared { room: code }));
+    assert_eq!(state.account().balance, 5_000.0);
+
+    state.milestones.push_back(Milestone::Failed {
+        name: "Goat 10K".into(),
+        size: 10_000.0,
+        phase: Phase::One,
+        failure: Failure { rule: Rule::MaxLoss, at_ms: 0, equity: 9_000.0, floor: 9_000.0 },
+    });
+    settle(&mut clicks, &mut state);
+    clicks.click_text("Riprova da capo", &mut |ui| window(ui, &mut state, false));
+    assert_eq!((state.account_name().as_str(), state.account().balance), ("Goat 10K", 10_000.0));
+    assert!(state.milestones.is_empty());
 }

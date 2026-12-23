@@ -9,9 +9,10 @@ use crate::backtest::session::{self, Session};
 use crate::backtest::trade::{Levels, pip_size};
 use crate::backtest::journal::Journal;
 use crate::backtest::ui::controls::{self, ControlsAction, ControlsInput};
-use crate::backtest::ui::{balance, checklist, close, dashboard, review};
+use crate::backtest::ui::{balance, checklist, close, dashboard, milestone, prop, review, start};
 use crate::backtest::{Observed, Request};
 use crate::model::{ClockCommand, Geometry};
+use crate::service::notify::Notify;
 use crate::ui;
 use eframe::egui;
 
@@ -25,6 +26,16 @@ impl ChartWorkspace {
             None
         };
         self.backtest.follow(run);
+        let said = self.backtest.meet(|| {
+            let ctx = ctx.clone();
+            Notify::new(move || ctx.request_repaint())
+        });
+        if let Some(said) = said {
+            self.say(said, false);
+        }
+        if self.backtest.choosing.is_some() {
+            self.replay.engine_mut().apply(ClockCommand::Pause);
+        }
         if run.is_none() {
             self.mark_trades();
             return;
@@ -108,6 +119,9 @@ impl ChartWorkspace {
         });
         // Before the pictures of the trades that closed, which show it.
         self.mark_trades();
+        if self.backtest.take_pause() {
+            self.replay.engine_mut().apply(ClockCommand::Pause);
+        }
         let closed = self.backtest.take_just_closed();
         if closed.is_empty() {
             return;
@@ -186,12 +200,16 @@ impl ChartWorkspace {
         }
     }
 
-    /// What floats over the window: the checklist of a trade that closed, the checklist's editor
+    /// What floats over the window: the choice of the account, a challenge's rules and milestones,
+    /// the checklist of a trade that closed, the checklist's editor
     /// and the dialog of a backtest that ended.
     pub(super) fn show_backtest_overlays(&mut self, ctx: &egui::Context) {
+        start::show(ctx, &mut self.backtest);
+        prop::show(ctx, &mut self.backtest);
         close::show(ctx, &mut self.backtest);
         checklist::editor(ctx, &mut self.backtest);
         review::show(ctx, &mut self.backtest);
+        milestone::show(ctx, &mut self.backtest);
     }
 
     /// Custom build: the replay's floating controls over the charts while a replay runs. They

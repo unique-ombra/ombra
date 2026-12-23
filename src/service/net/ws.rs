@@ -10,6 +10,7 @@ use std::net::TcpStream;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
@@ -38,6 +39,25 @@ pub fn connect(
     let (stream, route) = dial(host, port)?;
     let (mut socket, _) =
         tungstenite::client_tls(url, stream).map_err(|error| error.to_string())?;
+    configure(&mut socket).map_err(|error| error.to_string())?;
+    Ok((socket, route))
+}
+
+/// [`connect`] for a server that wants the protocol spoken over the socket named (`mqtt`).
+pub fn connect_speaking(
+    protocol: &'static str,
+    url: &str,
+    host: &str,
+    port: u16,
+) -> Result<(WebSocket<MaybeTlsStream<TcpStream>>, Route), String> {
+    let mut request = url.into_client_request().map_err(|error| error.to_string())?;
+    request.headers_mut().insert(
+        "Sec-WebSocket-Protocol",
+        tungstenite::http::HeaderValue::from_static(protocol),
+    );
+    let (stream, route) = dial(host, port)?;
+    let (mut socket, _) =
+        tungstenite::client_tls(request, stream).map_err(|error| error.to_string())?;
     configure(&mut socket).map_err(|error| error.to_string())?;
     Ok((socket, route))
 }

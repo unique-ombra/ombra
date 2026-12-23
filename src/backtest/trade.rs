@@ -74,6 +74,12 @@ pub struct PartialFill {
     pub fraction: f64,
 }
 
+/// An hour of an open trade: when its first bar opened, the lowest the whole position stood at in it
+/// and where it stood when it ended, in R. A prop account is judged on its equity, open trades
+/// included, and days later ([`super::prop`]).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct Stretch(pub i64, pub f32, pub f32);
+
 /// What the trade did up to the replay's position.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Evaluation {
@@ -94,6 +100,8 @@ pub struct Evaluation {
     pub last_close: f64,
     /// The parts closed before the rest, oldest first.
     pub partials: Vec<PartialFill>,
+    /// Hour by hour while it was open.
+    pub path: Vec<Stretch>,
     /// One R in price: entry to stop as drawn when it filled. A gap that fills it elsewhere does
     /// not change it, since the size was chosen on the levels drawn.
     risk: f64,
@@ -114,6 +122,7 @@ impl Evaluation {
             mae_r: 0.0,
             last_close: levels.entry,
             partials: Vec::new(),
+            path: Vec::new(),
             risk: (levels.entry - levels.stop).abs(),
         }
     }
@@ -338,6 +347,7 @@ pub fn play(
                 ExitKind::Stop
             };
             note_excursion(&mut evaluation, sign, risk, price, price);
+            note_stretch(&mut evaluation, sign, bar.open_time, price, price);
             evaluation.status = Status::Closed {
                 kind,
                 at_ms: bar.open_time,
@@ -354,6 +364,7 @@ pub fn play(
                 levels.target
             };
             note_excursion(&mut evaluation, sign, risk, price, worst);
+            note_stretch(&mut evaluation, sign, bar.open_time, worst, price);
             evaluation.status = Status::Closed {
                 kind: ExitKind::Target,
                 at_ms: bar.open_time,
@@ -362,6 +373,7 @@ pub fn play(
             return evaluation;
         }
         note_excursion(&mut evaluation, sign, risk, best, worst);
+        note_stretch(&mut evaluation, sign, bar.open_time, worst, bar.close);
         evaluation.last_close = bar.close;
     }
     if evaluation.status == Status::Open {
@@ -416,6 +428,26 @@ fn note_excursion(evaluation: &mut Evaluation, sign: f64, risk: f64, best: f64, 
     let fill = evaluation.fill_price;
     evaluation.mfe_r = evaluation.mfe_r.max((best - fill) * sign / risk);
     evaluation.mae_r = evaluation.mae_r.min((worst - fill) * sign / risk);
+}
+
+/// Adds a bar opening at `at_ms` to the hour it is in: the price went as low as `worst` and ended
+/// at `last`.
+fn note_stretch(evaluation: &mut Evaluation, sign: f64, at_ms: i64, worst: f64, last: f64) {
+    const HOUR_MS: i64 = 3_600_000;
+    if evaluation.risk <= 0.0 {
+        return;
+    }
+    let of = |price: f64| (price - evaluation.fill_price) * sign / evaluation.risk;
+    let taken: f64 = evaluation.partials.iter().map(|fill| fill.fraction * of(fill.price)).sum();
+    let left = evaluation.remaining();
+    let (low, last) = ((taken + left * of(worst)) as f32, (taken + left * of(last)) as f32);
+    match evaluation.path.last_mut() {
+        Some(hour) if hour.0.div_euclid(HOUR_MS) == at_ms.div_euclid(HOUR_MS) => {
+            hour.1 = hour.1.min(low);
+            hour.2 = last;
+        }
+        _ => evaluation.path.push(Stretch(at_ms, low, last)),
+    }
 }
 
 /// How near the entry, as a share of the risk, a stop moved by hand counts as break-even.

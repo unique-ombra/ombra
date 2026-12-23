@@ -50,7 +50,19 @@ pub fn r_text(r: f64) -> String {
 }
 
 /// Custom build: an amount of the simulated account, signed, with thousands: `+1.234 $`.
+/// Under a thousand the cents show too, where there are any: a small account moves by them.
 pub fn money_text(value: f64, signed: bool) -> String {
+    let cents = (value.abs() * 100.0).round() as i64;
+    if cents < 100_000 && cents % 100 != 0 {
+        let sign = if value < 0.0 {
+            "-"
+        } else if signed {
+            "+"
+        } else {
+            ""
+        };
+        return format!("{sign}{},{:02} $", cents / 100, cents % 100);
+    }
     let rounded = value.round();
     let digits = format!("{}", rounded.abs() as i64);
     let mut grouped = String::new();
@@ -726,6 +738,9 @@ mod tests {
         assert_eq!(super::money_text(1234.4, true), "+1.234 $");
         assert_eq!(super::money_text(-250.0, true), "-250 $");
         assert_eq!(super::money_text(10_000.0, false), "10.000 $");
-        assert_eq!(super::money_text(0.2, true), "0 $");
+        assert_eq!(super::money_text(0.2, true), "+0,20 $");
+        assert_eq!(super::money_text(-0.001, true), "0 $");
+        assert_eq!(super::money_text(-7.456, true), "-7,46 $");
+        assert_eq!(super::money_text(999.999, false), "1.000 $");
     }
 }

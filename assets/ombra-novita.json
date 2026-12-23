@@ -1,5 +1,21 @@
 [
   {
+    "number": 202612231834,
+    "version": "2026.12.23-6",
+    "date": "2026-12-23",
+    "new": [
+      "A ogni inizio backtest scegli il saldo: 500, 1.000, 5.000, 10.000, 25.000, 50.000, 100.000 oppure la cifra che vuoi tu.",
+      "Conti prop firm con le regole di Goat Funded, sfida Standard in 2 fasi, da 5.000, 10.000, 25.000 e 100.000. Sotto il grafico vedi obiettivo, perdita di oggi, perdita massima e giorni in profitto.",
+      "La sfida continua da un backtest all'altro: passata la fase 1 giochi la fase 2, poi il conto funded. A ogni traguardo c'è una schermata tutta sua, anche quando la perdi.",
+      "Backtest con un amico a saldo condiviso, tra Mac e Windows: uno crea la stanza, l'altro entra con il codice. Grafici e trade restano di ognuno, solo il saldo è in comune. Serve questa versione a tutti e due.",
+      "In Conto puoi cambiare conto a metà: i trade già fatti restano nel backtest di prima."
+    ],
+    "fixed": [
+      "Cambiare il rischio non ricalcola più i trade già entrati: ognuno vale il rischio che aveva all'entrata.",
+      "Sotto i 1.000 $ gli importi mostrano anche i centesimi."
+    ]
+  },
+  {
     "number": 202612231726,
     "version": "2026.12.23-5",
     "date": "2026-12-23",

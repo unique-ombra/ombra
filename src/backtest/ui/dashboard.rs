@@ -85,7 +85,10 @@ pub fn show(ui: &mut Ui, state: &mut BacktestState) {
     filters(ui, state, &trades);
     kit::divider(ui);
     let risk = state.journal.settings.risk_percent;
-    let balance = state.journal.settings.balance;
+    let balance = match state.dashboard.run {
+        Some(run) => state.journal.start_of(run),
+        None => state.journal.settings.balance,
+    };
     egui::ScrollArea::vertical()
         .id_salt("backtest_dashboard_body")
         .auto_shrink([false, false])

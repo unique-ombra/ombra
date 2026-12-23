@@ -91,6 +91,17 @@ pub fn session_at(ms: i64) -> Session {
     Session::of_hour(new_york().to_datetime(at).hour())
 }
 
+/// The trading day `ms` belongs to where a day ends at 17:00 in New York, as prop firms count it.
+pub fn trading_day(ms: i64) -> Option<jiff::civil::Date> {
+    let at = Timestamp::from_millisecond(ms).ok()?;
+    let local = new_york().to_datetime(at);
+    if local.hour() >= 17 {
+        local.date().tomorrow().ok()
+    } else {
+        Some(local.date())
+    }
+}
+
 /// The hour (0–23) and weekday (0 = Monday) of `ms` on this Mac's clock.
 pub fn local_hour_and_weekday(ms: i64) -> (usize, usize) {
     let Some(local) = local_datetime(ms) else {

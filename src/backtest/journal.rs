@@ -5,7 +5,9 @@
 use degenview_market_core::market::custom;
 use super::session::Session;
 use super::strategy::{ChecklistMark, Strategy};
-use super::trade::ExitKind;
+use super::prop::Challenge;
+use super::trade::{ExitKind, Stretch};
+use crate::service::shared_balance::room::{Code, Share};
 use crate::model::forecast::position::Side;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -57,6 +59,13 @@ pub struct TradeRecord {
     /// ([`crate::backtest::news::around`]); `None` when no calendar was there to look in.
     #[serde(default)]
     pub news: Option<Vec<String>>,
+    /// What 1R was worth when it filled, in money: the risk of then on the balance of then. `None`
+    /// for trades of before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one_r: Option<f64>,
+    /// Where it stood hour by hour, kept for a prop challenge only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<Stretch>,
 }
 
 /// A part of a trade closed before the rest.
@@ -113,6 +122,42 @@ impl Default for Settings {
     }
 }
 
+/// The account a replay is played on.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RunAccount {
+    /// A broker's account starting at `start`.
+    Broker { start: f64 },
+    /// A prop firm's challenge ([`Journal::challenges`]), which goes on from replay to replay.
+    Prop { challenge: u64 },
+    /// A balance shared with a friend ([`Journal::rooms`]), which goes on too.
+    Shared { room: String },
+}
+
+/// A balance shared with a friend: the room, who I am in it and what was last heard there.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Room {
+    pub code: String,
+    pub me: u64,
+    /// The last share I told, so the next is newer.
+    #[serde(default)]
+    pub seq: u64,
+    #[serde(default)]
+    pub friends: Vec<Share>,
+}
+
+impl Room {
+    /// The balance it started at.
+    pub fn start(&self) -> f64 {
+        Code::parse(&self.code).map_or(DEFAULT_BALANCE, |code| code.start())
+    }
+
+    /// What the friends' trades made of it.
+    pub fn friends_net(&self) -> f64 {
+        self.friends.iter().map(|share| share.net).sum()
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Journal {
@@ -122,6 +167,10 @@ pub struct Journal {
     pub runs: Vec<Run>,
     /// The checklist shown on the charts.
     pub strategy: Strategy,
+    /// The account chosen last, offered first.
+    pub account: Option<RunAccount>,
+    pub challenges: Vec<Challenge>,
+    pub rooms: Vec<Room>,
     /// The save this copy was read at or wrote.
     #[serde(skip)]
     generation: u64,
@@ -144,6 +193,9 @@ pub struct Run {
     /// Kept when it ended. A run still going, or ended while the app closed, is not yet.
     #[serde(default = "kept")]
     pub saved: bool,
+    /// `None` for runs of before the account was chosen: the settings' balance.
+    #[serde(default)]
+    pub account: Option<RunAccount>,
 }
 
 fn kept() -> bool {
@@ -320,6 +372,32 @@ impl Journal {
         before != self.trades.len()
     }
 
+    pub fn challenge(&self, id: u64) -> Option<&Challenge> {
+        self.challenges.iter().find(|challenge| challenge.id == id)
+    }
+
+    pub fn room(&self, code: &str) -> Option<&Room> {
+        self.rooms.iter().find(|room| room.code == code)
+    }
+
+    /// The trades taken on `account`, in every run on it.
+    pub fn trades_on<'a>(&'a self, account: &'a RunAccount) -> impl Iterator<Item = &'a TradeRecord> {
+        self.trades.iter().filter(move |trade| {
+            self.run(trade.run_id).is_some_and(|run| run.account.as_ref() == Some(account))
+        })
+    }
+
+    /// The balance run `id` started at.
+    pub fn start_of(&self, id: u64) -> f64 {
+        match self.run(id).and_then(|run| run.account.as_ref()) {
+            Some(RunAccount::Broker { start }) => Some(*start),
+            Some(RunAccount::Prop { challenge }) => self.challenge(*challenge).map(|found| found.size),
+            Some(RunAccount::Shared { room }) => self.room(room).map(Room::start),
+            None => None,
+        }
+        .unwrap_or(self.settings.balance)
+    }
+
     pub fn run(&self, id: u64) -> Option<&Run> {
         self.runs.iter().find(|run| run.id == id)
     }
@@ -410,6 +488,7 @@ mod tests {
             start_ms: 0,
             name: name.into(),
             saved: true,
+            account: None,
         });
         journal
     }

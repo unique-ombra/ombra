@@ -9,10 +9,15 @@
 //! replay ends, its trades are kept or discarded at the person's choice ([`Review`]). Every time a
 //! trade closes (TP, SL, break-even) the replay pauses, a picture of its chart is saved and a sheet
 //! asks for the strategy checklist ([`strategy`], [`ui::close`]); "Salva nel journal" files it.
+//!
+//! Every replay is played on an account, chosen as it starts ([`ui::start`]): a broker's with any
+//! balance, a prop firm's challenge ([`prop`]) or a balance shared with a friend
+//! ([`crate::service::shared_balance`]). The last two go on from one replay to the next.
 
 pub mod insights;
 pub mod journal;
 pub mod news;
+pub mod prop;
 pub mod session;
 pub mod stats;
 pub mod strategy;
@@ -22,8 +27,12 @@ pub mod ui;
 use crate::model::drawings::synced::FIRST_ID;
 use crate::model::forecast::position::{Side, TradeMark};
 use crate::service::calendar_news;
+use crate::service::notify::Notify;
+use crate::service::shared_balance::Link;
+use crate::service::shared_balance::room::{Code, Share};
 use degenview_market_core::Kline;
-use journal::{Journal, PartialRecord, Run, TradeRecord};
+use journal::{Journal, PartialRecord, Room, Run, RunAccount, TradeRecord};
+use prop::{Challenge, Failure, Passed, Phase, Play, Standing};
 use std::collections::{HashSet, VecDeque};
 use strategy::{ChecklistMark, Ticks};
 use trade::{Checkpoint, Evaluation, Levels, ManualActions, Status};
@@ -68,6 +77,8 @@ pub struct Tracked {
     /// again, and its buttons back, once it does.
     pub frozen: bool,
     pub evaluation: Evaluation,
+    /// What 1R is worth in money, set as it fills: the risk chosen then on the balance of then.
+    pub one_r: Option<f64>,
     /// Where it stood when it was drawn and each time its bars changed, oldest first: it is
     /// played on from the last.
     checkpoints: Vec<Checkpoint>,
@@ -105,6 +116,7 @@ impl Tracked {
             moment_ms,
             frozen: seen.frozen,
             evaluation: Evaluation::waiting(seen.levels),
+            one_r: None,
             checkpoints: Vec::new(),
             played: None,
             recent: Vec::new(),
@@ -173,6 +185,19 @@ impl Tracked {
         })
     }
 
+    /// It as a challenge sees it; `None` before it fills.
+    fn as_play(&self, run: u64) -> Option<Play<'_>> {
+        Some(Play {
+            run,
+            uid: self.uid,
+            entry_ms: self.evaluation.fill_ms?,
+            exit_ms: None,
+            r: self.evaluation.r(self.side)?,
+            one_r: self.one_r?,
+            path: &self.evaluation.path,
+        })
+    }
+
     fn record(&self, run_id: u64, calendar: &[calendar_news::News]) -> Option<TradeRecord> {
         let Status::Closed { kind, at_ms, price } = self.evaluation.status else {
             return None;
@@ -226,6 +251,8 @@ impl Tracked {
                 fill_ms,
                 evaluation.fill_end_ms,
             ),
+            one_r: self.one_r,
+            path: Vec::new(),
         })
     }
 }
@@ -260,6 +287,25 @@ pub struct Account {
     pub open: Option<f64>,
     pub trades: usize,
     pub win_rate: Option<f64>,
+}
+
+/// The account picked for a replay.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Choice {
+    Broker(f64),
+    /// A new challenge of this size.
+    NewChallenge(f64),
+    Challenge(u64),
+    /// A room, new or a friend's.
+    Room(Code),
+}
+
+/// Something a challenge has come to, told once ([`ui::milestone`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Milestone {
+    Passed { name: String, size: f64, passed: Passed },
+    Funded { name: String, size: f64 },
+    Failed { name: String, size: f64, phase: Phase, failure: Failure },
 }
 
 /// A replay that ended with trades: keep them under a name, or throw them away.
@@ -306,6 +352,21 @@ pub struct BacktestState {
     pub closing: VecDeque<u64>,
     /// Trades that closed this frame: (chart, trade), for their picture.
     just_closed: Vec<(u64, u64)>,
+    /// The account of the replay that just started is being chosen.
+    pub choosing: Option<ui::start::StartState>,
+    /// The challenge's rules are shown.
+    pub showing_rules: bool,
+    /// The challenge being played, as its trades leave it.
+    standing: Option<Standing>,
+    /// The moment the replay has reached.
+    moment_ms: Option<i64>,
+    pub milestones: VecDeque<Milestone>,
+    /// When the first of [`Self::milestones`] came up, on the frame clock.
+    pub milestone_since: Option<f64>,
+    /// The room of the shared balance being played.
+    link: Option<Link>,
+    /// The replay is to stop: something happened to the account.
+    pause: bool,
 }
 
 impl Default for BacktestState {
@@ -338,6 +399,14 @@ impl BacktestState {
             review: None,
             closing: VecDeque::new(),
             just_closed: Vec::new(),
+            choosing: None,
+            showing_rules: false,
+            standing: None,
+            moment_ms: None,
+            milestones: VecDeque::new(),
+            milestone_since: None,
+            link: None,
+            pause: false,
         }
     }
 
@@ -349,6 +418,9 @@ impl BacktestState {
         for id in &open {
             if self.journal.trades_of(*id).next().is_none() {
                 self.journal.discard_run(*id);
+                changed = true;
+            } else if self.goes_on(*id) {
+                self.keep_part(*id);
                 changed = true;
             }
         }
@@ -365,13 +437,33 @@ impl BacktestState {
 
     /// The run `id` ended: asked about when it holds trades, else forgotten.
     fn ended(&mut self, id: u64) {
-        if self.journal.trades_of(id).next().is_some() {
+        if self.journal.trades_of(id).next().is_some() && self.goes_on(id) {
+            self.keep_part(id);
+            self.journal.save();
+        } else if self.journal.trades_of(id).next().is_some() {
             let name = self.journal.run(id).map(Run::label).unwrap_or_default();
             self.review = Some(Review { run_id: id, name });
         } else {
             self.journal.discard_run(id);
             self.journal.save();
         }
+    }
+
+    /// Whether the account of run `id` lives on after it: a challenge or a shared balance. Its trades
+    /// are part of the balance, so they are kept without asking.
+    fn goes_on(&self, id: u64) -> bool {
+        matches!(
+            self.journal.run(id).and_then(|run| run.account.as_ref()),
+            Some(RunAccount::Prop { .. } | RunAccount::Shared { .. })
+        )
+    }
+
+    fn keep_part(&mut self, id: u64) {
+        let Some(run) = self.journal.run(id) else {
+            return;
+        };
+        let name = format!("{} · {}", self.account_name_of(run.account.as_ref()), run.label());
+        self.journal.keep_run(id, &name);
     }
 
     /// Keeps or discards the run under review.
@@ -403,7 +495,10 @@ impl BacktestState {
             if let Some((id, _, _)) = self.run.take() {
                 self.tracked.clear();
                 self.ignored.clear();
+                self.choosing = None;
+                self.showing_rules = false;
                 self.ended(id);
+                self.stand();
             }
             return;
         };
@@ -414,9 +509,25 @@ impl BacktestState {
         if same {
             return;
         }
-        if let Some((previous, _, _)) = self.run.take() {
+        let mut account = self.offered_account();
+        let mut asked = true;
+        if let Some((previous, _, start)) = self.run.take() {
+            // Another market from the same start goes on with the account it had.
+            if start == start_ms
+                && let Some(same) = self.journal.run(previous).and_then(|run| run.account.clone())
+            {
+                account = same;
+                asked = false;
+            }
             self.ended(previous);
         }
+        self.begin_run(symbol, start_ms, account);
+        if asked {
+            self.choosing = Some(ui::start::StartState::of(self));
+        }
+    }
+
+    fn begin_run(&mut self, symbol: &str, start_ms: i64, account: RunAccount) {
         let id = new_uid();
         self.run = Some((id, symbol.to_owned(), start_ms));
         self.fresh = true;
@@ -428,10 +539,259 @@ impl BacktestState {
             start_ms,
             name: String::new(),
             saved: false,
+            account: Some(account),
         });
+        self.moment_ms = Some(start_ms);
         // Written at once: another window's save reloads every journal from the file, and a run
         // only in memory would be lost then.
         self.journal.save();
+        self.stand();
+    }
+
+    /// The account to start on when none is chosen: the last one, while it can be gone on with.
+    fn offered_account(&self) -> RunAccount {
+        let last = self.journal.account.clone().filter(|account| match account {
+            RunAccount::Broker { start } => *start > 0.0,
+            RunAccount::Prop { challenge } => self
+                .journal
+                .challenge(*challenge)
+                .is_some_and(|found| !found.closed && self.standing_of(found).failed.is_none()),
+            RunAccount::Shared { room } => self.journal.room(room).is_some(),
+        });
+        last.unwrap_or(RunAccount::Broker { start: self.journal.settings.balance })
+    }
+
+    /// Plays the replay running now on the account of `choice`: from its next trade when it has
+    /// none yet, else as a new backtest, the trades before staying with the account they were on.
+    pub fn choose(&mut self, choice: Choice) {
+        self.choosing = None;
+        self.journal.refresh();
+        let account = match choice {
+            Choice::Broker(start) => {
+                self.journal.settings.balance = start;
+                RunAccount::Broker { start }
+            }
+            Choice::NewChallenge(size) => {
+                let id = new_uid();
+                self.journal.challenges.push(Challenge {
+                    id,
+                    size,
+                    celebrated: 0,
+                    told_failed: false,
+                    closed: false,
+                });
+                RunAccount::Prop { challenge: id }
+            }
+            Choice::Challenge(id) => RunAccount::Prop { challenge: id },
+            Choice::Room(code) => {
+                let code = code.text();
+                if self.journal.room(&code).is_none() {
+                    self.journal.rooms.push(Room {
+                        code: code.clone(),
+                        me: new_uid() ^ random(),
+                        seq: 0,
+                        friends: Vec::new(),
+                    });
+                }
+                RunAccount::Shared { room: code }
+            }
+        };
+        self.journal.account = Some(account.clone());
+        let Some((id, symbol, start_ms)) = self.run.clone() else {
+            self.journal.save();
+            return;
+        };
+        if self.journal.run(id).is_some_and(|run| run.account.as_ref() == Some(&account)) {
+            self.journal.save();
+        } else if self.journal.trades_of(id).next().is_none() && self.tracked.is_empty() {
+            if let Some(run) = self.journal.runs.iter_mut().find(|run| run.id == id) {
+                run.account = Some(account);
+            }
+            self.journal.save();
+        } else {
+            self.closing.clear();
+            self.run = None;
+            self.ended(id);
+            self.begin_run(&symbol, start_ms, account);
+        }
+        self.stand();
+    }
+
+    /// The account of the replay running now.
+    pub fn run_account(&self) -> Option<&RunAccount> {
+        self.journal.run(self.run_id()?)?.account.as_ref()
+    }
+
+    pub fn account_name(&self) -> String {
+        self.account_name_of(self.run_account())
+    }
+
+    fn account_name_of(&self, account: Option<&RunAccount>) -> String {
+        match account {
+            Some(RunAccount::Prop { challenge }) => {
+                self.journal.challenge(*challenge).map_or_else(String::new, Challenge::name)
+            }
+            Some(RunAccount::Shared { .. }) => "Con un amico".to_owned(),
+            Some(RunAccount::Broker { .. }) | None => "Conto broker".to_owned(),
+        }
+    }
+
+    /// Where `challenge` stands from the trades filed.
+    pub fn standing_of(&self, challenge: &Challenge) -> Standing {
+        let account = RunAccount::Prop { challenge: challenge.id };
+        let plays: Vec<Play> = self.journal.trades_on(&account).filter_map(filed_play).collect();
+        prop::standing(challenge.size, &plays, None)
+    }
+
+    /// The challenge being played, the trades open now included.
+    pub fn standing(&self) -> Option<&Standing> {
+        self.standing.as_ref()
+    }
+
+    /// Works out again where the challenge being played stands, and what it has come to.
+    fn stand(&mut self) {
+        let challenge = match self.run_account() {
+            Some(RunAccount::Prop { challenge }) => self.journal.challenge(*challenge).cloned(),
+            _ => None,
+        };
+        let (Some(run), Some(challenge)) = (self.run_id(), challenge) else {
+            self.standing = None;
+            return;
+        };
+        let account = RunAccount::Prop { challenge: challenge.id };
+        let mut plays: Vec<Play> = self.journal.trades_on(&account).filter_map(filed_play).collect();
+        plays.extend(
+            self.tracked
+                .iter()
+                .filter(|trade| trade.evaluation.status == Status::Open)
+                .filter_map(|trade| trade.as_play(run)),
+        );
+        let now = self.moment_ms.map(|moment| (run, moment));
+        let standing = prop::standing(challenge.size, &plays, now);
+        self.tell(&challenge, &standing);
+        self.standing = Some(standing);
+    }
+
+    /// Raises the screens of the phases passed, or of the failure, not told yet. One taken back by
+    /// a step back is told again when it comes again.
+    fn tell(&mut self, challenge: &Challenge, standing: &Standing) {
+        let mut told = challenge.clone();
+        let (name, size) = (challenge.name(), challenge.size);
+        for passed in standing.passed.iter().skip(told.celebrated) {
+            self.milestones.push_back(Milestone::Passed { name: name.clone(), size, passed: passed.clone() });
+            if passed.phase == Phase::Two {
+                self.milestones.push_back(Milestone::Funded { name: name.clone(), size });
+            }
+            self.pause = true;
+        }
+        if standing.passed.len() < told.celebrated {
+            self.milestones.clear();
+        }
+        told.celebrated = standing.passed.len();
+        match standing.failed {
+            Some(failure) if !told.told_failed => {
+                told.told_failed = true;
+                self.milestones.push_back(Milestone::Failed { name, size, phase: standing.phase, failure });
+                self.pause = true;
+            }
+            None if told.told_failed => {
+                told.told_failed = false;
+                self.milestones.retain(|milestone| !matches!(milestone, Milestone::Failed { .. }));
+            }
+            _ => {}
+        }
+        if told != *challenge
+            && let Some(kept) = self.journal.challenges.iter_mut().find(|kept| kept.id == told.id)
+        {
+            *kept = told;
+            self.journal.save();
+        }
+    }
+
+    /// The replay is to stop now.
+    pub fn take_pause(&mut self) -> bool {
+        std::mem::take(&mut self.pause)
+    }
+
+    /// Puts challenge `id` away: it is no longer offered. Its trades stay.
+    pub fn put_away(&mut self, id: u64) {
+        self.journal.refresh();
+        if let Some(challenge) = self.journal.challenges.iter_mut().find(|found| found.id == id) {
+            challenge.closed = true;
+            self.journal.save();
+        }
+    }
+
+    /// Keeps up with the friend of a shared balance: enters and leaves its room with the replay,
+    /// tells it what my trades made and takes in theirs. What to say to the person, when a friend's
+    /// trade changed the balance.
+    pub fn meet(&mut self, notify: impl FnOnce() -> Notify) -> Option<String> {
+        let code = match self.run_account() {
+            Some(RunAccount::Shared { room }) => room.clone(),
+            _ => {
+                self.link = None;
+                return None;
+            }
+        };
+        let mine = self.my_net(&code);
+        let index = self.journal.rooms.iter().position(|room| room.code == code)?;
+        let room = &mut self.journal.rooms[index];
+        let entered = self.link.as_ref().is_none_or(|link| link.code.text() != code);
+        if entered {
+            self.link = Some(Link::open(&Code::parse(&code)?, room.me, notify()));
+        }
+        let link = self.link.as_ref()?;
+        if entered || link.said() != Some(mine) {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as u64);
+            // Later than the last one, even with the clock set back.
+            room.seq = now.max(room.seq + 1);
+            link.say(Share { from: room.me, seq: room.seq, net: mine.0, trades: mine.1 });
+        }
+        let (before, known) = (room.friends_net(), !room.friends.is_empty());
+        let mut changed = false;
+        for share in link.shares() {
+            match room.friends.iter_mut().find(|friend| friend.from == share.from) {
+                Some(friend) if share.seq > friend.seq => {
+                    changed |= (friend.net, friend.trades) != (share.net, share.trades);
+                    *friend = share;
+                }
+                Some(_) => {}
+                None => {
+                    room.friends.push(share);
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            return None;
+        }
+        let made = room.friends_net() - before;
+        self.journal.save();
+        let made_text = ui::widgets::money_text(made, true);
+        Some(if known {
+            format!("Il tuo amico: {made_text}")
+        } else {
+            "Il tuo amico è nella stanza: il saldo ora è condiviso".to_owned()
+        })
+    }
+
+    /// What my trades made of the shared balance of `code`, and how many they are.
+    fn my_net(&self, code: &str) -> (f64, u32) {
+        let account = RunAccount::Shared { room: code.to_owned() };
+        self.journal
+            .trades_on(&account)
+            .fold((0.0, 0), |(net, count), trade| (net + trade.r * trade.one_r.unwrap_or(0.0), count + 1))
+    }
+
+    /// The room being played in: its code, whether it is reached and the friends there now.
+    pub fn room_now(&self) -> Option<(&Room, bool, usize)> {
+        let Some(RunAccount::Shared { room }) = self.run_account() else {
+            return None;
+        };
+        let (up, present) = self.link.as_ref().map_or((false, 0), |link| (link.is_up(), link.present()));
+        Some((self.journal.room(room)?, up, present))
     }
 
     /// Plays every position of the run over its chart's bars and files what closed.
@@ -450,6 +810,7 @@ impl BacktestState {
         let Some(run_id) = self.run_id() else {
             return;
         };
+        self.moment_ms = Some(moment_ms);
         if std::mem::take(&mut self.fresh) {
             self.ignored = observed
                 .iter()
@@ -504,6 +865,7 @@ impl BacktestState {
         self.tracked.retain(|trade| !gone.contains(&trade.uid));
         let calendar = calendar_news::all();
         let stamp = moment_ms - 1;
+        let mut played: Vec<u64> = Vec::new();
         for seen in kept {
             let index = match self.tracked.iter().position(|trade| trade.is_of(&seen)) {
                 Some(index) => index,
@@ -543,6 +905,33 @@ impl BacktestState {
             trade.cut_ms = seen.cut_ms;
             let bars = bars_of(seen.chart_id).unwrap_or(&[]);
             trade.play(bars, seen.bar_ms);
+            played.push(trade.uid);
+        }
+        // In the order they closed: what each is worth is told by the balance the ones before left.
+        let ended = |trade: &Tracked| match trade.evaluation.status {
+            Status::Closed { at_ms, .. } => at_ms,
+            _ => i64::MAX,
+        };
+        let mut order: Vec<(i64, i64, usize)> = self
+            .tracked
+            .iter()
+            .enumerate()
+            .filter(|(_, trade)| played.contains(&trade.uid))
+            .map(|(index, trade)| (ended(trade), trade.evaluation.fill_ms.unwrap_or(i64::MAX), index))
+            .collect();
+        order.sort_unstable();
+        let is_prop = matches!(self.run_account(), Some(RunAccount::Prop { .. }));
+        for (_, _, index) in order {
+            if self.tracked[index].evaluation.fill_ms.is_none() {
+                self.tracked[index].one_r = None;
+            } else if self.tracked[index].one_r.is_none() {
+                if is_prop {
+                    self.stand();
+                }
+                let risk = self.journal.settings.risk_percent / 100.0;
+                self.tracked[index].one_r = Some(self.account().balance.max(0.0) * risk);
+            }
+            let trade = &mut self.tracked[index];
             let closed = matches!(trade.evaluation.status, Status::Closed { .. });
             if closed && !trade.asked {
                 // Just closed: a picture, and the sheet that asks for the checklist.
@@ -557,13 +946,19 @@ impl BacktestState {
                 self.closing.retain(|uid| *uid != trade.uid);
             }
             changed |= match trade.record(run_id, &calendar) {
-                Some(record) => self.journal.upsert(record),
+                Some(mut record) => {
+                    if is_prop {
+                        record.path.clone_from(&trade.evaluation.path);
+                    }
+                    self.journal.upsert(record)
+                }
                 None => self.journal.remove(trade.uid),
             };
         }
         if changed {
             self.journal.save();
         }
+        self.stand();
     }
 
     /// Clears every trade and saved backtest (from the dashboard), their pictures too. The
@@ -580,7 +975,13 @@ impl BacktestState {
         }
         self.tracked.clear();
         self.closing.clear();
+        // Challenges without their trades would be new ones: only the one being played stays.
+        let playing = self.run_account().cloned();
+        self.journal
+            .challenges
+            .retain(|challenge| playing == Some(RunAccount::Prop { challenge: challenge.id }));
         self.journal.save();
+        self.stand();
     }
 
     /// Takes a trade out of the backtest for good (from the dashboard): its record and picture,
@@ -596,6 +997,7 @@ impl BacktestState {
         if removed {
             self.journal.save();
         }
+        self.stand();
     }
 
     /// How the trades stand, for the positions drawn on chart `chart_id` showing `symbol`.
@@ -673,27 +1075,44 @@ impl BacktestState {
     /// The simulated account in the replay running now: what the closed trades made of the starting
     /// balance, and what the open ones are worth at the last close.
     pub fn account(&self) -> Account {
-        let settings = &self.journal.settings;
-        let mut closed: Vec<&TradeRecord> =
-            self.run_id().map(|id| self.journal.trades_of(id).collect()).unwrap_or_default();
+        let risk = self.journal.settings.risk_percent;
+        let mut closed: Vec<&TradeRecord> = match self.run_account() {
+            // A shared balance holds every replay played on it.
+            Some(account @ RunAccount::Shared { .. }) => self.journal.trades_on(account).collect(),
+            _ => self.run_id().map(|id| self.journal.trades_of(id).collect()).unwrap_or_default(),
+        };
         closed.sort_by_key(|trade| (trade.exit_ms, trade.uid));
-        let summary = stats::summary(&closed, settings.risk_percent);
+        let summary = stats::summary(&closed, risk);
+        let start = self.run_id().map_or(self.journal.settings.balance, |id| self.journal.start_of(id));
+        let friends = self.room_now().map_or(0.0, |(room, _, _)| room.friends_net());
+        let mine = closed.iter().fold(start, |balance, trade| {
+            balance + trade.r * trade.one_r.unwrap_or(balance * risk / 100.0)
+        });
+        let mut account = Account {
+            start,
+            balance: mine + friends,
+            closed_percent: 0.0,
+            open: None,
+            trades: summary.trades,
+            win_rate: summary.win_rate,
+        };
+        if let Some(standing) = &self.standing {
+            account.balance = standing.balance;
+            account.trades = standing.trades;
+            account.win_rate = standing.win_rate();
+        }
+        account.closed_percent = (account.balance / start - 1.0) * 100.0;
         let open: Vec<f64> = self
             .tracked
             .iter()
             .filter(|trade| trade.evaluation.status == Status::Open)
-            .filter_map(|trade| trade.evaluation.r(trade.side))
+            .filter_map(|trade| {
+                let one_r = trade.one_r.unwrap_or(account.balance * risk / 100.0);
+                Some(trade.evaluation.r(trade.side)? * one_r)
+            })
             .collect();
-        let balance = settings.balance * (1.0 + summary.net_percent / 100.0);
-        Account {
-            start: settings.balance,
-            balance,
-            closed_percent: summary.net_percent,
-            open: (!open.is_empty())
-                .then(|| stats::money(open.iter().sum(), balance, settings.risk_percent)),
-            trades: summary.trades,
-            win_rate: summary.win_rate,
-        }
+        account.open = (!open.is_empty()).then(|| open.iter().sum());
+        account
     }
 
     /// Closes a trade at the last close the replay shows.
@@ -723,6 +1142,26 @@ impl BacktestState {
     pub fn save_settings(&mut self) {
         self.journal.save();
     }
+}
+
+/// A filed trade as a challenge sees it.
+fn filed_play(trade: &TradeRecord) -> Option<Play<'_>> {
+    Some(Play {
+        run: trade.run_id,
+        uid: trade.uid,
+        entry_ms: trade.entry_ms,
+        exit_ms: Some(trade.exit_ms),
+        r: trade.r,
+        one_r: trade.one_r?,
+        path: &trade.path,
+    })
+}
+
+fn random() -> u64 {
+    let mut bytes = [0; 8];
+    // Without random numbers the time alone tells two people apart.
+    let _ = getrandom::fill(&mut bytes);
+    u64::from_be_bytes(bytes)
 }
 
 #[cfg(test)]
@@ -758,6 +1197,8 @@ mod tests {
             checked: Vec::new(),
             screenshot: None,
             news: None,
+            one_r: None,
+            path: Vec::new(),
         }
     }
 
@@ -1229,5 +1670,138 @@ mod tests {
         trade.symbol = "GBPUSD".into();
         let record = trade.record(1, &[news(1, 80), news(2, 100)]).unwrap();
         assert_eq!(record.news, Some(vec!["USD · news 1".to_owned()]));
+    }
+
+    /// Bars on which [`seen`]'s position fills on the second and takes its 2R target on the fourth.
+    fn winning() -> [Kline; 4] {
+        [
+            bar(0, 104.0, 104.0, 103.0, 103.0),
+            bar(1, 103.0, 103.0, 99.5, 101.0),
+            bar(2, 101.0, 107.0, 100.5, 106.0),
+            bar(3, 106.0, 111.0, 105.0, 110.5),
+        ]
+    }
+
+    /// A replay asks for its account as it starts, and plays on it from the first trade.
+    #[test]
+    fn a_replay_asks_for_its_account_and_starts_from_it() {
+        let bars = winning();
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        assert!(state.choosing.is_some());
+        state.choose(Choice::Broker(500.0));
+        assert!(state.choosing.is_none());
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 60, vec![seen(60)], &bars);
+        // The risk of the entry holds, whatever is chosen after.
+        state.journal.settings.risk_percent = 2.0;
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert_eq!((state.account().start, state.account().balance), (500.0, 510.0));
+        let first = state.run_id();
+
+        // Another market from the same moment keeps the account; another start asks, that one lit.
+        state.follow(Some(("EURUSD_PRO", 0)));
+        assert!(state.choosing.is_none() && state.account().start == 500.0);
+        state.follow(Some(("EURUSD_PRO", 60)));
+        assert!(state.choosing.is_some() && state.account().start == 500.0);
+        assert_ne!(state.run_id(), first);
+    }
+
+    /// Another account chosen with trades taken leaves them on the one they were on.
+    #[test]
+    fn changing_account_midway_starts_a_new_backtest() {
+        let bars = winning();
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        state.choose(Choice::Broker(1_000.0));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        let first = state.run_id().unwrap();
+        state.choose(Choice::Broker(25_000.0));
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert_eq!((state.account().balance, state.account().trades), (25_000.0, 0));
+        assert_eq!(state.journal.trades_of(first).count(), 1);
+        assert_eq!(state.journal.start_of(first), 1_000.0);
+        assert!(state.review.is_some());
+    }
+
+    /// A challenge goes on over the replays: the phase passed is told once, and again when a step
+    /// back took it away.
+    #[test]
+    fn a_challenge_goes_on_from_replay_to_replay_and_tells_each_phase_once() {
+        const DAY: i64 = 86_400_000;
+        let bars = winning();
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        state.choose(Choice::NewChallenge(10_000.0));
+        let run = state.run_id().unwrap();
+        // 4% on each of two days.
+        for day in 1..=2 {
+            state.journal.trades.push(TradeRecord {
+                entry_ms: -day * DAY,
+                exit_ms: -day * DAY + 60_000,
+                one_r: Some(200.0),
+                ..trade_in(run)
+            });
+        }
+        state.follow(None);
+        assert!(state.review.is_none(), "kept without asking");
+        assert!(state.journal.run(run).unwrap().saved);
+
+        state.follow(Some(("GOLD_PRO", 60)));
+        assert_eq!(state.account_name(), "Goat 10K");
+        assert_eq!(state.account().balance, 10_800.0);
+        state.journal.settings.risk_percent = 2.0;
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 120, vec![seen(120)], &bars);
+        assert!(state.milestones.is_empty() && !state.take_pause());
+        for _ in 0..2 {
+            play(&mut state, 180, vec![seen(180)], &bars);
+            play(&mut state, 180, vec![seen(180)], &bars);
+            assert_eq!(state.milestones.len(), 1);
+            assert!(state.take_pause());
+            assert_eq!(state.standing().unwrap().phase, Phase::Two);
+            assert_eq!((state.account().balance, state.account().trades), (10_000.0, 0));
+            play(&mut state, 120, vec![seen(120)], &bars);
+            assert!(state.milestones.is_empty());
+            assert_eq!(state.standing().unwrap().phase, Phase::One);
+        }
+    }
+
+    /// The friend's trades move the balance, and mine are told.
+    #[test]
+    fn a_shared_balance_holds_the_trades_of_both() {
+        let bars = winning();
+        let wake = || Notify::new(|| {});
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        state.choose(Choice::Room(Code::new(10_000.0)));
+        assert_eq!(state.meet(wake), None);
+        assert_eq!(state.link.as_ref().unwrap().said(), Some((0.0, 0)));
+        let friend = |seq: u64, net: f64| Share { from: 5, seq, net, trades: 1 };
+        state.link.as_ref().unwrap().hear(&friend(1, 0.0));
+        assert!(state.meet(wake).unwrap().contains("nella stanza"));
+        state.link.as_ref().unwrap().hear(&friend(2, 1_000.0));
+        assert_eq!(state.meet(wake).unwrap(), "Il tuo amico: +1.000 $");
+        assert_eq!(state.meet(wake), None);
+        assert_eq!(state.account().balance, 11_000.0);
+
+        // 1% of the balance of both, twice.
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert_eq!(state.account().balance, 11_220.0);
+        state.meet(wake);
+        assert_eq!(state.link.as_ref().unwrap().said(), Some((220.0, 1)));
+
+        // The balance is there at the next replay, and the room is left with this one.
+        state.follow(None);
+        state.meet(wake);
+        assert!(state.link.is_none() && state.review.is_none());
+        state.follow(Some(("EURUSD_PRO", 60)));
+        assert_eq!((state.account().start, state.account().balance), (10_000.0, 11_220.0));
     }
 }

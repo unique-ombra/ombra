@@ -583,6 +583,8 @@ mod tests {
             checked: Vec::new(),
             screenshot: None,
             news: None,
+            one_r: None,
+            path: Vec::new(),
         }
     }
 

@@ -18,7 +18,9 @@ pub fn mark(trade: &Tracked, balance: f64, risk_percent: f64) -> Option<TradeMar
         Status::Open => {
             let taken_r = evaluation.taken_r(trade.side);
             let r = evaluation.r(trade.side)? - taken_r;
-            let money = |r: f64| money_text(stats::money(r, balance, risk_percent), true);
+            // On what it risked when it filled.
+            let one_r = trade.one_r.unwrap_or(stats::money(1.0, balance, risk_percent));
+            let money = |r: f64| money_text(r * one_r, true);
             let mut notes = Vec::new();
             if evaluation.at_break_even {
                 notes.push("BE".to_owned());

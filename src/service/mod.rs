@@ -25,6 +25,7 @@ pub mod net;
 pub mod notify;
 pub mod portfolio;
 pub mod provider_message;
+pub mod shared_balance;
 pub mod snapshot;
 pub mod sound;
 pub mod stream;
