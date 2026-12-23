@@ -1,0 +1,2498 @@
+//! The drawing layer of a chart card: projects anchors onto the plot, hit-tests, runs the draw and
+//! edit gestures and paints. It never mutates the drawing model; it reports changes as
+//! `DrawingCommand`s in a `DrawingFrame` that the workspace applies through its undo stack.
+//!
+//! One interaction controller serves every tool. A tool's [`Placement`] says how its anchors
+//! arrive (a freehand drag, one click, a fixed number of points, or any number finished by a
+//! gesture); its [`Caps`](crate::model::Caps) say which style controls it has. Nothing below
+//! branches on the tool for pointer handling.
+
+mod draw;
+mod edit;
+mod erase;
+mod fib_shapes;
+#[cfg(test)]
+mod fib_tests;
+mod forecast_shapes;
+#[cfg(test)]
+mod forecast_tests;
+mod gann_shapes;
+#[cfg(test)]
+mod gann_tests;
+mod line_shapes;
+#[cfg(test)]
+mod line_tests;
+mod measure;
+mod menu;
+mod note_shapes;
+mod pattern_shapes;
+#[cfg(test)]
+mod pattern_tests;
+mod shape;
+mod snap;
+mod table_shapes;
+#[cfg(test)]
+mod tests;
+mod text;
+mod text_edit;
+#[cfg(test)]
+mod text_gap_tests;
+mod volume_shapes;
+
+use super::geometry as geo;
+use super::render::{
+    self, HANDLE_REACH, HIT_TOLERANCE, RulerCorner, RulerPart, RulerReadout, TimeIndex,
+};
+use crate::model::chart::viewport::BarWidths;
+use crate::model::chart::viewport::zoom::Slots;
+use crate::model::drawings::style::DrawingStyle;
+use crate::model::forecast::position::TradeMark;
+use crate::model::drawings::synced::{FIRST_ID, Reach, SyncedDrawing};
+use crate::model::{
+    Anchor, Caps, CursorMode, Drawing, DrawingCommand, Geometry, MAX_POINTS, MagnetMode, Placement,
+    PriceFormat, Tool,
+};
+use crate::ui::chart::card::PriceScale;
+use crate::ui::kit::click;
+use degenview_market_core::{Kline, Timeframe};
+use edit::{BoxHandle, Part};
+use eframe::egui::{self, Color32, CursorIcon, Painter, PointerButton, Pos2, Rect, Response};
+use shape::Screen;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+pub(in crate::ui) use text::TextMeasure;
+
+/// Brush samples closer than this (px) to the previous one are dropped. TradingView takes one every
+/// 2 px (measured 2026-12-05); just under, so that a 2 px move still counts after the trip through
+/// the price and back.
+const BRUSH_MIN_STEP: f32 = 1.99;
+/// A drag shorter than this (px) starts a click-move-click draft instead.
+const MIN_DRAG: f32 = 4.0;
+/// A drawing whose anchors all lie within this many px of its first is not made.
+const MIN_EXTENT: f32 = 2.0;
+/// A click this near (px) the first vertex of an open shape closes it.
+const CLOSE_RADIUS: f32 = 9.0;
+/// The note left in the context for the workspace: a table's cell is selected on some chart, so
+/// Copy, Cut and Paste are the cell's this frame and not the drawing's.
+pub(in crate::ui) const TABLE_CELL_FLAG: &str = "drawing-table-cell-selected";
+/// The reach (px) of a table's row or column border.
+const DIVIDER_REACH: f32 = 4.0;
+
+/// Per-frame exchange between the workspace and one chart card's drawing layer.
+/// The workspace fills the inputs and applies the outputs after the card draws.
+pub struct DrawingFrame<'a> {
+    // Inputs.
+    pub drawings: &'a [Drawing],
+    pub tool: Tool,
+    /// The selected drawings, only those that belong to this chart.
+    pub selected: Vec<u64>,
+    /// First unused id; the layer increments it for every drawing it creates.
+    pub next_id: u64,
+    /// First unused id of the chart's own drawings: `next_id` unless new drawings are shared.
+    pub own_next_id: u64,
+    /// The chart's timeframe: a drawing shows only on the ones it is visible on.
+    pub timeframe: Timeframe,
+    pub magnet: MagnetMode,
+    /// Every drawing is out of sight (and out of reach) while this is on.
+    pub hide_all: bool,
+    /// Stay on the tool after a drawing is committed; off returns to the crosshair.
+    pub keep_drawing: bool,
+    /// Per-tool styles that replace the built-in defaults.
+    pub defaults: Option<&'a HashMap<Tool, DrawingStyle>>,
+    /// The saved drawing templates, for the toolbar's quick Template menu.
+    pub templates: Option<&'a [crate::model::drawings::template::DrawingTemplate]>,
+    /// The style the user copied, for the menu's Paste style.
+    pub style_clipboard: Option<(Tool, DrawingStyle)>,
+    /// A dialog or sheet has the keyboard: Return, Delete and the duplicate shortcut are its.
+    pub keys_blocked: bool,
+    /// A drawing shown in place of the stored one with its id: the properties dialog's live
+    /// preview of an edit not yet committed.
+    pub preview: Option<&'a Drawing>,
+    /// The cursor the pointer rests on: the Eraser erases instead of picking, moving or drawing,
+    /// and a cursor that marks the chart (Demonstration) leaves the drawings alone.
+    pub cursor: CursorMode,
+    /// The values tooltip has the press, so the long touch that follows it is not also a
+    /// right-click. Set by the card, which knows whether it does.
+    pub long_press_values: bool,
+    // Outputs.
+    pub commands: Vec<DrawingCommand>,
+    /// `Some(x)` means set the selection to `x` (`Some(vec![])` clears it).
+    pub select: Option<Vec<u64>>,
+    /// An Escape press was spent cancelling a draft, edit or measurement on this card.
+    pub escape_consumed: bool,
+    /// The held tool is to be put down, back to the crosshair: a drawing was committed with
+    /// `keep_drawing` off, or the chart was right-clicked.
+    pub put_down: bool,
+    /// A middle click was the drawings': one was under it, so nothing beneath answers it.
+    pub middle_claimed: bool,
+    /// The user asked to edit this drawing's properties (double-click or Enter).
+    pub open_properties: Option<u64>,
+    /// A style was copied from a drawing (menu).
+    pub style_copied: Option<(Tool, DrawingStyle)>,
+    /// The menu's Copy: the workspace copies the selected drawings.
+    pub copy_requested: bool,
+    /// The menu's sync rows: share these drawings this far (`None`, not at all).
+    pub share_requested: Option<(Vec<u64>, Option<Reach>)>,
+    /// A removal of several drawings, some locked: the workspace asks about those.
+    pub remove_requested: Option<Vec<u64>>,
+    /// A right-click on empty chart (no drawing under it, nothing else claiming it): the chart's
+    /// own menu opens there.
+    pub background_click: Option<Pos2>,
+    /// A drawing was placed while every drawing was hidden: show them again, or it would vanish.
+    pub reveal_all: bool,
+    /// What was chosen and waits for a click to place it (a picture), while its tool is armed.
+    pub pending_content: Option<crate::model::annotation::image_content::Content>,
+    /// The content was placed: the workspace forgets it, and the tool disarms.
+    pub content_used: bool,
+    /// Place the waiting content now, in the middle of the plot, without a click: set on the
+    /// focused chart when a picture arrives by a drop or a paste.
+    pub place_pending: bool,
+    /// A picture to put in place of the one drawing `id` shows, from the workspace's pick.
+    pub replace_with: Option<(u64, crate::model::annotation::image_content::ImageContent)>,
+    /// The user asked to replace the picture of this drawing: the workspace asks for a new one.
+    pub replace_request: Option<u64>,
+    /// The user asked to copy the picture with this name.
+    pub copy_image: Option<String>,
+    /// The user asked for something of a link card: the workspace opens the link, copies it,
+    /// asks for another, or fetches the preview.
+    pub link_request: Option<(u64, LinkRequest)>,
+    /// The user asked for a price alert at this price (a horizontal line's); the workspace opens
+    /// the alert editor for them to review.
+    pub alert_price: Option<f64>,
+    /// Custom build: the user asked for a position's alerts (entry, SL, TP): its id, whether it
+    /// is a long, and its entry, stop and target prices.
+    pub position_alert: Option<(u64, bool, f64, f64, f64)>,
+}
+
+/// What can be asked of a Post card that only the workspace can do.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LinkRequest {
+    /// Open the link in the browser: always a deliberate click.
+    Open,
+    Copy,
+    /// Choose another link for the card.
+    Replace,
+    /// Fetch the preview the service offers.
+    Fetch,
+}
+
+impl<'a> DrawingFrame<'a> {
+    /// Removes `ids`. A single locked drawing stays; several with a locked one among them are
+    /// left for the workspace to ask about, so that nothing is half done meanwhile.
+    pub(super) fn remove(&mut self, ids: &[u64]) {
+        let locked = |id: &u64| self.drawings.iter().any(|d| d.id() == *id && d.locked());
+        if ids.len() > 1 && ids.iter().any(locked) {
+            self.remove_requested = Some(ids.to_vec());
+            return;
+        }
+        let gone: Vec<u64> = ids.iter().copied().filter(|id| !locked(id)).collect();
+        if gone.is_empty() {
+            return;
+        }
+        self.commands
+            .extend(gone.into_iter().map(DrawingCommand::Remove));
+        self.select = Some(Vec::new());
+    }
+
+    pub fn new(drawings: &'a [Drawing], tool: Tool, selected: Option<u64>, next_id: u64) -> Self {
+        Self {
+            drawings,
+            tool,
+            selected: selected.into_iter().collect(),
+            next_id,
+            own_next_id: next_id,
+            timeframe: Timeframe::DAY_1,
+            magnet: MagnetMode::Off,
+            hide_all: false,
+            keep_drawing: true,
+            defaults: None,
+            templates: None,
+            style_clipboard: None,
+            keys_blocked: false,
+            preview: None,
+            cursor: CursorMode::Cross,
+            long_press_values: false,
+            commands: Vec::new(),
+            select: None,
+            escape_consumed: false,
+            put_down: false,
+            middle_claimed: false,
+            open_properties: None,
+            style_copied: None,
+            copy_requested: false,
+            share_requested: None,
+            remove_requested: None,
+            background_click: None,
+            reveal_all: false,
+            pending_content: None,
+            content_used: false,
+            place_pending: false,
+            replace_with: None,
+            replace_request: None,
+            copy_image: None,
+            link_request: None,
+            alert_price: None,
+            position_alert: None,
+        }
+    }
+
+    /// Where the chart's own ids go on, while new drawings take shared ones.
+    pub fn with_own_ids(mut self, own_next_id: u64) -> Self {
+        self.own_next_id = own_next_id;
+        self
+    }
+
+    /// The id for a copy of the drawing `of`, which is shared as far as that one is.
+    fn copy_id(&mut self, of: u64) -> u64 {
+        if of >= FIRST_ID {
+            return SyncedDrawing::new_id();
+        }
+        let next = if self.next_id < FIRST_ID {
+            &mut self.next_id
+        } else {
+            &mut self.own_next_id
+        };
+        *next += 1;
+        *next - 1
+    }
+
+    pub fn with_selection(mut self, selected: Vec<u64>) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    pub fn with_view(mut self, timeframe: Timeframe, hide_all: bool) -> Self {
+        self.timeframe = timeframe;
+        self.hide_all = hide_all;
+        self
+    }
+
+    pub fn with_behavior(mut self, magnet: MagnetMode, keep_drawing: bool) -> Self {
+        self.magnet = magnet;
+        self.keep_drawing = keep_drawing;
+        self
+    }
+
+    pub fn with_defaults(mut self, defaults: &'a HashMap<Tool, DrawingStyle>) -> Self {
+        self.defaults = Some(defaults);
+        self
+    }
+
+    pub fn with_templates(
+        mut self,
+        templates: &'a [crate::model::drawings::template::DrawingTemplate],
+    ) -> Self {
+        self.templates = Some(templates);
+        self
+    }
+
+    pub fn with_style_clipboard(mut self, clipboard: Option<(Tool, DrawingStyle)>) -> Self {
+        self.style_clipboard = clipboard;
+        self
+    }
+
+    pub fn with_keys_blocked(mut self, blocked: bool) -> Self {
+        self.keys_blocked = blocked;
+        self
+    }
+
+    pub fn with_pending_content(
+        mut self,
+        content: Option<crate::model::annotation::image_content::Content>,
+    ) -> Self {
+        self.pending_content = content;
+        self
+    }
+
+    pub fn with_picture_work(
+        mut self,
+        place_pending: bool,
+        replace_with: Option<(u64, crate::model::annotation::image_content::ImageContent)>,
+    ) -> Self {
+        self.place_pending = place_pending;
+        self.replace_with = replace_with;
+        self
+    }
+
+    pub fn with_preview(mut self, preview: Option<&'a Drawing>) -> Self {
+        self.preview = preview;
+        self
+    }
+
+    pub fn with_cursor(mut self, cursor: CursorMode) -> Self {
+        self.cursor = cursor;
+        self
+    }
+
+    /// Whether `response` is a right-click the chart is to answer. A long touch is egui's
+    /// right-click, and when it shows the values it is not also a menu.
+    pub(in crate::ui) fn is_menu_click(&self, response: &Response) -> bool {
+        response.secondary_clicked() && !(self.long_press_values && response.long_touched())
+    }
+
+    /// The pointer erases drawings.
+    fn erases(&self) -> bool {
+        self.cursor.caps().erases
+    }
+
+    /// The pointer neither picks nor erases: the drawings are out of its reach.
+    fn is_inert(&self) -> bool {
+        let caps = self.cursor.caps();
+        !caps.edits_drawings && !caps.erases
+    }
+
+    /// The style a new drawing of `tool` starts with.
+    fn style_for(&self, tool: Tool) -> DrawingStyle {
+        self.defaults
+            .and_then(|defaults| defaults.get(&tool))
+            .copied()
+            .unwrap_or_else(|| tool.default_style())
+    }
+
+    /// Whether the drawing is shown and can be picked.
+    fn shows(&self, drawing: &Drawing) -> bool {
+        !self.hide_all && drawing.is_visible(self.timeframe)
+    }
+
+    fn is_selected(&self, id: u64) -> bool {
+        self.selected.contains(&id)
+    }
+}
+
+/// Anchor <-> screen mapping for the current frame.
+pub(in crate::ui) struct Projection<'a> {
+    pub plot: Rect,
+    /// Where what the chart paints over the plot's top ends (the header and the values line
+    /// under it): a note that has to be read stays below.
+    pub header_bottom: f32,
+    /// Physical pixels per point, for the shapes that are painted as images.
+    pub pixels_per_point: f32,
+    /// How the chart writes a price: the fib labels, the ruler's readout and the arrow's
+    /// price labels follow it.
+    pub format: PriceFormat,
+    pub scale: &'a PriceScale,
+    pub times: TimeIndex<'a>,
+    /// The market's own candles, cut at the replay cursor: the drawn bars, except on a price-based
+    /// chart type, whose bars may never have traded. What says whether the price reached a level
+    /// (a position, a forecast) reads these.
+    pub market: &'a [Kline],
+    /// Global index of the first shown candle.
+    pub start: usize,
+    pub slot_width: f32,
+    pub lead: f32,
+    /// Uneven slots (Volume Candles).
+    pub widths: Option<Arc<BarWidths>>,
+    /// Sizes text with the painting context, for the shapes sized to their text.
+    pub measure: TextMeasure,
+}
+
+/// Everything a projected shape depends on besides the drawing: when it changes, cached
+/// screen shapes are rebuilt.
+#[derive(Clone, Copy, PartialEq)]
+struct ProjectionKey {
+    plot: Rect,
+    slot_width: f32,
+    start: usize,
+    lead: f32,
+    /// The units before the first bar shown and of every bar, which uneven slots move.
+    widths: Option<(u64, u64)>,
+    /// The scale's range, its screen span, and whether it is logarithmic or inverted: turning
+    /// the scale over moves every shape and leaves the rest of the tuple as it was.
+    price: (f64, f64, f32, f32, bool, bool),
+    drawn: SeriesKey,
+    /// Apart from `drawn`: on a price-based chart a tick can change the market's candle and no bar.
+    market: SeriesKey,
+}
+
+/// A series' length, first and last times, and its newest bar's open, high, low, close and volume:
+/// a regression is fitted to prices, a VWAP and a profile to prices and volume, and the live bar
+/// changes them without changing the bars' count or times.
+#[derive(Clone, Copy, PartialEq)]
+struct SeriesKey {
+    len: usize,
+    times: (i64, i64),
+    newest: [u64; 5],
+}
+
+impl SeriesKey {
+    fn of(bars: &[Kline]) -> Self {
+        let first = bars.first().map_or(0, |bar| bar.open_time);
+        let last = bars.last();
+        Self {
+            len: bars.len(),
+            times: (first, last.map_or(0, |bar| bar.open_time)),
+            newest: last.map_or([0; 5], |bar| {
+                [bar.open, bar.high, bar.low, bar.close, bar.volume].map(f64::to_bits)
+            }),
+        }
+    }
+}
+
+impl Projection<'_> {
+    pub(in crate::ui) fn x(&self, time_ms: i64) -> f32 {
+        self.x_at_index(self.times.index_of(time_ms))
+    }
+
+    /// Where the bar at (fractional) `index` of the bars the chart draws sits on screen.
+    pub(in crate::ui) fn x_at_index(&self, index: f64) -> f32 {
+        self.slots().centre(index)
+    }
+
+    /// The width of the slot of the bar at (fractional) `index`.
+    pub(in crate::ui) fn width_at(&self, index: f64) -> f32 {
+        self.slots().width_of(index.round())
+    }
+
+    /// [`Self::width_at`] of the bar at `time_ms`.
+    pub(in crate::ui) fn width_at_time(&self, time_ms: i64) -> f32 {
+        self.width_at(self.times.index_of(time_ms))
+    }
+
+    /// The (fractional) bar index at screen position `x`.
+    pub(in crate::ui) fn index_at(&self, x: f32) -> f64 {
+        self.slots().at(x) - 0.5
+    }
+
+    pub(in crate::ui) fn time(&self, x: f32) -> i64 {
+        self.times.time_at(self.index_at(x))
+    }
+
+    /// Where a drawing's point is drawn: on the bar it [lands](Self::landing) on.
+    pub(in crate::ui) fn point(&self, anchor: Anchor) -> Pos2 {
+        self.exact_point(Anchor {
+            time_ms: self.landing(anchor),
+            ..anchor
+        })
+    }
+
+    /// The screen point of `anchor` at its own time, between bars if it is: the inverse of
+    /// [`Self::anchor`], for a corner worked out from a shape's own size (a picture's, a table's,
+    /// the demonstration cursor's), which belongs to no bar.
+    pub(in crate::ui) fn exact_point(&self, anchor: Anchor) -> Pos2 {
+        Pos2::new(self.x(anchor.time_ms), self.scale.y(anchor.price))
+    }
+
+    /// Custom build: where an anchor taken on a longer candle lands on this chart's shorter ones.
+    /// An anchor at a candle's open time and on its high or low (the magnet's) moves to the
+    /// shorter candle that printed that extreme, as the liquidity indicator draws a previous
+    /// month's high from the bar that made it: a monthly high seen on a daily chart starts on its
+    /// own day instead of the 1st. An anchor taken on a shorter candle stands on the longer one
+    /// that holds it. Anything else stays at its time.
+    pub(in crate::ui) fn landing(&self, anchor: Anchor) -> i64 {
+        landing_time(self.times.bars(), anchor)
+    }
+
+    pub(in crate::ui) fn anchor(&self, point: Pos2) -> Anchor {
+        Anchor {
+            time_ms: self.time(point.x),
+            price: self.scale.price(point.y),
+        }
+    }
+
+    /// What the pointer at `point` points at: the anchor on the bar the crosshair's column
+    /// stands on, at that bar's open (also before the first bar and after the last), and whether
+    /// the magnet took the price from the bar. [`Self::anchor`] is for a screen point worked out
+    /// from a shape's own size, which belongs to no bar.
+    pub(in crate::ui) fn bar_anchor(&self, point: Pos2, magnet: MagnetMode) -> (Anchor, bool) {
+        let column = self
+            .slots()
+            .middle_under(point.x, (self.plot.left(), self.plot.right()));
+        if let Some(snapped) = snap::snap(point, column, self, magnet) {
+            return (snapped, true);
+        }
+        let anchor = Anchor {
+            time_ms: self.bar_time(column),
+            price: self.scale.price(point.y),
+        };
+        (anchor, false)
+    }
+
+    /// `shaped`, a point held square or to an angle from `from`, moved onto the middle of the bar
+    /// that takes it, its height following so that the shape stays, as TradingView's. A shape
+    /// with any width keeps a bar of it, so that there is something to see: the next bar over, or
+    /// the one on the other side at the plot's edge. A point straight above `from` stays there.
+    pub(in crate::ui) fn on_column(&self, from: Pos2, shaped: Pos2) -> Pos2 {
+        let slots = self.slots();
+        let within = (self.plot.left(), self.plot.right());
+        let mut x = slots.middle_under(shaped.x, within);
+        let was = shaped.x - from.x;
+        if was.abs() <= 0.5 {
+            return Pos2::new(x, shaped.y);
+        }
+        if (x - from.x).abs() <= 0.5 {
+            // By bar, not by distance: a wide slot swallows a step of an ordinary one.
+            let own = slots.at(from.x).floor();
+            let beside = |step: f64| slots.middle_under(slots.centre(own + step), within);
+            let step = f64::from(was.signum());
+            x = beside(step);
+            if (x - from.x).abs() <= 0.5 {
+                x = beside(-step);
+            }
+        }
+        let scale = ((x - from.x) / was).abs();
+        Pos2::new(x, from.y + (shaped.y - from.y) * scale)
+    }
+
+    /// The open of the bar whose slot holds `x`, on screen or not.
+    pub(in crate::ui) fn bar_time(&self, x: f32) -> i64 {
+        self.times.time_at(self.index_at(x).round())
+    }
+
+    /// Whole bar slots from the one holding `from` to the one holding `to`.
+    fn slots_between(&self, from: f32, to: f32) -> f64 {
+        self.index_at(to).round() - self.index_at(from).round()
+    }
+
+    fn slots(&self) -> Slots {
+        Slots {
+            first: self.start as f64 - f64::from(self.lead),
+            left: f64::from(self.plot.left()),
+            width: f64::from(self.slot_width),
+            widths: self.widths.clone(),
+        }
+    }
+
+    fn key(&self) -> ProjectionKey {
+        ProjectionKey {
+            plot: self.plot,
+            slot_width: self.slot_width,
+            widths: self.widths.as_ref().map(|widths| {
+                let units = |slot: usize| widths.units_at(slot as f64).to_bits();
+                (units(self.start), units(self.times.bars().len()))
+            }),
+            start: self.start,
+            lead: self.lead,
+            price: (
+                self.scale.minimum,
+                self.scale.maximum,
+                self.scale.top,
+                self.scale.height,
+                self.scale.logarithmic,
+                self.scale.inverted,
+            ),
+            drawn: SeriesKey::of(self.times.bars()),
+            market: SeriesKey::of(self.market),
+        }
+    }
+
+    /// The pointer clamped into the plot.
+    fn clamp(&self, point: Pos2) -> Pos2 {
+        Pos2::new(
+            point.x.clamp(self.plot.left(), self.plot.right()),
+            point.y.clamp(self.plot.top(), self.plot.bottom()),
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Hit {
+    id: u64,
+    part: Part,
+    locked: bool,
+}
+
+/// How things stood when the button went down. A click or a drag is read from this and not from
+/// the frame that tells them apart: by then the pointer has wandered, a key may be up again, and
+/// the press has already changed the selection.
+struct Press {
+    point: Pos2,
+    modifiers: egui::Modifiers,
+    selected: Vec<u64>,
+    /// What the cursor pressed on.
+    hit: Option<Hit>,
+}
+
+/// A drawing being placed.
+struct Draft {
+    tool: Tool,
+    /// The anchors placed so far (for a freehand stroke, every sample).
+    placed: Vec<Anchor>,
+    /// Where the next anchor would land: follows the pointer.
+    rubber: Anchor,
+    /// The button is held from the press that began this draft.
+    dragging: bool,
+    /// Where the button went down, while it is still the press that began this draft.
+    opening_press: Option<Pos2>,
+}
+
+/// Whether a press at `press` that is let go at `release` drew from `from` to `to`: the pointer
+/// travelled, and the two ends are apart. Ends stand on bars, so their distance alone would take
+/// a wobble over the edge between two bars for a drag.
+fn dragged_apart(press: Pos2, release: Pos2, from: Anchor, to: Anchor, proj: &Projection) -> bool {
+    press.distance(release) >= MIN_DRAG && proj.point(from).distance(proj.point(to)) >= MIN_DRAG
+}
+
+/// A placed drawing being moved or reshaped. Every drawing it touches commits together, so a
+/// move of several is one undo step.
+struct Edit {
+    originals: Vec<Drawing>,
+    currents: Vec<Drawing>,
+    part: Part,
+    press: Pos2,
+    /// Dragged with Command (Ctrl) held: `originals` are copies, added where they are let go.
+    copies: bool,
+}
+
+enum Gesture {
+    Draft(Draft),
+    Edit(Edit),
+}
+
+impl Gesture {
+    /// A press on the plot is held on it. An edit lasts exactly as long as its press; a draft
+    /// also waits between clicks, holding nothing.
+    fn holds_press(&self) -> bool {
+        match self {
+            Self::Draft(draft) => draft.dragging,
+            Self::Edit(_) => true,
+        }
+    }
+}
+
+struct CacheEntry {
+    drawing: Drawing,
+    key: ProjectionKey,
+    mark: Option<TradeMark>,
+    screen: Option<Arc<Screen>>,
+}
+
+#[derive(Default)]
+pub(in crate::ui) struct DrawingLayer {
+    gesture: Option<Gesture>,
+    /// A measurement made with Shift from the cursor: view state, never a drawing.
+    measure: Option<measure::Measure>,
+    /// The Eraser's sweep: what the pointer has passed over since the press.
+    sweep: Option<erase::Sweep>,
+    /// The Eraser is over a locked drawing, which it leaves alone.
+    erase_blocked: bool,
+    hover: Option<Hit>,
+    /// The primary button's press, until the click or the drag it turns into has read it.
+    pressed: Option<Press>,
+    /// Escape cancelled a gesture mid-drag; keep the plot from panning until release.
+    cancelled_drag: bool,
+    cache: HashMap<u64, CacheEntry>,
+    /// Custom build: the backtest's trades, written on their position drawings.
+    marks: Vec<TradeMark>,
+    /// Where each drawing's text was laid out last frame, for finding it with a click.
+    text_boxes: HashMap<u64, draw::TextBox>,
+    /// Where each drawing's labels and statistics were last painted. They pick the drawing too,
+    /// and like its text only the painter can size them.
+    plates: HashMap<u64, Vec<Rect>>,
+    /// The axis tags of the drawings painted this frame, for the frame's label pass.
+    tags: Vec<shape::Tag>,
+    /// The text being edited in place.
+    text_edit: Option<text_edit::TextEditing>,
+    /// The drawings whose note is open (a pin's): view state, never saved or synced.
+    open_notes: HashSet<u64>,
+    /// The selected cell of the selected table, as `(drawing, row, column)`: view state too.
+    table_cell: Option<(u64, usize, usize)>,
+    /// A table just placed, to start editing its first cell once it is on the chart.
+    pending_cell: Option<(u64, u8)>,
+    /// The pictures painted, as textures.
+    textures: draw::Textures,
+    /// Where the pointer was on the plot last frame, for the picture waiting to be placed.
+    pointer: Option<Pos2>,
+    /// Drawings asked to be duplicated from outside the chart.
+    pending_clone: Option<Vec<u64>>,
+    /// The right-click menu, while it is open.
+    menu: Option<menu::MenuState>,
+    /// The frame the layer last ran on: a gap means the card was not shown, and a gesture
+    /// begun before it must not wait for a pointer that is long gone.
+    last_frame: u64,
+}
+
+// MARK: Original line drawings
+
+fn ruler_rect(a: Anchor, b: Anchor, proj: &Projection) -> Rect {
+    Rect::from_two_pos(proj.point(a), proj.point(b))
+}
+
+/// The hit on the ruler, which paints itself.
+fn hit_legacy(drawing: &Drawing, pointer: Pos2, proj: &Projection) -> Option<Part> {
+    match drawing {
+        Drawing::Ruler { a, b, .. } => {
+            render::hit_ruler(ruler_rect(*a, *b, proj), pointer).map(|part| match part {
+                RulerPart::Corner(corner) => Part::Corner(corner),
+                RulerPart::Edge => Part::Body,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The pointer over a drawing's part, as TradingView shows it: the hand on a body, the plain
+/// arrow on a point, a resize arrow on a box's edges and corners.
+fn part_cursor(part: Part) -> CursorIcon {
+    match part {
+        Part::Body => CursorIcon::PointingHand,
+        Part::Anchor(_) | Part::Label => CursorIcon::Default,
+        Part::Width | Part::Column(_) => CursorIcon::ResizeHorizontal,
+        Part::Row(_) => CursorIcon::ResizeVertical,
+        Part::Box(handle) => match handle {
+            BoxHandle::TopLeft | BoxHandle::BottomRight => CursorIcon::ResizeNwSe,
+            BoxHandle::TopRight | BoxHandle::BottomLeft => CursorIcon::ResizeNeSw,
+            BoxHandle::Top | BoxHandle::Bottom => CursorIcon::ResizeVertical,
+            BoxHandle::Left | BoxHandle::Right => CursorIcon::ResizeHorizontal,
+        },
+        Part::Corner(RulerCorner::TopLeft | RulerCorner::BottomRight) => CursorIcon::ResizeNwSe,
+        Part::Corner(_) => CursorIcon::ResizeNeSw,
+    }
+}
+
+/// The resize arrow nearest to `way`, a direction on screen.
+fn resize_toward(way: egui::Vec2) -> CursorIcon {
+    // Eighths of a half turn: across, down to the right, up and down, down to the left.
+    let eighth =
+        (way.angle().rem_euclid(std::f32::consts::PI) / std::f32::consts::FRAC_PI_4).round() as u8;
+    match eighth {
+        1 => CursorIcon::ResizeNwSe,
+        2 => CursorIcon::ResizeVertical,
+        3 => CursorIcon::ResizeNeSw,
+        _ => CursorIcon::ResizeHorizontal,
+    }
+}
+
+// MARK: Gestures
+
+/// The tools whose second anchor Shift holds on a multiple of 45 degrees around the first: the
+/// lines and the baseline of a channel. TradingView holds neither a pitchfork nor a regression
+/// trend (fitted to the bars between its ends), so neither is held here.
+pub(super) fn snaps_angle(tool: Tool) -> bool {
+    matches!(
+        tool,
+        Tool::TrendLine
+            | Tool::Ray
+            | Tool::InfoLine
+            | Tool::ExtendedLine
+            | Tool::TrendAngle
+            | Tool::Arrow
+            | Tool::ArrowMarker
+            | Tool::ParallelChannel
+            | Tool::FlatChannel
+            | Tool::DisjointChannel
+    )
+}
+
+/// The point [`held`] measures from: the first anchor, while the second is being placed. Later
+/// anchors (a channel's width, a pitchfork's third point) are free.
+fn baseline(placed: &[Anchor], proj: &Projection) -> Option<Pos2> {
+    match placed {
+        [first] => Some(proj.point(*first)),
+        _ => None,
+    }
+}
+
+/// Where a second anchor is held to keep a shape: a box under Shift square, a line under Shift on
+/// a multiple of 45 degrees. `None` where the pointer is free.
+fn held(tool: Tool, first: Option<Pos2>, pointer: Pos2, shift: bool) -> Option<Pos2> {
+    let first = first?;
+    // A signpost's plate is straight above or below its anchor, whatever the modifiers.
+    if tool == Tool::Signpost {
+        return Some(Pos2::new(first.x, pointer.y));
+    }
+    // A fixed Gann square is always square on the screen, and is placed so.
+    if tool == Tool::GannSquareFixed {
+        return Some(geo::constrained_corner(first, pointer, true));
+    }
+    if !shift {
+        return None;
+    }
+    match tool {
+        // The trend line of circles at 45 degrees is the one that makes them round.
+        Tool::Rectangle | Tool::Ellipse | Tool::FibCircles => {
+            Some(geo::constrained_corner(first, pointer, true))
+        }
+        tool if snaps_angle(tool) => Some(geo::snap_angle(first, pointer)),
+        _ => None,
+    }
+}
+
+/// `pointer`, or where [`held`] keeps it, on the bar that takes it: the shape holds there too.
+/// Custom build: a point Shift holds straight from the first one is not pulled off the line by
+/// the magnet (⌘ snapped the first point already).
+fn straight(modifiers: egui::Modifiers, first: Option<Pos2>) -> egui::Modifiers {
+    if modifiers.shift && first.is_some() {
+        egui::Modifiers { command: false, mac_cmd: false, ctrl: false, ..modifiers }
+    } else {
+        modifiers
+    }
+}
+
+fn constrained(
+    tool: Tool,
+    first: Option<Pos2>,
+    pointer: Pos2,
+    shift: bool,
+    proj: &Projection,
+) -> Pos2 {
+    match (first, held(tool, first, pointer, shift)) {
+        (Some(from), Some(shaped)) => proj.on_column(from, shaped),
+        _ => pointer,
+    }
+}
+
+/// Where the primary button was pressed or released and with which modifiers, when that was this
+/// frame. The frame's own are its last state: a key let go just after the button, within the same
+/// frame, is already gone from them.
+fn button_event(ui: &egui::Ui, pressed: bool) -> Option<(Pos2, egui::Modifiers)> {
+    ui.input(|input| {
+        input.events.iter().rev().find_map(|event| match event {
+            egui::Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: down,
+                modifiers,
+            } if *down == pressed => Some((*pos, *modifiers)),
+            _ => None,
+        })
+    })
+}
+
+impl DrawingLayer {
+    /// Whether the press being held is the drawings', so the card must not act on its drag.
+    /// Something waiting for its next click holds none: the axes and panes stay draggable.
+    pub(in crate::ui) fn claims_drag(&self) -> bool {
+        self.gesture.as_ref().is_some_and(Gesture::holds_press)
+            || self.measure_holds_press()
+            || self.sweep.is_some()
+            || self.cancelled_drag
+    }
+
+    /// The pointer is over a drawing it could pick (last frame's hover).
+    pub(in crate::ui) fn is_over_drawing(&self) -> bool {
+        self.hover.is_some()
+    }
+
+    /// The drawings whose note is open, in no particular order.
+    pub(in crate::ui) fn open_notes(&self) -> Vec<u64> {
+        self.open_notes.iter().copied().collect()
+    }
+
+    /// Opens the notes of these drawings: a snapshot shows a pin as it stands on the chart.
+    pub(in crate::ui) fn set_open_notes(&mut self, ids: &[u64]) {
+        self.open_notes = ids.iter().copied().collect();
+    }
+
+    /// Forgets the hovered drawing (input is bypassed this frame).
+    pub(in crate::ui) fn clear_hover(&mut self) {
+        self.hover = None;
+    }
+
+    /// Drops everything in progress on the drawings shown, committing nothing: the gesture, an
+    /// inline text edit (a draft too, so keeping it later adds nothing), the table cell being
+    /// started or selected, a measurement and the open menu. For a chart that shows another
+    /// market, whose drawings these are not.
+    pub(in crate::ui) fn abandon(&mut self) {
+        self.abort();
+        self.measure = None;
+        self.sweep = None;
+        self.text_edit = None;
+        self.pending_cell = None;
+        self.table_cell = None;
+        self.menu = None;
+    }
+
+    /// Drops whatever gesture is in progress without committing anything.
+    fn abort(&mut self) {
+        self.gesture = None;
+    }
+
+    /// Custom build: the backtest trades to write on the positions drawn.
+    pub(in crate::ui) fn set_trade_marks(&mut self, marks: Vec<TradeMark>) {
+        self.marks = marks;
+    }
+
+    pub(in crate::ui) fn trade_marks(&self) -> &[TradeMark] {
+        &self.marks
+    }
+
+    /// The cached screen shape of `drawing` under `proj`, built if it is new or changed.
+    fn screen(&mut self, drawing: &Drawing, proj: &Projection) -> Option<Arc<Screen>> {
+        let key = proj.key();
+        let id = drawing.id();
+        if let Some(entry) = self.cache.get(&id)
+            && entry.key == key
+            && entry.drawing == *drawing
+            && entry.mark.as_ref() == self.marks.iter().find(|mark| mark.drawing_id == id)
+        {
+            return entry.screen.clone();
+        }
+        let mark = self.marks.iter().find(|mark| mark.drawing_id == id).cloned();
+        let mut screen = shape::build(drawing, proj);
+        if let (Some(screen), Some(mark)) = (&mut screen, &mark) {
+            forecast_shapes::write_mark(screen, mark);
+        }
+        let screen = screen.map(Arc::new);
+        self.cache.insert(
+            id,
+            CacheEntry {
+                drawing: drawing.clone(),
+                key,
+                mark,
+                screen: screen.clone(),
+            },
+        );
+        screen
+    }
+
+    /// The drawing under `pointer`, found as TradingView finds it: a handle of any drawing wins
+    /// over every body, and among equals the selected ones come before the rest, each from the
+    /// top down.
+    fn hit_test(
+        &mut self,
+        frame: &DrawingFrame,
+        pointer: Pos2,
+        proj: &Projection,
+        handles: bool,
+    ) -> Option<Hit> {
+        let drawings = frame.drawings;
+        let order: Vec<&Drawing> = [true, false]
+            .into_iter()
+            .flat_map(|selected| {
+                drawings.iter().rev().filter(move |drawing| {
+                    frame.shows(drawing) && frame.is_selected(drawing.id()) == selected
+                })
+            })
+            .collect();
+        let hit = |drawing: &Drawing, part| Hit {
+            id: drawing.id(),
+            part,
+            locked: drawing.locked(),
+        };
+        if handles {
+            for drawing in order.iter().filter(|drawing| !drawing.locked()) {
+                if let Some(part) = self.handle_of(frame, drawing, pointer, proj) {
+                    return Some(hit(drawing, part));
+                }
+            }
+        }
+        order.iter().find_map(|drawing| {
+            self.body_of(frame, drawing, pointer, proj)
+                .map(|part| hit(drawing, part))
+        })
+    }
+
+    /// The handle of `drawing` under `pointer`, or a border of the one selected table.
+    fn handle_of(
+        &mut self,
+        frame: &DrawingFrame,
+        drawing: &Drawing,
+        pointer: Pos2,
+        proj: &Projection,
+    ) -> Option<Part> {
+        match drawing {
+            Drawing::Brush { .. } | Drawing::Shape { .. } => {
+                let screen = self.screen(drawing, proj)?;
+                screen.handle_at(pointer, HANDLE_REACH).or_else(|| {
+                    (frame.selected == [drawing.id()])
+                        .then(|| screen.divider_at(pointer, DIVIDER_REACH))
+                        .flatten()
+                })
+            }
+            _ => hit_legacy(drawing, pointer, proj).filter(|part| *part != Part::Body),
+        }
+    }
+
+    /// Whether `pointer` is on the body of `drawing`. The inside of a rectangle, circle or
+    /// ellipse counts only while it is selected, as on TradingView.
+    fn body_of(
+        &mut self,
+        frame: &DrawingFrame,
+        drawing: &Drawing,
+        pointer: Pos2,
+        proj: &Projection,
+    ) -> Option<Part> {
+        match drawing {
+            Drawing::Brush { .. } | Drawing::Shape { .. } => {
+                let screen = self.screen(drawing, proj)?;
+                let width = drawing.style().copied().unwrap_or_default().stroke.width;
+                let interior = frame.is_selected(drawing.id())
+                    && matches!(
+                        drawing.tool(),
+                        Some(Tool::Rectangle | Tool::Circle | Tool::Ellipse)
+                    );
+                let open = self.open_notes.contains(&drawing.id());
+                screen
+                    .hits_body(pointer, HIT_TOLERANCE + width / 2.0, interior, open)
+                    .then_some(Part::Body)
+                    .or_else(|| self.words_at(drawing.id(), pointer).then_some(Part::Body))
+            }
+            _ => hit_legacy(drawing, pointer, proj),
+        }
+    }
+
+    /// Whether `pointer` is on a label or the text painted for the drawing `id`.
+    fn words_at(&self, id: u64, pointer: Pos2) -> bool {
+        self.plates
+            .get(&id)
+            .is_some_and(|plates| plates.iter().any(|plate| plate.contains(pointer)))
+            || self
+                .text_boxes
+                .get(&id)
+                .is_some_and(|text| text.contains(pointer, 0.0))
+    }
+
+    /// Runs one frame of drawing input. Returns whether the plot drag is claimed.
+    pub(in crate::ui) fn update(
+        &mut self,
+        ui: &egui::Ui,
+        response: &Response,
+        proj: &Projection,
+        frame: &mut DrawingFrame,
+    ) -> bool {
+        let plot = proj.plot;
+        let (pointer, press, modifiers, focused) = ui.input(|input| {
+            (
+                input.pointer.latest_pos(),
+                input.pointer.press_origin(),
+                input.modifiers,
+                input.focused,
+            )
+        });
+
+        self.pointer = pointer.filter(|point| plot.contains(*point));
+        // A gesture must not outlive the conditions it began under: the card going unseen
+        // (another tab), the window losing focus, or the tool being switched.
+        let frame_nr = ui.ctx().cumulative_frame_nr();
+        let unseen = frame_nr > self.last_frame + 1;
+        if self.gesture.is_some() && (!focused || unseen) {
+            self.abort();
+        }
+        self.last_frame = frame_nr;
+        if matches!(&self.gesture, Some(Gesture::Draft(draft)) if draft.tool != frame.tool) {
+            self.abort();
+        }
+        // A measurement is the cursor's: another tool, a cursor that does not pick, or a window
+        // that loses focus while it is being made ends it.
+        if frame.tool != Tool::Cursor
+            || frame.erases()
+            || frame.is_inert()
+            || (!focused && self.is_measuring())
+        {
+            self.measure = None;
+        }
+        if !frame.is_inert()
+            && response.middle_clicked()
+            && let Some(point) = click::position(ui, response, PointerButton::Middle)
+                .filter(|point| plot.contains(*point))
+        {
+            self.middle_click(point, frame, proj);
+        }
+        if frame.erases() {
+            self.update_eraser(ui, response, proj, frame, pointer, unseen);
+            self.set_cursor(ui, pointer.filter(|_| response.hovered()), frame, plot);
+            return self.claims_drag();
+        }
+        self.sweep = None;
+        self.erase_blocked = false;
+        if frame.is_inert() {
+            self.update_inert(response, proj, frame, pointer);
+            return false;
+        }
+        // A cell is selected only while its table is the one thing selected.
+        if let Some((id, ..)) = self.table_cell
+            && frame.selected != [id]
+        {
+            self.table_cell = None;
+        }
+        if self.table_cell.is_some() {
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(egui::Id::unique(TABLE_CELL_FLAG), true));
+        }
+        self.place_waiting_content(frame, proj);
+        self.replace_picture(frame);
+        self.handle_table_keys(ui, frame, proj);
+        self.handle_keys(ui, response, frame, proj);
+
+        self.hover = None;
+        // A drawing tool in hand picks nothing up, so nothing lights up under it.
+        if self.gesture.is_none()
+            && frame.tool == Tool::Cursor
+            && !self.is_measuring()
+            && response.hovered()
+            && let Some(point) = pointer.filter(|point| plot.contains(*point))
+        {
+            self.hover = self.hit_test(frame, point, proj, true);
+        }
+
+        let primary = PointerButton::Primary;
+        if ui.input(|input| input.pointer.primary_pressed()) {
+            self.pressed = None;
+            // A press and release read in one frame holds nothing down any more: it is a click.
+            if (response.is_pointer_button_down_on() || response.clicked())
+                && let Some((point, held)) = button_event(ui, true)
+                && plot.contains(point)
+            {
+                self.press(point, held, frame, proj);
+            }
+        }
+        // Only a drag begun on the plot is the drawings': one on an axis or a pane is the chart's.
+        if response.drag_started_by(primary)
+            && let Some(point) = press.filter(|point| plot.contains(*point))
+        {
+            self.begin_drag(point, modifiers, frame, proj);
+        }
+        if (response.dragged_by(primary) || response.drag_stopped_by(primary))
+            && let Some(point) = pointer
+        {
+            self.measure_to(proj.clamp(point), modifiers, frame, proj);
+            self.continue_drag(proj.clamp(point), modifiers, frame, proj);
+        }
+        if response.drag_stopped_by(primary) {
+            self.cancelled_drag = false;
+            let at = pointer.map(|point| proj.clamp(point));
+            let held = button_event(ui, false).map_or(modifiers, |(_, held)| held);
+            self.measure_drag_stopped(at, held, frame, proj);
+            self.finish_drag(at, held, frame, proj);
+        }
+        if response.clicked()
+            && let Some(point) = click::position(ui, response, primary)
+                .or(pointer)
+                .filter(|point| plot.contains(*point))
+        {
+            // A fast third click (egui counts it as a triple) is still the second click of a double.
+            let double = response.double_clicked() || response.triple_clicked();
+            let held = button_event(ui, false).map_or(modifiers, |(_, held)| held);
+            if !self.measure_click(point, held, frame, proj) {
+                self.click(point, held, double, frame, proj);
+            }
+        }
+        if frame.is_menu_click(response)
+            && let Some(point) = click::position(ui, response, PointerButton::Secondary)
+                .or(pointer)
+                .filter(|point| plot.contains(*point))
+        {
+            // A right-click takes a measurement off and opens no menu.
+            if self.measure.take().is_none() {
+                self.secondary_click(point, frame, proj);
+            }
+        }
+
+        // A measurement started by a click follows the pointer.
+        if let Some(point) = pointer.filter(|point| plot.contains(*point)) {
+            self.measure_to(point, modifiers, frame, proj);
+        }
+
+        // A draft follows the pointer between clicks.
+        if let Some(Gesture::Draft(draft)) = &mut self.gesture
+            && !draft.dragging
+            && let Some(point) = pointer.filter(|point| plot.contains(*point))
+        {
+            let first = baseline(&draft.placed, proj);
+            let point = constrained(draft.tool, first, point, modifiers.shift, proj);
+            draft.rubber = Self::anchor_for(draft.tool, point, straight(modifiers, first), frame, proj);
+        }
+
+        self.set_cursor(ui, pointer.filter(|_| response.hovered()), frame, plot);
+        self.claims_drag()
+    }
+
+    /// The anchor a placed or dragged point lands on: on the bar under the pointer, its price
+    /// snapped by the magnet (inverted while the invert key is held; Shift holds it off, and a
+    /// brush stroke never takes it).
+    fn anchor_for(
+        tool: Tool,
+        point: Pos2,
+        modifiers: egui::Modifiers,
+        frame: &DrawingFrame,
+        proj: &Projection,
+    ) -> Anchor {
+        // Custom build: the highlighter follows the magnet, sample by sample, so that a stroke
+        // runs along the candles' prices; the brush stays free.
+        let brush = tool == Tool::Brush;
+        // Custom build: Shift alone holds the magnet off; ⌘+Shift keeps the magnet (⌘) while
+        // Shift straightens the line.
+        let magnet = if brush || (modifiers.shift && !modifiers.command) {
+            MagnetMode::Off
+        } else {
+            frame.magnet.inverted(modifiers.command)
+        };
+        proj.bar_anchor(point, magnet).0
+    }
+
+    fn handle_keys(
+        &mut self,
+        ui: &egui::Ui,
+        response: &Response,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
+        // A press already spent (on a measurement, a script's point) is not spent twice.
+        let escape = !frame.escape_consumed && crate::ui::kit::focus::escape_below_popups(ui.ctx());
+        let (enter, delete, backspace) = ui.input(|input| {
+            (
+                input.key_pressed(egui::Key::Enter),
+                input.key_pressed(egui::Key::Delete),
+                input.key_pressed(egui::Key::Backspace),
+            )
+        });
+        let typing = ui.ctx().egui_wants_keyboard_input() || frame.keys_blocked;
+        if escape
+            && self.gesture.is_none()
+            && !self.is_editing_text()
+            && (!self.open_notes.is_empty() || self.table_cell.is_some())
+        {
+            // Escape lets go of what was opened or selected inside a drawing first.
+            self.open_notes.clear();
+            self.table_cell = None;
+            frame.escape_consumed = true;
+            return;
+        }
+        if escape {
+            match self.gesture.take() {
+                Some(Gesture::Draft(draft)) => {
+                    // A path or polyline with something to show is finished; anything else is
+                    // abandoned. Either way the key is spent.
+                    if is_open(draft.tool) && draft.placed.len() >= 2 {
+                        self.commit_draft(draft, false, frame, proj);
+                    }
+                    frame.escape_consumed = true;
+                    self.cancelled_drag = response.dragged();
+                }
+                Some(Gesture::Edit(_)) => {
+                    frame.escape_consumed = true;
+                    self.cancelled_drag = response.dragged();
+                }
+                None => {}
+            }
+        }
+        if enter
+            && !typing
+            && let Some(Gesture::Draft(draft)) = &self.gesture
+            && is_open(draft.tool)
+            && let Some(Gesture::Draft(draft)) = self.gesture.take()
+        {
+            self.finish_open(draft, false, frame, proj);
+            return;
+        }
+        if backspace
+            && !typing
+            && let Some(Gesture::Draft(draft)) = &mut self.gesture
+            && (is_open(draft.tool)
+                || (matches!(draft.tool.spec().placement, Placement::Points(_)) && !draft.dragging))
+        {
+            draft.placed.pop();
+            if draft.placed.is_empty() {
+                self.gesture = None;
+            }
+            return;
+        }
+        if self.gesture.is_none()
+            && !typing
+            && !frame.selected.is_empty()
+            && ui.input_mut(|input| crate::ui::shortcut::DUPLICATE_DRAWING.consume(input))
+        {
+            self.duplicate_selection(frame, proj);
+            return;
+        }
+        // Custom build: the arrow keys nudge the selected drawings (a long or short position
+        // too): left and right by one bar, up and down by one price tick; with Shift, ten.
+        if self.gesture.is_none() && !typing && !frame.selected.is_empty() {
+            let nudge = ui.input_mut(|input| {
+                let mut step = (0i64, 0i64);
+                for (modifiers, size) in [(egui::Modifiers::NONE, 1), (egui::Modifiers::SHIFT, 10)] {
+                    for (key, dx, dy) in [
+                        (egui::Key::ArrowLeft, -1, 0),
+                        (egui::Key::ArrowRight, 1, 0),
+                        (egui::Key::ArrowUp, 0, 1),
+                        (egui::Key::ArrowDown, 0, -1),
+                    ] {
+                        while input.consume_key(modifiers, key) {
+                            step.0 += dx * size;
+                            step.1 += dy * size;
+                        }
+                    }
+                }
+                step
+            });
+            if nudge != (0, 0) {
+                let moved: Vec<Drawing> = frame
+                    .drawings
+                    .iter()
+                    .filter(|d| frame.is_selected(d.id()) && !d.locked() && !d.is_ruler())
+                    .map(|d| {
+                        let mut changed = d.clone();
+                        let tick = changed
+                            .anchors()
+                            .first()
+                            .map_or(0.0, |anchor| proj.format.tick_size(anchor.price));
+                        // Across as a drag with the mouse moves it, so it lands where it shows.
+                        if nudge.0 != 0 {
+                            edit::translate(
+                                &mut changed,
+                                egui::vec2(nudge.0 as f32 * proj.slot_width, 0.0),
+                                proj,
+                            );
+                        }
+                        for anchor in changed.anchors_mut() {
+                            anchor.price += nudge.1 as f64 * tick;
+                        }
+                        changed
+                    })
+                    .collect();
+                for drawing in moved {
+                    frame.commands.push(DrawingCommand::Replace {
+                        id: drawing.id(),
+                        drawing,
+                    });
+                }
+                return;
+            }
+        }
+        if self.gesture.is_none() && !typing {
+            if (delete || backspace) && !frame.selected.is_empty() {
+                let ids = frame.selected.clone();
+                frame.remove(&ids);
+            } else if enter
+                && let [id] = frame.selected[..]
+                && frame.drawings.iter().any(|d| d.id() == id && !d.locked())
+            {
+                frame.open_properties = Some(id);
+            }
+        }
+    }
+
+    /// The button went down on the plot with the cursor in hand: selection answers the press,
+    /// not the release, so a drag of empty chart lets go of what was selected.
+    fn press(
+        &mut self,
+        point: Pos2,
+        modifiers: egui::Modifiers,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
+        let hit = (frame.tool == Tool::Cursor)
+            .then(|| self.hit_test(frame, point, proj, true))
+            .flatten();
+        self.pressed = Some(Press {
+            point,
+            modifiers,
+            selected: frame.selected.clone(),
+            hit,
+        });
+        if frame.tool != Tool::Cursor
+            || self.gesture.is_some()
+            || (self.measure.is_some() && !modifiers.shift)
+            // The text place and the cells of the one selected drawing are part of it,
+            // wherever they reach.
+            || self.text_at(frame, point).is_some()
+            || self.table_cell_at(frame, point, proj).is_some()
+        {
+            return;
+        }
+        let measures = self.shift_measures(point, modifiers, frame, proj);
+        match hit.filter(|_| !measures) {
+            Some(hit) if !frame.is_selected(hit.id) => {
+                let mut selection = if modifiers.command {
+                    frame.selected.clone()
+                } else {
+                    Vec::new()
+                };
+                selection.push(hit.id);
+                frame.select = Some(selection);
+            }
+            // Even with none of this chart's selected: another chart's may be.
+            None if !modifiers.command => {
+                frame.select = Some(Vec::new());
+            }
+            _ => {}
+        }
+    }
+
+    fn begin_drag(
+        &mut self,
+        press: Pos2,
+        modifiers: egui::Modifiers,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
+        // A drag is never followed by a click: the press ends here.
+        let pressed = self.pressed.take();
+        let modifiers = pressed.as_ref().map_or(modifiers, |press| press.modifiers);
+        if let Some(Gesture::Draft(_)) = &self.gesture {
+            // A press while a draft waits for its next anchor: the anchor lands at release.
+            self.begin_press_in_draft();
+            return;
+        }
+        if self.measure_drag_started(press, modifiers, frame, proj) {
+            return;
+        }
+        if frame.tool == Tool::Cursor {
+            let Some(hit) = pressed.and_then(|press| press.hit) else {
+                return;
+            };
+            // Pressing a drawing outside the selection selects it alone, or with Command adds
+            // it; inside, the selection moves together.
+            let selection = if frame.is_selected(hit.id) {
+                frame.selected.clone()
+            } else {
+                let mut selection = if modifiers.command {
+                    frame.selected.clone()
+                } else {
+                    Vec::new()
+                };
+                selection.push(hit.id);
+                frame.select = Some(selection.clone());
+                selection
+            };
+            // Reshaping is of one drawing, which is left as the only one selected.
+            if hit.part != Part::Body && selection != [hit.id] {
+                frame.select = Some(vec![hit.id]);
+            }
+            if hit.locked {
+                return;
+            }
+            let moving = hit.part == Part::Body;
+            let copies = moving && modifiers.command;
+            let mut originals: Vec<Drawing> = frame
+                .drawings
+                .iter()
+                .filter(|drawing| {
+                    if moving {
+                        selection.contains(&drawing.id())
+                            && !drawing.locked()
+                            && !(copies && drawing.is_ruler())
+                    } else {
+                        drawing.id() == hit.id
+                    }
+                })
+                .cloned()
+                .collect();
+            if copies {
+                originals = originals
+                    .into_iter()
+                    .map(|drawing| {
+                        let id = frame.copy_id(drawing.id());
+                        drawing.with_id(id)
+                    })
+                    .collect();
+            }
+            if !originals.is_empty() {
+                self.gesture = Some(Gesture::Edit(Edit {
+                    currents: originals.clone(),
+                    originals,
+                    part: hit.part,
+                    press,
+                    copies,
+                }));
+            }
+            return;
+        }
+        if Self::ends_measurement(frame) {
+            return;
+        }
+        let tool = frame.tool;
+        let anchor = Self::anchor_for(tool, press, modifiers, frame, proj);
+        self.gesture = Some(Gesture::Draft(Draft {
+            tool,
+            placed: vec![anchor],
+            rubber: anchor,
+            dragging: true,
+            opening_press: Some(press),
+        }));
+    }
+
+    /// With Keep drawing off a tool is one-shot. The ruler's result is read after it is placed, so
+    /// its one-shot ends at the next press: the measurement stays up until then, and the press
+    /// puts the tool down (the workspace takes the measurement with it) instead of starting
+    /// another. Reports whether it did.
+    fn ends_measurement(frame: &mut DrawingFrame) -> bool {
+        let ends = frame.tool == Tool::Ruler
+            && !frame.keep_drawing
+            && frame.drawings.iter().any(Drawing::is_ruler);
+        frame.put_down |= ends;
+        ends
+    }
+
+    fn begin_press_in_draft(&mut self) {
+        if let Some(Gesture::Draft(draft)) = &mut self.gesture {
+            draft.dragging = true;
+            draft.opening_press = None;
+        }
+    }
+
+    fn continue_drag(
+        &mut self,
+        pointer: Pos2,
+        modifiers: egui::Modifiers,
+        frame: &DrawingFrame,
+        proj: &Projection,
+    ) {
+        match &mut self.gesture {
+            Some(Gesture::Edit(edit)) => {
+                let target = match edit.part {
+                    Part::Body => proj.anchor(pointer),
+                    _ => Self::anchor_for(Tool::Cursor, pointer, modifiers, frame, proj),
+                };
+                edit.currents = edit
+                    .originals
+                    .iter()
+                    .map(|original| {
+                        let edited = edit::edited(
+                            original,
+                            edit.part,
+                            edit.press,
+                            pointer,
+                            target,
+                            proj,
+                            modifiers.shift,
+                        );
+                        // Shift holds a Gann square's ratio of price to time while a corner moves.
+                        if modifiers.shift {
+                            edit::keep_ratio(original, edited, edit.part, proj)
+                        } else {
+                            edited
+                        }
+                    })
+                    .collect();
+            }
+            Some(Gesture::Draft(draft)) if draft.dragging => {
+                let tool = draft.tool;
+                if tool.spec().placement == Placement::Freehand {
+                    let anchor = Self::anchor_for(tool, pointer, modifiers, frame, proj);
+                    draft.rubber = anchor;
+                    // Measured sample to sample: a pointer resting beside its bar's middle
+                    // adds nothing.
+                    let far_enough = draft.placed.last().is_none_or(|last| {
+                        proj.point(*last).distance(proj.point(anchor)) >= BRUSH_MIN_STEP
+                    });
+                    if far_enough && draft.placed.len() < MAX_POINTS {
+                        draft.placed.push(anchor);
+                    }
+                } else {
+                    let first = baseline(&draft.placed, proj);
+                    let point = constrained(tool, first, pointer, modifiers.shift, proj);
+                    draft.rubber = Self::anchor_for(tool, point, straight(modifiers, first), frame, proj);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn finish_drag(
+        &mut self,
+        at: Option<Pos2>,
+        modifiers: egui::Modifiers,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
+        match self.gesture.take() {
+            Some(Gesture::Edit(edit)) if edit.copies => {
+                frame.select = Some(edit.currents.iter().map(Drawing::id).collect());
+                for mut copy in edit.currents {
+                    copy.set_locked(false);
+                    frame.commands.push(DrawingCommand::Add(copy));
+                }
+            }
+            Some(Gesture::Edit(edit)) => {
+                for (original, current) in edit.originals.iter().zip(&edit.currents) {
+                    if current != original {
+                        frame.commands.push(DrawingCommand::Replace {
+                            id: original.id(),
+                            drawing: current.clone(),
+                        });
+                    }
+                }
+            }
+            Some(Gesture::Draft(mut draft)) if draft.dragging => {
+                draft.dragging = false;
+                let tool = draft.tool;
+                let placement = tool.spec().placement;
+                if placement == Placement::Freehand {
+                    self.commit_draft(draft, false, frame, proj);
+                    return;
+                }
+                if placement == Placement::Single {
+                    // Pressed and let go (with a wobble): the anchor is where it was pressed.
+                    self.commit_draft(draft, false, frame, proj);
+                    return;
+                }
+                let first = baseline(&draft.placed, proj);
+                let release = at.map(|point| {
+                    let point = constrained(tool, first, point, modifiers.shift, proj);
+                    Self::anchor_for(tool, point, straight(modifiers, first), frame, proj)
+                });
+                let opening = draft.opening_press;
+                let dragged_far =
+                    opening
+                        .zip(at.zip(release))
+                        .is_some_and(|(press, (at, anchor))| {
+                            dragged_apart(press, at, draft.placed[0], anchor, proj)
+                        });
+                if let Some(anchor) = release
+                    && (dragged_far || opening.is_none())
+                {
+                    draft.placed.push(anchor);
+                }
+                draft.rubber = release.unwrap_or(draft.rubber);
+                self.after_placement(draft, frame, proj);
+            }
+            other => self.gesture = other,
+        }
+    }
+
+    /// A draft has gained anchors: commit it if it is complete, else keep waiting.
+    fn after_placement(&mut self, draft: Draft, frame: &mut DrawingFrame, proj: &Projection) {
+        match draft.tool.spec().placement {
+            Placement::Points(count) if draft.placed.len() >= usize::from(count) => {
+                self.commit_draft(draft, false, frame, proj);
+            }
+            Placement::Open { .. } if draft.placed.len() >= MAX_POINTS => {
+                self.commit_draft(draft, false, frame, proj);
+            }
+            _ => self.gesture = Some(Gesture::Draft(draft)),
+        }
+    }
+
+    fn click(
+        &mut self,
+        point: Pos2,
+        modifiers: egui::Modifiers,
+        double: bool,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
+        // A click while a draft waits for its next anchor.
+        if let Some(Gesture::Draft(mut draft)) = self.gesture.take() {
+            let tool = draft.tool;
+            if is_open(tool) {
+                if double {
+                    // The first click of the double click already placed the last vertex.
+                    self.finish_open(draft, false, frame, proj);
+                    return;
+                }
+                // A click on the first vertex lands on it, however wide the bar it stands on.
+                let landing = proj.point(Self::anchor_for(tool, point, modifiers, frame, proj));
+                let closes = matches!(tool.spec().placement, Placement::Open { closable: true })
+                    && draft.placed.len() >= 3
+                    && draft.placed.first().is_some_and(|first| {
+                        let first = proj.point(*first);
+                        first.distance(point).min(first.distance(landing)) <= CLOSE_RADIUS
+                    });
+                if closes {
+                    self.finish_open(draft, true, frame, proj);
+                    return;
+                }
+            }
+            let first = baseline(&draft.placed, proj);
+            let point = constrained(tool, first, point, modifiers.shift, proj);
+            draft
+                .placed
+                .push(Self::anchor_for(tool, point, straight(modifiers, first), frame, proj));
+            draft.dragging = false;
+            self.after_placement(draft, frame, proj);
+            return;
+        }
+        match frame.tool {
+            Tool::Cursor => {
+                let Some(press) = self.pressed.take() else {
+                    return;
+                };
+                let (point, modifiers, before) = (press.point, press.modifiers, press.selected);
+                // A click on a cell of the table that was already the one selected selects it;
+                // a second edits it.
+                if !modifiers.command
+                    && let Some((id, row, column)) = self.table_cell_at(frame, point, proj)
+                    && before == [id]
+                {
+                    self.table_cell = Some((id, row, column));
+                    if double {
+                        self.begin_cell_edit(id, row, column, None, frame, proj);
+                    }
+                    return;
+                }
+                // A click on the text place of the drawing that was already the one selected
+                // edits its text, ahead of whatever line the text sits on.
+                if !modifiers.command
+                    && let Some(id) = self.text_at(frame, point)
+                    && before == [id]
+                    && self.begin_text_edit(id, frame, proj)
+                {
+                    return;
+                }
+                let hit = press.hit;
+                if !modifiers.command {
+                    self.toggle_notes(hit, point, frame, proj);
+                }
+                // Command (Ctrl) adds and takes away; a plain click, with Shift or not, selects
+                // the one drawing.
+                let selection = match (hit, modifiers.command) {
+                    (Some(hit), true) => {
+                        let mut selection = before;
+                        if let Some(index) = selection.iter().position(|id| *id == hit.id) {
+                            selection.remove(index);
+                        } else {
+                            selection.push(hit.id);
+                        }
+                        Some(selection)
+                    }
+                    (Some(hit), false) => Some(vec![hit.id]),
+                    // Command on empty chart keeps the selection, whichever chart it is on.
+                    (None, true) => None,
+                    (None, false) => Some(Vec::new()),
+                };
+                if let Some(selection) = selection {
+                    frame.select = Some(selection);
+                }
+                if double
+                    && let Some(hit) = hit
+                    && !hit.locked
+                {
+                    // A pin's note is written where it opens; the rest open their properties.
+                    let in_place = frame.drawings.iter().any(|drawing| {
+                        drawing.id() == hit.id
+                            && drawing.edits_text_in_place()
+                            && drawing
+                                .tool()
+                                .is_some_and(|tool| tool.caps().has(Caps::COLLAPSIBLE))
+                    });
+                    if !(in_place && self.begin_text_edit(hit.id, frame, proj)) {
+                        frame.open_properties = Some(hit.id);
+                    }
+                }
+            }
+            tool => {
+                if Self::ends_measurement(frame) {
+                    return;
+                }
+                let anchor = Self::anchor_for(tool, point, modifiers, frame, proj);
+                let draft = Draft {
+                    tool,
+                    placed: vec![anchor],
+                    rubber: anchor,
+                    dragging: false,
+                    opening_press: None,
+                };
+                match tool.spec().placement {
+                    // One click is the whole gesture for a dot and for a marker.
+                    Placement::Freehand | Placement::Single => {
+                        self.commit_draft(draft, false, frame, proj);
+                    }
+                    _ => self.gesture = Some(Gesture::Draft(draft)),
+                }
+            }
+        }
+    }
+
+    /// A click on a pin opens its note, or shuts it when it is open; a click anywhere else shuts
+    /// every note, except on the open note itself.
+    fn toggle_notes(
+        &mut self,
+        hit: Option<Hit>,
+        point: Pos2,
+        frame: &DrawingFrame,
+        proj: &Projection,
+    ) {
+        let pin = hit.and_then(|hit| {
+            frame
+                .drawings
+                .iter()
+                .find(|drawing| drawing.id() == hit.id)
+                .filter(|drawing| {
+                    drawing
+                        .tool()
+                        .is_some_and(|tool| tool.caps().has(Caps::COLLAPSIBLE))
+                })
+        });
+        let Some(pin) = pin else {
+            self.open_notes.clear();
+            return;
+        };
+        let id = pin.id();
+        let was_open = self.open_notes.contains(&id);
+        let on_note = was_open
+            && self
+                .screen(pin, proj)
+                .and_then(|screen| screen.popup.as_ref().map(|popup| popup.rect))
+                .is_some_and(|rect| rect.contains(point));
+        self.open_notes.clear();
+        if was_open == on_note {
+            // Opened, or the note itself was clicked and stays as it is.
+            self.open_notes.insert(id);
+        }
+    }
+
+    fn secondary_click(&mut self, point: Pos2, frame: &mut DrawingFrame, proj: &Projection) {
+        self.open_menu(point, frame, proj);
+    }
+
+    /// Removes the drawing under the pointer, or the whole selection when it is part of it, as
+    /// TradingView does, whatever tool is held. A locked drawing is not a target. Not while a drag or an Eraser sweep holds the drawings.
+    fn middle_click(&mut self, point: Pos2, frame: &mut DrawingFrame, proj: &Projection) {
+        if self.sweep.is_some() || matches!(self.gesture, Some(Gesture::Edit(_))) {
+            frame.middle_claimed = true;
+            return;
+        }
+        let hit = self.hit_test(frame, point, proj, true);
+        frame.middle_claimed = hit.is_some();
+        let Some(hit) = hit.filter(|hit| !hit.locked) else {
+            return;
+        };
+        let ids = if frame.is_selected(hit.id) {
+            frame.selected.clone()
+        } else {
+            vec![hit.id]
+        };
+        frame.remove(&ids);
+    }
+
+    /// The held tool is being put down (a right-click on the plot or a script pane): an open
+    /// shape (a polyline's documented alternative to a double-click) with two or more vertices
+    /// is finished, and anything else half placed is let go.
+    pub(in crate::ui) fn release(&mut self, frame: &mut DrawingFrame, proj: &Projection) {
+        if let Some(Gesture::Draft(draft)) = self.gesture.take()
+            && is_open(draft.tool)
+            && draft.placed.len() >= 2
+        {
+            self.finish_open(draft, false, frame, proj);
+        }
+    }
+
+    /// Finishes a path or polyline: commits it when it has enough vertices, else drops it.
+    fn finish_open(
+        &mut self,
+        mut draft: Draft,
+        closed: bool,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
+        // A double-click lands two clicks on one spot; keep one vertex.
+        if let [.., previous, last] = draft.placed[..]
+            && proj.point(previous).distance(proj.point(last)) < 2.0
+        {
+            draft.placed.pop();
+        }
+        self.commit_draft(draft, closed, frame, proj);
+    }
+
+    /// Turns a draft into a committed drawing (one command, one undo step), or drops it when
+    /// its anchors make no shape.
+    fn commit_draft(
+        &mut self,
+        draft: Draft,
+        closed: bool,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
+        self.gesture = None;
+        let tool = draft.tool;
+        let anchors = draft.placed;
+        // Anchors that all land within a couple of pixels of the first make a shape nobody
+        // can see or grab: treat the gesture as a mis-click.
+        let spec = tool.spec();
+        if matches!(
+            spec.placement,
+            Placement::Points(_) | Placement::Open { .. }
+        ) && let Some(first) = anchors.first().map(|anchor| proj.point(*anchor))
+            && anchors
+                .iter()
+                .all(|anchor| proj.point(*anchor).distance(first) < MIN_EXTENT)
+        {
+            return;
+        }
+        let id = frame.next_id;
+        let built = if tool.caps().has(Caps::CONTENT) {
+            // What was chosen is dropped where the click was: a picture at its own size, brought
+            // to fit the plot.
+            let Some(content) = frame.pending_content.clone() else {
+                return;
+            };
+            let Some(first) = anchors.first().map(|anchor| proj.exact_point(*anchor)) else {
+                return;
+            };
+            // Where its top-left corner goes, and (for a picture) the size the plot allows it.
+            let (corner, content) = match content {
+                crate::model::annotation::image_content::Content::Image(mut picture) => {
+                    let rect = placed_rect(&picture, first, proj.plot);
+                    picture.size = [rect.width(), rect.height()];
+                    (
+                        proj.anchor(rect.left_top()),
+                        crate::model::annotation::image_content::Content::Image(picture),
+                    )
+                }
+                crate::model::annotation::image_content::Content::Link(card) => {
+                    let rect = placed_card_rect(&card, first, proj.plot);
+                    (
+                        proj.anchor(rect.left_top()),
+                        crate::model::annotation::image_content::Content::Link(card),
+                    )
+                }
+            };
+            Drawing::build_with(tool, id, &[corner], frame.style_for(tool), &content)
+        } else if tool.caps().has(Caps::POSITION) && anchors.len() == 1 {
+            // A position is a click: its target, stop and width come from what is on screen.
+            forecast_shapes::sized_position(tool, anchors[0], proj)
+                .and_then(|sized| Drawing::build(tool, id, &sized, frame.style_for(tool)))
+        } else if tool.caps().has(Caps::BARS) {
+            // A bars pattern copies the bars the chart draws between its first two clicks and sets
+            // them down at the third.
+            forecast_shapes::captured_pattern(&anchors, proj)
+                .and_then(|geometry| Drawing::from_geometry(id, geometry, frame.style_for(tool)))
+        } else {
+            Drawing::build(tool, id, &anchors, frame.style_for(tool))
+        };
+        let Some(mut drawing) = built else {
+            return;
+        };
+        drawing.smooth_stroke();
+        if closed && let Some(Geometry::Polyline { closed, .. }) = drawing.geometry_mut() {
+            *closed = true;
+        }
+        frame.next_id += 1;
+        if tool.caps().has(Caps::TEXT_FIRST) {
+            // Nothing without its text: the editor opens, and the drawing is added with what is
+            // typed. Escape leaves nothing behind.
+            self.begin_draft_text_edit(drawing, frame, proj);
+        } else {
+            frame.commands.push(DrawingCommand::Add(drawing));
+            frame.select = Some(vec![id]);
+            if tool.caps().has(Caps::TABLE) {
+                // Its first cell takes the keyboard as soon as the table is on the chart.
+                self.pending_cell = Some((id, 0));
+            }
+        }
+        if frame.hide_all {
+            frame.reveal_all = true;
+        }
+        if tool.caps().has(Caps::CONTENT) {
+            // What was chosen is used up: the next one is chosen again.
+            frame.content_used = true;
+            frame.put_down = true;
+        } else if !frame.keep_drawing && tool != Tool::Ruler {
+            // The ruler is read once placed, so its one-shot ends at the next press instead
+            // (`ends_measurement`).
+            frame.put_down = true;
+        }
+    }
+
+    /// `pointer` is where the pointer is over the plot itself: `None` while something floating
+    /// over the chart (a menu) covers it, so the chart does not claim the cursor over it.
+    /// The pointer over `part` of `drawing`: a handle that goes one way only shows that way.
+    fn handle_cursor(&self, drawing: Option<&Drawing>, part: Part) -> CursorIcon {
+        match (drawing.and_then(Drawing::tool), part) {
+            (Some(Tool::ParallelChannel), Part::Anchor(2))
+            | (Some(Tool::LongPosition | Tool::ShortPosition), Part::Anchor(1 | 2)) => {
+                CursorIcon::ResizeVertical
+            }
+            // A rotated rectangle's width is dragged square to its axis, whatever its tilt.
+            (Some(Tool::RotatedRectangle), Part::Anchor(2)) => drawing
+                .and_then(|drawing| self.cache.get(&drawing.id()))
+                .and_then(|entry| entry.screen.as_ref())
+                .and_then(|screen| match screen.handles.as_slice() {
+                    [a, b, ..] => Some(resize_toward((b.pos - a.pos).rot90())),
+                    _ => None,
+                })
+                .unwrap_or(CursorIcon::Default),
+            _ => part_cursor(part),
+        }
+    }
+
+    fn set_cursor(&self, ui: &egui::Ui, pointer: Option<Pos2>, frame: &DrawingFrame, plot: Rect) {
+        let over_plot = pointer.is_some_and(|point| plot.contains(point));
+        let icon = match &self.gesture {
+            Some(Gesture::Edit(edit)) if edit.part == Part::Body => Some(CursorIcon::Grabbing),
+            Some(Gesture::Edit(edit)) => Some(self.handle_cursor(edit.currents.first(), edit.part)),
+            Some(Gesture::Draft(_)) => Some(CursorIcon::Crosshair),
+            None if !over_plot => None,
+            None if self.is_measuring() => Some(CursorIcon::Crosshair),
+            None if frame.erases() && self.erase_blocked => Some(CursorIcon::NotAllowed),
+            None if frame.erases() => Some(CursorIcon::Crosshair),
+            None if frame.tool != Tool::Cursor => Some(CursorIcon::Crosshair),
+            None if pointer.is_some_and(|point| self.text_at(frame, point).is_some()) => {
+                Some(CursorIcon::Text)
+            }
+            // A locked drawing can only be picked, wherever on it the pointer is.
+            None => self.hover.map(|hit| {
+                let drawing = frame.drawings.iter().find(|drawing| drawing.id() == hit.id);
+                self.handle_cursor(drawing, if hit.locked { Part::Body } else { hit.part })
+            }),
+        };
+        if let Some(icon) = icon {
+            ui.ctx().set_cursor_icon(icon);
+        }
+    }
+
+    // MARK: Painting
+
+    /// Paints every drawing (the ones being edited at their live position) and any draft.
+    pub(in crate::ui) fn paint(
+        &mut self,
+        painter: &Painter,
+        proj: &Projection,
+        frame: &DrawingFrame,
+    ) {
+        let clipped = painter.with_clip_rect(proj.plot);
+        // The gesture is borrowed while painting, so it is lifted out and put back.
+        let gesture = self.gesture.take();
+        let editing: HashMap<u64, &Drawing> = match &gesture {
+            Some(Gesture::Edit(edit)) => edit
+                .currents
+                .iter()
+                .map(|drawing| (drawing.id(), drawing))
+                .collect(),
+            _ => HashMap::new(),
+        };
+        let hovered = self.hover.map(|hit| hit.id);
+        let single = frame.selected.len() == 1;
+        let mut live = HashSet::new();
+        self.tags.clear();
+        self.textures.begin();
+        // Input queues commands before painting; the workspace persists them after the frame.
+        // Paint that same resulting state so completing an edit is visually continuous.
+        let resolved;
+        let drawings = if frame.commands.is_empty() {
+            frame.drawings
+        } else {
+            let mut drawings = frame.drawings.to_vec();
+            crate::model::drawings::apply_commands(&mut drawings, frame.commands.clone());
+            resolved = drawings;
+            &resolved
+        };
+        for stored in drawings {
+            live.insert(stored.id());
+            if !frame.shows(stored) {
+                self.text_boxes.remove(&stored.id());
+                self.plates.remove(&stored.id());
+                continue;
+            }
+            let drawing = match (editing.get(&stored.id()), frame.preview) {
+                (Some(current), _) => *current,
+                (None, Some(preview)) if preview.id() == stored.id() => preview,
+                _ => stored,
+            };
+            let id = drawing.id();
+            let selected = frame.is_selected(id);
+            let emphasized = selected || hovered == Some(id);
+            // What a sweep has passed over is about to go: drawn faint.
+            let marked = self.is_marked_for_erasing(id);
+            let faint;
+            let painter = if marked {
+                let mut dimmed = clipped.clone();
+                dimmed.set_opacity(0.3);
+                faint = dimmed;
+                &faint
+            } else {
+                &clipped
+            };
+            self.paint_drawing(
+                painter,
+                proj,
+                drawing,
+                emphasized,
+                selected && single,
+                false,
+            );
+        }
+        // The copies being dragged are not among the drawings until they are let go.
+        if let Some(Gesture::Edit(edit)) = &gesture
+            && edit.copies
+        {
+            for copy in &edit.currents {
+                live.insert(copy.id());
+                self.paint_drawing(&clipped, proj, copy, true, false, false);
+            }
+        }
+        self.cache.retain(|id, _| live.contains(id));
+        self.text_boxes.retain(|id, _| live.contains(id));
+        self.plates.retain(|id, _| live.contains(id));
+
+        if let Some(Gesture::Draft(draft)) = &gesture {
+            self.paint_draft(&clipped, proj, frame, draft);
+        }
+        if let Some(measure) = self.measure_drawing() {
+            let draft = self.is_measuring();
+            self.paint_drawing(&clipped, proj, &measure, false, false, draft);
+        }
+        // The picture waiting to be placed follows the pointer, faint, where a click would put it.
+        if frame.tool.caps().has(Caps::CONTENT)
+            && let Some(content) = &frame.pending_content
+            && let Some(point) = self.pointer
+        {
+            match content {
+                crate::model::annotation::image_content::Content::Image(picture) => {
+                    let rect = placed_rect(picture, point, proj.plot);
+                    draw::draw_picture(
+                        &clipped,
+                        &mut self.textures,
+                        rect,
+                        &picture.asset,
+                        &picture.name,
+                        0.55,
+                    );
+                }
+                crate::model::annotation::image_content::Content::Link(card) => {
+                    let rect = placed_card_rect(card, point, proj.plot);
+                    crate::ui::drawing::content::card::paint(&clipped, rect, card, 0.55, None);
+                }
+            }
+        }
+        // A drawing waiting for its text is shown as it will be, growing as it is typed into.
+        if let Some(preview) = self
+            .text_edit
+            .as_ref()
+            .and_then(text_edit::TextEditing::preview)
+        {
+            self.paint_drawing(&clipped, proj, &preview, true, true, true);
+        }
+        drop(editing);
+        self.gesture = gesture;
+        self.textures.end();
+    }
+
+    /// Paints the tags the drawings painted this frame asked for on the price and time axes.
+    pub(in crate::ui) fn paint_tags(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        plot: Rect,
+        proj: &Projection,
+        style: &crate::ui::chart::canvas::CanvasStyle,
+        time_text: &dyn Fn(i64) -> String,
+    ) {
+        for tag in &self.tags {
+            draw::paint_tag(painter, *tag, rect, plot, proj, style, time_text);
+        }
+    }
+
+    fn paint_draft(
+        &mut self,
+        painter: &Painter,
+        proj: &Projection,
+        frame: &DrawingFrame,
+        draft: &Draft,
+    ) {
+        let tool = draft.tool;
+        let mut anchors = draft.placed.clone();
+        if tool.spec().placement != Placement::Freehand {
+            anchors.push(draft.rubber);
+        }
+        let preview = match tool {
+            Tool::Ruler => Some(Drawing::Ruler {
+                id: 0,
+                a: draft.placed[0],
+                b: draft.rubber,
+            }),
+            Tool::Brush => Drawing::build(Tool::Brush, 0, &anchors, frame.style_for(tool)),
+            _ => {
+                let geometry = if tool.caps().has(Caps::POSITION) {
+                    // Sized from the view as it will be when placed.
+                    anchors
+                        .last()
+                        .and_then(|last| forecast_shapes::sized_position(tool, *last, proj))
+                        .and_then(|sized| Geometry::from_anchors(tool, &sized))
+                } else if tool.caps().has(Caps::BARS) {
+                    forecast_shapes::bars_preview(&anchors, proj)
+                } else {
+                    Geometry::preview(tool, &anchors)
+                };
+                geometry.map(|geometry| Drawing::Shape {
+                    id: 0,
+                    geometry,
+                    style: frame.style_for(tool),
+                    text: String::new(),
+                    locked: false,
+                    hidden: false,
+                    visibility: Default::default(),
+                    filing: Default::default(),
+                })
+            }
+        };
+        let Some(mut preview) = preview else {
+            return;
+        };
+        preview.smooth_stroke();
+        // Handles on the placed anchors, except for a freehand stroke, which has none.
+        let handles = tool.spec().placement != Placement::Freehand;
+        self.paint_drawing(painter, proj, &preview, true, handles, true);
+        // A closable shape shows where a click would close it.
+        if matches!(tool.spec().placement, Placement::Open { closable: true })
+            && draft.placed.len() >= 3
+        {
+            let first = proj.point(draft.placed[0]);
+            let near = proj.point(draft.rubber).distance(first) <= CLOSE_RADIUS;
+            if near {
+                painter.circle_stroke(first, CLOSE_RADIUS, egui::Stroke::new(1.5, Color32::WHITE));
+            }
+        }
+    }
+
+    fn paint_drawing(
+        &mut self,
+        painter: &Painter,
+        proj: &Projection,
+        drawing: &Drawing,
+        emphasized: bool,
+        with_handles: bool,
+        draft: bool,
+    ) {
+        match drawing {
+            Drawing::Ruler { a, b, .. } => {
+                let readout = RulerReadout::new(
+                    a.price,
+                    b.price,
+                    proj.times.bars_between(a.time_ms, b.time_ms),
+                    (b.time_ms - a.time_ms) / 1000,
+                );
+                render::draw_ruler(
+                    painter,
+                    proj.plot,
+                    ruler_rect(*a, *b, proj),
+                    &readout,
+                    proj.format,
+                    emphasized && !draft,
+                    draft,
+                );
+            }
+            Drawing::Brush { .. } | Drawing::Shape { .. } => {
+                // A draft is rebuilt every frame as it grows; a placed drawing is cached.
+                let screen = if draft {
+                    shape::build(drawing, proj).map(Arc::new)
+                } else {
+                    self.screen(drawing, proj)
+                };
+                // Nothing showing means nothing to click: forget where the text was.
+                let Some(screen) = screen.filter(|screen| screen.shows_on(proj.plot)) else {
+                    if !draft {
+                        self.text_boxes.remove(&drawing.id());
+                        self.plates.remove(&drawing.id());
+                    }
+                    return;
+                };
+                if !draft {
+                    self.tags.extend(screen.tags.iter().copied());
+                }
+                let text = if self
+                    .text_edit
+                    .as_ref()
+                    .is_some_and(|editing| editing.id == drawing.id())
+                {
+                    draw::TextMode::Editing
+                } else if with_handles
+                    && !draft
+                    && !drawing.locked()
+                    && drawing.edits_text_in_place()
+                {
+                    draw::TextMode::Invite
+                } else {
+                    draw::TextMode::Text
+                };
+                let mut plates = Vec::new();
+                let text_box = draw::paint(
+                    painter,
+                    &screen,
+                    drawing,
+                    proj,
+                    draw::Emphasis {
+                        // No light outline around a hovered or selected drawing: the handles
+                        // show the selection, as the user prefers.
+                        halo: false && emphasized && !draft,
+                        selected: with_handles,
+                        text,
+                        open: !draft && self.open_notes.contains(&drawing.id()),
+                        cell: self
+                            .table_cell
+                            .filter(|(id, ..)| !draft && *id == drawing.id())
+                            .map(|(_, row, column)| (row, column)),
+                        divider: self
+                            .hover
+                            .filter(|hit| !draft && hit.id == drawing.id())
+                            .map(|hit| hit.part)
+                            .filter(|part| matches!(part, Part::Column(_) | Part::Row(_))),
+                    },
+                    &mut self.textures,
+                    &mut plates,
+                );
+                if !draft {
+                    self.plates.insert(drawing.id(), plates);
+                    match text_box {
+                        Some(found) => {
+                            self.text_boxes.insert(drawing.id(), found);
+                        }
+                        None => {
+                            self.text_boxes.remove(&drawing.id());
+                        }
+                    }
+                }
+                // Hovered and selected drawings show their handles.
+                if (with_handles || (emphasized && !draft)) && !drawing.locked() {
+                    let color = drawing
+                        .style()
+                        .map_or(Color32::WHITE, |style| {
+                            crate::ui::chart::series::color(style.stroke.color)
+                        })
+                        .to_opaque();
+                    draw::paint_handles(painter, &screen, color);
+                } else if with_handles {
+                    draw::paint_locked_frame(painter, screen.bounds, Color32::WHITE);
+                }
+            }
+            Drawing::Unreadable(_) => {}
+        }
+    }
+}
+
+impl DrawingLayer {
+    /// Puts the waiting picture in the middle of the plot when the workspace says it arrived by
+    /// a drop or a paste, instead of waiting for a click.
+    fn place_waiting_content(&mut self, frame: &mut DrawingFrame, proj: &Projection) {
+        if !frame.place_pending || frame.pending_content.is_none() {
+            return;
+        }
+        frame.place_pending = false;
+        let (tool, size) = match frame.pending_content.clone().expect("checked above") {
+            crate::model::annotation::image_content::Content::Image(picture) => (
+                Tool::Image,
+                placed_rect(&picture, proj.plot.center(), proj.plot).size(),
+            ),
+            crate::model::annotation::image_content::Content::Link(card) => (
+                Tool::Post,
+                placed_card_rect(&card, proj.plot.center(), proj.plot).size(),
+            ),
+        };
+        let at = proj.anchor(proj.plot.center() - size / 2.0);
+        let draft = Draft {
+            tool,
+            placed: vec![at],
+            rubber: at,
+            dragging: false,
+            opening_press: None,
+        };
+        self.commit_draft(draft, false, frame, proj);
+    }
+
+    /// Swaps the picture of a drawing for the one the user chose: the same place, the same
+    /// width and the same opacity, one undo step. A picture of another shape takes the shape
+    /// that suits it, from the same top-left corner, unless the drawing was told not to keep it.
+    fn replace_picture(&mut self, frame: &mut DrawingFrame) {
+        let Some((id, content)) = frame.replace_with.take() else {
+            return;
+        };
+        let Some(drawing) = frame
+            .drawings
+            .iter()
+            .find(|drawing| drawing.id() == id && !drawing.locked())
+        else {
+            return;
+        };
+        let mut changed = drawing.clone();
+        let Some(Geometry::Image(image)) = changed.geometry_mut() else {
+            return;
+        };
+        image.name.clone_from(&content.name);
+        image.swap_picture(&content);
+        frame.commands.push(DrawingCommand::Replace {
+            id,
+            drawing: changed,
+        });
+    }
+}
+
+/// The rectangle a picture takes when it is dropped with its top-left corner at `at`: the size it
+/// starts at, scaled down to at most 40 % of the plot's width and half its height, and moved back
+/// onto the plot if that would put it over an edge.
+fn placed_rect(
+    picture: &crate::model::annotation::image_content::ImageContent,
+    at: Pos2,
+    plot: Rect,
+) -> Rect {
+    let (width, height) = (picture.size[0].max(1.0), picture.size[1].max(1.0));
+    let scale = (plot.width() * 0.4 / width)
+        .min(plot.height() * 0.5 / height)
+        .min(1.0);
+    let size = egui::vec2((width * scale).max(24.0), (height * scale).max(24.0));
+    let left = at.x.min(plot.right() - size.x).max(plot.left());
+    let top = at.y.min(plot.bottom() - size.y).max(plot.top());
+    Rect::from_min_size(Pos2::new(left, top), size)
+}
+
+/// The rectangle a card takes when it is dropped with its top-left corner at `at`: its own size,
+/// moved back onto the plot if that would put it over an edge.
+fn placed_card_rect(
+    card: &crate::model::annotation::link_card::LinkCard,
+    at: Pos2,
+    plot: Rect,
+) -> Rect {
+    let size = egui::vec2(
+        card.size[0].min(plot.width()),
+        card.size[1].min(plot.height()),
+    );
+    let left = at.x.min(plot.right() - size.x).max(plot.left());
+    let top = at.y.min(plot.bottom() - size.y).max(plot.top());
+    Rect::from_min_size(Pos2::new(left, top), size)
+}
+
+/// Whether a tool collects any number of vertices (a path or polyline).
+fn is_open(tool: Tool) -> bool {
+    matches!(tool.spec().placement, Placement::Open { .. })
+}
+
+
+/// [`Projection::landing`] over `bars`. A time inside a drawn candle (after its open, up to its
+/// close) lands on that candle's open: a point put on a shorter timeframe stands on the longer
+/// candle that holds it. A time in a gap between candles (a weekend, a night) keeps its place.
+///
+/// An anchor at a candle's open time is read the other way. Windows that open at the anchor's time are tried longest
+/// first: to the next month when the anchor opens a month, then a week, a day, 4 hours and an
+/// hour. The first whose bars' highest high or lowest low is exactly the anchor's price gives the
+/// open of the bar that printed it. Any such window that holds the anchor's own candle finds a bar
+/// inside that candle, so a longer window is never wrong, only sometimes too wide to qualify.
+/// Requiring the window's extreme, not just an equal price, keeps an anchor on a close, or on a
+/// level some later bar merely touches, where it was put.
+///
+/// The month is read in the anchor's own day: a feed whose day opens at 22:00 UTC (a MetaTrader
+/// server on UTC+2) opens its months at 22:00 too, so the hour of the anchor gives the offset.
+pub(in crate::ui) fn landing_time(bars: &[Kline], anchor: Anchor) -> i64 {
+    use degenview_market_core::calendar::{civil_from_days, days_from_civil};
+    const DAY: i64 = 86_400_000;
+    const HOUR: i64 = 3_600_000;
+    let t = anchor.time_ms;
+    let price = anchor.price;
+    let start = bars.partition_point(|bar| bar.open_time < t);
+    // A time inside a longer candle (a point placed on a shorter timeframe) stands on that
+    // candle, as TradingView draws it, instead of floating between two bars.
+    if let Some(holder) = start.checked_sub(1).map(|index| &bars[index]) {
+        let opens_here = bars.get(start).is_some_and(|bar| bar.open_time == t);
+        if !opens_here && holder.close_time > holder.open_time && t <= holder.close_time {
+            return holder.open_time;
+        }
+    }
+    match bars.get(start) {
+        Some(bar) if bar.open_time == t && bar.high != price && bar.low != price => {}
+        _ => return t,
+    }
+    if t.rem_euclid(HOUR) != 0 {
+        return t;
+    }
+    // The offset that makes the anchor's hour a midnight: up to 12 hours either way.
+    let into_day = t.rem_euclid(DAY);
+    let shift = if into_day <= DAY / 2 { -into_day } else { DAY - into_day };
+    let local_days = (t + shift).div_euclid(DAY);
+    let mut ends = Vec::with_capacity(5);
+    let (year, month, day) = civil_from_days(local_days);
+    if day == 1 {
+        let (year, month) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+        ends.push(days_from_civil(year, month, 1) * DAY - shift);
+    }
+    ends.extend([t + 7 * DAY, t + DAY, t + 4 * HOUR, t + HOUR]);
+    for end in ends {
+        let period = &bars[start..];
+        let period = &period[..period.partition_point(|bar| bar.open_time < end)];
+        // One bar is the anchor's own candle, already ruled out above.
+        if period.len() < 2 {
+            continue;
+        }
+        let high = period.iter().map(|bar| bar.high).fold(f64::MIN, f64::max);
+        let low = period.iter().map(|bar| bar.low).fold(f64::MAX, f64::min);
+        let found = if price == high {
+            period.iter().find(|bar| bar.high == price)
+        } else if price == low {
+            period.iter().find(|bar| bar.low == price)
+        } else {
+            None
+        };
+        if let Some(bar) = found {
+            return bar.open_time;
+        }
+    }
+    t
+}

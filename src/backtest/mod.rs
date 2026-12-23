@@ -1,0 +1,1230 @@
+//! Custom build: the backtest, a system of its own beside the replay.
+//!
+//! While a replay runs, every long or short position drawn on its charts is a trade: it fills,
+//! hits its stop or target, or goes to break-even by itself as the bars are revealed, the way the
+//! position alerts (ENTRY, then SL or TP) do live ([`trade`]). Closed trades go to the backtest's
+//! own journal ([`journal`], a file apart from the app's database), and the dashboard
+//! ([`ui::dashboard`]) works its statistics from them ([`stats`]), by session among others
+//! ([`session`]). The app's own replay, drawings and alerts are only read, never changed. When a
+//! replay ends, its trades are kept or discarded at the person's choice ([`Review`]). Every time a
+//! trade closes (TP, SL, break-even) the replay pauses, a picture of its chart is saved and a sheet
+//! asks for the strategy checklist ([`strategy`], [`ui::close`]); "Salva nel journal" files it.
+
+pub mod insights;
+pub mod journal;
+pub mod news;
+pub mod session;
+pub mod stats;
+pub mod strategy;
+pub mod trade;
+pub mod ui;
+
+use crate::model::drawings::synced::FIRST_ID;
+use crate::model::forecast::position::{Side, TradeMark};
+use crate::service::calendar_news;
+use degenview_market_core::Kline;
+use journal::{Journal, PartialRecord, Run, TradeRecord};
+use std::collections::{HashSet, VecDeque};
+use strategy::{ChecklistMark, Ticks};
+use trade::{Checkpoint, Evaluation, Levels, ManualActions, Rules, Status};
+
+/// A position drawing as the workspace sees it this frame.
+#[derive(Clone, Debug)]
+pub struct Observed {
+    pub chart_id: u64,
+    pub drawing_id: u64,
+    pub symbol: String,
+    pub timeframe: String,
+    /// The length of the chart's bars: a drawing shown on several charts is played on the finest.
+    pub bar_ms: i64,
+    pub side: Side,
+    pub levels: Levels,
+    /// The newest bar open time the replay shows on this chart.
+    pub cut_ms: i64,
+    pub pip: f64,
+    /// The chart does not show every bar up to the replay's moment: it is loading, or on a
+    /// coarser timeframe whose bar holding the moment is not over. Its bars would set the trade
+    /// back, so it is not played on them.
+    pub frozen: bool,
+}
+
+/// A trade of the replay running now.
+#[derive(Clone, Debug)]
+pub struct Tracked {
+    pub uid: u64,
+    pub chart_id: u64,
+    pub drawing_id: u64,
+    pub symbol: String,
+    pub timeframe: String,
+    pub side: Side,
+    /// The levels by the replay time they took effect (see [`trade::evaluate`]).
+    pub changes: Vec<(i64, Levels)>,
+    pub manual: ManualActions,
+    pub pip: f64,
+    pub cut_ms: i64,
+    /// The replay's moment when it was last played (see [`BacktestState::observe`]).
+    pub moment_ms: i64,
+    /// Its chart does not show the bars up to the moment (see [`Observed::frozen`]): played
+    /// again, and its buttons back, once it does.
+    pub frozen: bool,
+    /// The management (break-even, partial) it plays by: the settings as they were when it was
+    /// drawn, so changing them mid-replay does not rewrite the trades already played.
+    pub rules: Rules,
+    pub evaluation: Evaluation,
+    /// Where it stood when it was drawn and each time its bars changed, oldest first: it is
+    /// played on from the last.
+    checkpoints: Vec<Checkpoint>,
+    /// The bars it was last played on: their length and the moment they were played up to.
+    played: Option<(i64, i64)>,
+    /// The last of those bars, for the next checkpoint.
+    recent: Vec<Kline>,
+    /// The checklist ticked in the sheet when it closed; `None` until saved.
+    pub checklist: Option<ChecklistMark>,
+    /// The points ticked then, by title.
+    pub checked: Vec<String>,
+    /// The picture of its chart as it closed.
+    pub screenshot: Option<String>,
+    /// Its close has raised the sheet (and the picture), so a re-render does not raise it again.
+    pub asked: bool,
+}
+
+/// How much of the bars played is kept for the next checkpoint: a week's bar and a holiday.
+const RECENT_MS: i64 = 9 * 86_400_000;
+
+impl Tracked {
+    fn new(seen: &Observed, moment_ms: i64, rules: Rules) -> Self {
+        Self {
+            uid: new_uid(),
+            chart_id: seen.chart_id,
+            drawing_id: seen.drawing_id,
+            symbol: seen.symbol.clone(),
+            timeframe: seen.timeframe.clone(),
+            side: seen.side,
+            // Levels drawn now hold for the bars the replay has not shown yet, on any timeframe.
+            changes: vec![(moment_ms - 1, seen.levels)],
+            manual: ManualActions::default(),
+            pip: seen.pip,
+            cut_ms: seen.cut_ms,
+            moment_ms,
+            frozen: seen.frozen,
+            rules,
+            evaluation: Evaluation::waiting(seen.levels),
+            checkpoints: Vec::new(),
+            played: None,
+            recent: Vec::new(),
+            checklist: None,
+            checked: Vec::new(),
+            screenshot: None,
+            asked: false,
+        }
+    }
+
+    /// Plays it up to its moment on `bars`, each `bar_ms` long.
+    fn play(&mut self, bars: &[Kline], bar_ms: i64) {
+        let moment = self.moment_ms;
+        // A step back undoes the checkpoints after it, and what was played past it.
+        let stepped_back = self.played.is_some_and(|(_, upto)| upto > moment);
+        self.checkpoints.retain(|from| from.moment_ms <= moment);
+        if let Some((length, upto)) = self.played
+            && length != bar_ms
+            && !stepped_back
+            && self.checkpoints.last().is_some_and(|from| from.moment_ms < upto)
+        {
+            self.checkpoints.push(Checkpoint {
+                moment_ms: upto,
+                state: self.evaluation.clone(),
+                seen: std::mem::take(&mut self.recent),
+            });
+        }
+        let end = bars.partition_point(|bar| bar.open_time <= self.cut_ms);
+        let moved = self.played != Some((bar_ms, moment));
+        if self.recent.is_empty() || moved {
+            let start = bars.partition_point(|bar| bar.open_time < moment - RECENT_MS).min(end);
+            self.recent = bars[start..end].to_vec();
+        }
+        if self.checkpoints.is_empty() {
+            self.checkpoints.push(Checkpoint {
+                moment_ms: moment,
+                state: Evaluation::waiting(self.levels()),
+                seen: self.recent.clone(),
+            });
+        }
+        self.played = Some((bar_ms, moment));
+        let Some(from) = self.checkpoints.last() else {
+            return;
+        };
+        let evaluation =
+            trade::play(from, self.side, &self.changes, bars, self.cut_ms, &self.rules, &self.manual);
+        // Without a step back a trade never goes back (closed to open, open to waiting): bars
+        // that are missing for a moment, while their history is read again, do not undo it.
+        if stepped_back || progress(&evaluation.status) >= progress(&self.evaluation.status) {
+            self.evaluation = evaluation;
+        }
+    }
+
+    /// The trade of the drawing `seen` shows: that chart's own, or one shared between charts.
+    fn is_of(&self, seen: &Observed) -> bool {
+        self.drawing_id == seen.drawing_id
+            && (self.chart_id == seen.chart_id
+                || (seen.drawing_id >= FIRST_ID && self.symbol == seen.symbol))
+    }
+
+    pub fn levels(&self) -> Levels {
+        self.changes.last().map(|(_, levels)| *levels).unwrap_or(Levels {
+            entry: 0.0,
+            stop: 0.0,
+            target: 0.0,
+        })
+    }
+
+    fn record(&self, run_id: u64, calendar: &[calendar_news::News]) -> Option<TradeRecord> {
+        let Status::Closed { kind, at_ms, price } = self.evaluation.status else {
+            return None;
+        };
+        let evaluation = &self.evaluation;
+        let fill_ms = evaluation.fill_ms?;
+        let r = evaluation.r(self.side)?;
+        let moved = evaluation.move_in_price(self.side)?;
+        let risk = evaluation.risk();
+        let partials = evaluation
+            .partials
+            .iter()
+            .map(|fill| PartialRecord {
+                at_ms: fill.at_ms,
+                price: fill.price,
+                fraction: fill.fraction,
+                r: (fill.price - evaluation.fill_price) * self.side.sign() / risk.max(f64::MIN_POSITIVE),
+            })
+            .collect();
+        Some(TradeRecord {
+            uid: self.uid,
+            run_id,
+            symbol: self.symbol.clone(),
+            timeframe: self.timeframe.clone(),
+            side: self.side,
+            entry_ms: fill_ms,
+            exit_ms: at_ms,
+            entry: evaluation.fill_price,
+            stop: evaluation.initial_stop,
+            target: evaluation.target,
+            exit: price,
+            kind,
+            r,
+            pips: moved / self.pip.max(f64::MIN_POSITIVE),
+            planned_rr: if risk > 0.0 {
+                (evaluation.target - evaluation.fill_price).abs() / risk
+            } else {
+                0.0
+            },
+            mfe_r: evaluation.mfe_r,
+            mae_r: evaluation.mae_r,
+            session: session::session_at(fill_ms),
+            break_even: evaluation.at_break_even,
+            partials,
+            checklist: self.checklist,
+            checked: self.checked.clone(),
+            screenshot: self.screenshot.clone(),
+            news: news::around(
+                calendar,
+                &self.symbol,
+                fill_ms,
+                evaluation.fill_end_ms,
+            ),
+        })
+    }
+}
+
+/// How far a trade has got: waiting (or invalid), open, closed.
+fn progress(status: &Status) -> u8 {
+    match status {
+        Status::Waiting | Status::Invalid => 0,
+        Status::Open => 1,
+        Status::Closed { .. } => 2,
+    }
+}
+
+/// The management a trade plays by after the settings (break-even, automatic partial) were
+/// changed during the replay: `own` is what it played by so far, `current` the new settings and
+/// `status` where it stands.
+fn rules_for(status: Status, own: Rules, current: Rules) -> Rules {
+    // Chosen: every trade keeps the rules it was drawn with, so a change never rewrites a trade
+    // already played; the new settings take effect on the positions drawn after it.
+    let _ = (status, current);
+    own
+}
+
+/// What the panel or the dashboard asks of the workspace.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Request {
+    BreakEven(u64),
+    Close(u64),
+    /// Close this share of the whole position now.
+    Partial(u64, f64),
+}
+
+/// A replay that ended with trades: keep them under a name, or throw them away.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Review {
+    pub run_id: u64,
+    pub name: String,
+}
+
+fn new_uid() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_micros() as u64);
+    // Never the same twice, even within one microsecond.
+    let mut last = LAST.load(Ordering::Relaxed);
+    loop {
+        let next = now.max(last + 1);
+        match LAST.compare_exchange(last, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return next,
+            Err(seen) => last = seen,
+        }
+    }
+}
+
+/// The workspace's backtest: the replay run it follows, its trades and the journal.
+pub struct BacktestState {
+    pub journal: Journal,
+    /// The run followed: its id, symbol and start.
+    run: Option<(u64, String, i64)>,
+    /// The run is new: the positions already drawn when it began are not its trades.
+    fresh: bool,
+    ignored: HashSet<(u64, u64)>,
+    pub tracked: Vec<Tracked>,
+    pub panel: ui::panel::PanelState,
+    pub dashboard: ui::dashboard::DashboardState,
+    /// The checklist's ticks in this window.
+    pub ticks: Ticks,
+    /// The strategy editor is open.
+    pub editing_strategy: bool,
+    /// A run that ended, waiting for "keep or discard".
+    pub review: Option<Review>,
+    /// Trades that closed and wait for their checklist, oldest first.
+    pub closing: VecDeque<u64>,
+    /// Trades that closed this frame: (chart, trade), for their picture.
+    just_closed: Vec<(u64, u64)>,
+}
+
+impl Default for BacktestState {
+    fn default() -> Self {
+        let mut state = Self::with_journal(Journal::load());
+        // A run left open when the app last closed is asked about once, in the first window.
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static ASKED: AtomicBool = AtomicBool::new(false);
+        if !ASKED.swap(true, Ordering::Relaxed) {
+            state.review_left_over_runs();
+        }
+        state
+    }
+}
+
+impl BacktestState {
+    /// A state over `journal`, without reading the file (tests and pictures).
+    pub fn with_journal(journal: Journal) -> Self {
+        let mut ticks = Ticks::default();
+        ticks.fit(&journal.strategy);
+        Self {
+            journal,
+            run: None,
+            fresh: false,
+            ignored: HashSet::new(),
+            tracked: Vec::new(),
+            panel: ui::panel::PanelState::default(),
+            dashboard: ui::dashboard::DashboardState::default(),
+            ticks,
+            editing_strategy: false,
+            review: None,
+            closing: VecDeque::new(),
+            just_closed: Vec::new(),
+        }
+    }
+
+    fn rules(&self) -> Rules {
+        Rules {
+            break_even_r: self.journal.settings.break_even_r,
+            partial: self.journal.settings.auto_partial,
+        }
+    }
+
+    /// Runs not kept from an earlier session: the newest with trades is asked about, the empty
+    /// ones are dropped.
+    fn review_left_over_runs(&mut self) {
+        let open: Vec<u64> = self.journal.runs.iter().filter(|run| !run.saved).map(|run| run.id).collect();
+        let mut changed = false;
+        for id in &open {
+            if self.journal.trades_of(*id).next().is_none() {
+                self.journal.discard_run(*id);
+                changed = true;
+            }
+        }
+        if let Some(run) = self.journal.runs.iter().filter(|run| !run.saved).max_by_key(|run| run.id) {
+            self.review = Some(Review {
+                run_id: run.id,
+                name: run.label(),
+            });
+        }
+        if changed {
+            self.journal.save();
+        }
+    }
+
+    /// The run `id` ended: asked about when it holds trades, else forgotten.
+    fn ended(&mut self, id: u64) {
+        if self.journal.trades_of(id).next().is_some() {
+            let name = self.journal.run(id).map(Run::label).unwrap_or_default();
+            self.review = Some(Review { run_id: id, name });
+        } else {
+            self.journal.discard_run(id);
+            self.journal.save();
+        }
+    }
+
+    /// Keeps or discards the run under review.
+    pub fn settle_review(&mut self, keep: bool) {
+        let Some(review) = self.review.take() else {
+            return;
+        };
+        self.journal.refresh();
+        if keep {
+            self.journal.keep_run(review.run_id, &review.name);
+        } else {
+            self.journal.discard_run(review.run_id);
+            if self.dashboard.run == Some(review.run_id) {
+                self.dashboard.run = None;
+            }
+        }
+        self.journal.save();
+    }
+
+    pub fn run_id(&self) -> Option<u64> {
+        self.run.as_ref().map(|(id, _, _)| *id)
+    }
+
+    /// Follows the replay: `None` while none runs (its open trades are let go; closed ones stay
+    /// in the journal), else its symbol and start. A new start is a new run.
+    pub fn follow(&mut self, replay: Option<(&str, i64)>) {
+        self.journal.refresh();
+        let Some((symbol, start_ms)) = replay else {
+            if let Some((id, _, _)) = self.run.take() {
+                self.tracked.clear();
+                self.ignored.clear();
+                self.ended(id);
+            }
+            return;
+        };
+        let same = self
+            .run
+            .as_ref()
+            .is_some_and(|(_, s, start)| s == symbol && *start == start_ms);
+        if same {
+            return;
+        }
+        if let Some((previous, _, _)) = self.run.take() {
+            self.ended(previous);
+        }
+        let id = new_uid();
+        self.run = Some((id, symbol.to_owned(), start_ms));
+        self.fresh = true;
+        self.ignored.clear();
+        self.tracked.clear();
+        self.journal.runs.push(Run {
+            id,
+            symbol: symbol.to_owned(),
+            start_ms,
+            name: String::new(),
+            saved: false,
+        });
+        // Written at once: another window's save reloads every journal from the file, and a run
+        // only in memory would be lost then.
+        self.journal.save();
+    }
+
+    /// Plays every position of the run over its chart's bars and files what closed.
+    /// `moment_ms` is the moment the replay has reached (when the bar it stands on is over): it
+    /// only goes back when the replay is stepped back, never with a change of timeframe, so what
+    /// was done after it is undone then and only then. `present` are the charts that show their
+    /// market's drawings now, with that market: a trade whose drawing is missing from one of them
+    /// was deleted. A chart still loading, or switched to another market, deletes nothing.
+    pub fn observe<'a>(
+        &mut self,
+        mut observed: Vec<Observed>,
+        moment_ms: i64,
+        present: &[(u64, String)],
+        bars_of: impl Fn(u64) -> Option<&'a [Kline]>,
+    ) {
+        let Some(run_id) = self.run_id() else {
+            return;
+        };
+        if std::mem::take(&mut self.fresh) {
+            self.ignored = observed
+                .iter()
+                .map(|seen| (seen.chart_id, seen.drawing_id))
+                .collect();
+        }
+        observed.retain(|seen| {
+            // A shared drawing let go on one chart is let go on all of them.
+            !self.ignored.iter().any(|(chart, drawing)| {
+                *drawing == seen.drawing_id && (*chart == seen.chart_id || *drawing >= FIRST_ID)
+            })
+        });
+        // One position shown on several charts (a shared drawing) is one trade, on the finest
+        // bars that show the moment.
+        observed.sort_by_key(|seen| (seen.frozen, seen.bar_ms));
+        let mut kept: Vec<Observed> = Vec::new();
+        for seen in observed {
+            let twin = kept.iter().any(|other| {
+                other.drawing_id == seen.drawing_id
+                    && other.symbol == seen.symbol
+                    && (seen.drawing_id >= FIRST_ID
+                        || (other.side == seen.side && other.levels.same_as(&seen.levels)))
+            });
+            if !twin {
+                kept.push(seen);
+            }
+        }
+        let mut changed = false;
+        // Trades whose drawing is gone from a chart that shows its market: the position was
+        // deleted. One that had not closed is let go with it; a closed one is a trade that was
+        // taken and stays in the statistics (only the dashboard takes it out), and its drawing,
+        // brought back by an undo, is not played again.
+        let gone: Vec<u64> = self
+            .tracked
+            .iter()
+            .filter(|trade| {
+                present
+                    .iter()
+                    .any(|(chart, symbol)| *chart == trade.chart_id && *symbol == trade.symbol)
+                    && !kept.iter().any(|seen| trade.is_of(seen))
+            })
+            .map(|trade| trade.uid)
+            .collect();
+        for trade in self.tracked.iter().filter(|trade| gone.contains(&trade.uid)) {
+            if matches!(trade.evaluation.status, Status::Closed { .. }) {
+                self.ignored.insert((trade.chart_id, trade.drawing_id));
+            } else {
+                changed |= self.journal.remove(trade.uid);
+                self.closing.retain(|closing| *closing != trade.uid);
+            }
+        }
+        self.tracked.retain(|trade| !gone.contains(&trade.uid));
+        let current = self.rules();
+        let calendar = calendar_news::all();
+        let stamp = moment_ms - 1;
+        for seen in kept {
+            let index = match self.tracked.iter().position(|trade| trade.is_of(&seen)) {
+                Some(index) => index,
+                None => {
+                    // A new position: its checklist is asked for when it closes.
+                    self.tracked.push(Tracked::new(&seen, moment_ms, current));
+                    self.tracked.len() - 1
+                }
+            };
+            let trade = &mut self.tracked[index];
+            // A step back undoes what happened after it, the person's own moves included.
+            if trade.changes.first().is_some_and(|(at, _)| *at >= moment_ms) {
+                trade.changes = vec![(stamp, seen.levels)];
+            } else {
+                trade.changes.retain(|(at, _)| *at < moment_ms);
+            }
+            trade.manual.break_even_after = trade.manual.break_even_after.filter(|at| *at < moment_ms);
+            trade.manual.close = trade.manual.close.filter(|(at, _)| *at < moment_ms);
+            trade.manual.partials.retain(|(at, _, _)| *at < moment_ms);
+            if !trade.levels().same_as(&seen.levels) {
+                match trade.changes.last_mut() {
+                    Some((at, levels)) if *at == stamp => *levels = seen.levels,
+                    _ => trade.changes.push((stamp, seen.levels)),
+                }
+            }
+            // Shared between charts, it is played on the finest that shows the moment.
+            trade.chart_id = seen.chart_id;
+            trade.side = seen.side;
+            trade.pip = seen.pip;
+            trade.moment_ms = moment_ms;
+            trade.frozen = seen.frozen;
+            trade.rules = rules_for(trade.evaluation.status, trade.rules, current);
+            if seen.frozen {
+                // Played again once its chart shows the moment.
+                continue;
+            }
+            trade.symbol = seen.symbol;
+            trade.timeframe = seen.timeframe;
+            trade.cut_ms = seen.cut_ms;
+            let bars = bars_of(seen.chart_id).unwrap_or(&[]);
+            trade.play(bars, seen.bar_ms);
+            let closed = matches!(trade.evaluation.status, Status::Closed { .. });
+            if closed && !trade.asked {
+                // Just closed: a picture, and the sheet that asks for the checklist.
+                trade.asked = true;
+                self.just_closed.push((trade.chart_id, trade.uid));
+                if !self.closing.contains(&trade.uid) {
+                    self.closing.push_back(trade.uid);
+                }
+            } else if !closed && trade.asked && trade.checklist.is_none() {
+                // A step back opened it again before its checklist was saved: asked again later.
+                trade.asked = false;
+                self.closing.retain(|uid| *uid != trade.uid);
+            }
+            changed |= match trade.record(run_id, &calendar) {
+                Some(record) => self.journal.upsert(record),
+                None => self.journal.remove(trade.uid),
+            };
+        }
+        if changed {
+            self.journal.save();
+        }
+    }
+
+    /// Clears every trade and saved backtest (from the dashboard), their pictures too. The
+    /// positions of the replay running now are let go, so they do not come back.
+    pub fn reset_history(&mut self) {
+        self.journal.refresh();
+        let uids: Vec<u64> = self.journal.trades.iter().map(|trade| trade.uid).collect();
+        for uid in uids {
+            self.journal.delete(uid);
+        }
+        self.journal.runs.retain(|run| !run.saved);
+        for trade in &self.tracked {
+            self.ignored.insert((trade.chart_id, trade.drawing_id));
+        }
+        self.tracked.clear();
+        self.closing.clear();
+        self.journal.save();
+    }
+
+    /// Takes a trade out of the backtest for good (from the dashboard): its record and picture,
+    /// and, if it belongs to the replay running now, its position, which is no longer played.
+    pub fn delete_trade(&mut self, uid: u64) {
+        self.journal.refresh();
+        let removed = self.journal.delete(uid);
+        if let Some(trade) = self.tracked.iter().find(|trade| trade.uid == uid) {
+            self.ignored.insert((trade.chart_id, trade.drawing_id));
+        }
+        self.tracked.retain(|trade| trade.uid != uid);
+        self.closing.retain(|closing| *closing != uid);
+        if removed {
+            self.journal.save();
+        }
+    }
+
+    /// How the trades stand, for the positions drawn on chart `chart_id` showing `symbol`.
+    pub fn marks_on(&self, chart_id: u64, symbol: &str) -> Vec<TradeMark> {
+        let settings = &self.journal.settings;
+        self.tracked
+            .iter()
+            .filter(|trade| {
+                trade.symbol == symbol && (trade.chart_id == chart_id || trade.drawing_id >= FIRST_ID)
+            })
+            .filter_map(|trade| ui::mark::mark(trade, settings.balance, settings.risk_percent))
+            .collect()
+    }
+
+    /// The trades that closed since the last call, as (chart, trade): their picture is due.
+    pub fn take_just_closed(&mut self) -> Vec<(u64, u64)> {
+        std::mem::take(&mut self.just_closed)
+    }
+
+    /// Notes the picture `name` of trade `uid`.
+    pub fn set_screenshot(&mut self, uid: u64, name: &str) {
+        if let Some(trade) = self.tracked.iter_mut().find(|trade| trade.uid == uid) {
+            trade.screenshot = Some(name.to_owned());
+        }
+        if let Some(record) = self.journal.trades.iter_mut().find(|trade| trade.uid == uid) {
+            record.screenshot = Some(name.to_owned());
+            self.journal.save();
+        }
+    }
+
+    /// The trade whose checklist is asked for now; ones no longer in the journal (stepped back
+    /// over, discarded) are let go.
+    pub fn closing_now(&mut self) -> Option<TradeRecord> {
+        while let Some(uid) = self.closing.front().copied() {
+            if let Some(record) = self.journal.trades.iter().find(|trade| trade.uid == uid) {
+                return Some(record.clone());
+            }
+            self.closing.pop_front();
+        }
+        None
+    }
+
+    /// Files the checklist ticked for the trade asked about now, and makes the ticks ready for
+    /// the next one.
+    pub fn save_close(&mut self) {
+        let Some(uid) = self.closing.pop_front() else {
+            return;
+        };
+        self.journal.refresh();
+        self.ticks.fit(&self.journal.strategy);
+        let mark = self.ticks.mark();
+        let checked: Vec<String> = self
+            .journal
+            .strategy
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| self.ticks.is_checked(*index))
+            .map(|(_, item)| item.title.clone())
+            .collect();
+        self.ticks.reset();
+        if let Some(trade) = self.tracked.iter_mut().find(|trade| trade.uid == uid) {
+            trade.checklist = Some(mark);
+            trade.checked = checked.clone();
+        }
+        if let Some(record) = self.journal.trades.iter_mut().find(|trade| trade.uid == uid) {
+            record.checklist = Some(mark);
+            record.checked = checked;
+            self.journal.save();
+        }
+    }
+
+    /// Moves a trade's stop to its entry from the replay's moment on. Not one that is losing: a
+    /// stop at the entry would be past the price already, and close it at a loss.
+    pub fn break_even(&mut self, uid: u64) {
+        if let Some(trade) = self.tracked.iter_mut().find(|trade| trade.uid == uid && !trade.frozen)
+            && trade.evaluation.can_break_even(trade.side)
+        {
+            trade.manual.break_even_after = Some(trade.moment_ms - 1);
+        }
+    }
+
+    /// Closes a trade at the last close the replay shows.
+    pub fn close(&mut self, uid: u64) {
+        if let Some(trade) = self.tracked.iter_mut().find(|trade| trade.uid == uid)
+            && trade.evaluation.status == Status::Open
+            && !trade.frozen
+        {
+            trade.manual.close = Some((trade.moment_ms - 1, trade.evaluation.last_close));
+        }
+    }
+
+    /// Closes `fraction` of the whole position at the last close the replay shows.
+    pub fn partial(&mut self, uid: u64, fraction: f64) {
+        if let Some(trade) = self.tracked.iter_mut().find(|trade| trade.uid == uid)
+            && trade.evaluation.status == Status::Open
+            && !trade.frozen
+            && trade.evaluation.remaining() > fraction + 1e-9
+        {
+            trade
+                .manual
+                .partials
+                .push((trade.moment_ms - 1, trade.evaluation.last_close, fraction));
+        }
+    }
+
+    pub fn save_settings(&mut self) {
+        self.journal.save();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backtest::session::Session;
+    use crate::backtest::trade::ExitKind;
+    use crate::model::forecast::position::Side;
+
+    fn trade_in(run_id: u64) -> TradeRecord {
+        TradeRecord {
+            uid: new_uid(),
+            run_id,
+            symbol: "GOLD_PRO".into(),
+            timeframe: "15m".into(),
+            side: Side::Long,
+            entry_ms: 1_000,
+            exit_ms: 2_000,
+            entry: 100.0,
+            stop: 99.0,
+            target: 102.0,
+            exit: 102.0,
+            kind: ExitKind::Target,
+            r: 2.0,
+            pips: 20.0,
+            planned_rr: 2.0,
+            mfe_r: 2.0,
+            mae_r: 0.0,
+            session: Session::London,
+            break_even: false,
+            partials: Vec::new(),
+            checklist: None,
+            checked: Vec::new(),
+            screenshot: None,
+            news: None,
+        }
+    }
+
+    fn bar(i: i64, open: f64, high: f64, low: f64, close: f64) -> Kline {
+        Kline {
+            open_time: i * 60,
+            close_time: i * 60 + 59,
+            open,
+            high,
+            low,
+            close,
+            volume: 0.0,
+        }
+    }
+
+    /// One frame of the replay standing on the bar opening at `cut` (one-minute bars, so its
+    /// moment is a bar later), on chart 1 showing GOLD_PRO.
+    fn play(state: &mut BacktestState, cut: i64, observed: Vec<Observed>, bars: &[Kline]) {
+        state.observe(observed, cut + 60, &[(1, "GOLD_PRO".to_owned())], |_| Some(bars));
+    }
+
+    fn seen(cut_ms: i64) -> Observed {
+        Observed {
+            chart_id: 1,
+            drawing_id: 9,
+            symbol: "GOLD_PRO".into(),
+            timeframe: "1m".into(),
+            bar_ms: 60_000,
+            side: Side::Long,
+            levels: Levels {
+                entry: 100.0,
+                stop: 95.0,
+                target: 110.0,
+            },
+            cut_ms,
+            pip: 0.1,
+            frozen: false,
+        }
+    }
+
+    /// A trade that closes raises the checklist sheet once and asks for its picture; "Salva nel
+    /// journal" files the ticked points, which a step back and forth keeps.
+    #[test]
+    fn a_closed_trade_asks_for_its_checklist_once() {
+        let bars = [
+            bar(0, 104.0, 104.0, 103.0, 103.0),
+            bar(1, 103.0, 103.0, 99.5, 101.0),
+            bar(2, 101.0, 107.0, 100.5, 106.0),
+            bar(3, 106.0, 111.0, 105.0, 110.5),
+        ];
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 120, vec![seen(120)], &bars);
+        assert!(state.closing_now().is_none(), "still open");
+        play(&mut state, 180, vec![seen(180)], &bars);
+        let closed = state.take_just_closed();
+        assert_eq!(closed.len(), 1);
+        let uid = closed[0].1;
+        assert_eq!(state.closing_now().map(|trade| trade.uid), Some(uid));
+        state.set_screenshot(uid, "x.png");
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert!(state.take_just_closed().is_empty(), "asked once");
+
+        state.ticks.toggle(0);
+        state.ticks.toggle(3);
+        state.save_close();
+        assert!(state.closing_now().is_none());
+        assert_eq!(state.ticks.done(), 0, "ready for the next trade");
+        let record = state.journal.trades.iter().find(|trade| trade.uid == uid).unwrap();
+        assert_eq!(record.checklist, Some(ChecklistMark { done: 2, of: 5 }));
+        assert_eq!(record.checked, vec!["Bias direzionale chiaro".to_owned(), "Key level M15 dentro H4".to_owned()]);
+        assert_eq!(record.screenshot.as_deref(), Some("x.png"));
+
+        // Back over the close and forward again: no new sheet, the checklist stays.
+        play(&mut state, 120, vec![seen(120)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert!(state.take_just_closed().is_empty());
+        let record = state.journal.trades.iter().find(|trade| trade.uid == uid).unwrap();
+        assert_eq!(record.checklist, Some(ChecklistMark { done: 2, of: 5 }));
+    }
+
+    /// A close stepped back over before its checklist was saved is asked about again.
+    #[test]
+    fn a_close_undone_before_saving_is_asked_again() {
+        let bars = [
+            bar(0, 104.0, 104.0, 103.0, 103.0),
+            bar(1, 103.0, 103.0, 99.5, 101.0),
+            bar(2, 101.0, 107.0, 100.5, 106.0),
+            bar(3, 106.0, 111.0, 105.0, 110.5),
+        ];
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert_eq!(state.take_just_closed().len(), 1);
+        play(&mut state, 120, vec![seen(120)], &bars);
+        assert!(state.closing_now().is_none(), "the sheet goes with the close");
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert_eq!(state.take_just_closed().len(), 1);
+        assert!(state.closing_now().is_some());
+    }
+
+    /// A replay that ends with trades asks whether to keep them; one without is forgotten.
+    #[test]
+    fn a_finished_backtest_is_kept_under_a_name_or_discarded() {
+        let mut state = BacktestState::with_journal(Journal::default());
+
+        state.follow(Some(("GOLD_PRO", 10)));
+        let empty = state.run_id().unwrap();
+        state.follow(None);
+        assert!(state.review.is_none());
+        assert!(state.journal.run(empty).is_none(), "a run without trades is dropped");
+
+        state.follow(Some(("GOLD_PRO", 20)));
+        let kept = state.run_id().unwrap();
+        state.journal.trades.push(trade_in(kept));
+        assert!(!state.journal.run(kept).unwrap().saved);
+        state.follow(None);
+        let review = state.review.as_mut().expect("asked about");
+        assert_eq!(review.run_id, kept);
+        review.name = "Oro dicembre".into();
+        state.settle_review(true);
+        let run = state.journal.run(kept).unwrap();
+        assert!(run.saved);
+        assert_eq!(run.label(), "Oro dicembre");
+        assert_eq!(state.journal.trades_of(kept).count(), 1);
+
+        // A new start replaces the run: the old one is asked about, and discarding drops its trades.
+        state.follow(Some(("GOLD_PRO", 30)));
+        let dropped = state.run_id().unwrap();
+        state.journal.trades.push(trade_in(dropped));
+        state.follow(Some(("GOLD_PRO", 40)));
+        assert_eq!(state.review.as_ref().map(|review| review.run_id), Some(dropped));
+        state.settle_review(false);
+        assert!(state.journal.run(dropped).is_none());
+        assert_eq!(state.journal.trades_of(dropped).count(), 0);
+        assert_eq!(state.journal.trades_of(kept).count(), 1, "the kept backtest stays");
+    }
+
+    fn four_bars() -> [Kline; 4] {
+        [
+            bar(0, 104.0, 104.0, 103.0, 103.0),
+            bar(1, 103.0, 103.0, 99.5, 101.0),
+            bar(2, 101.0, 107.0, 100.5, 106.0),
+            bar(3, 106.0, 111.0, 105.0, 110.5),
+        ]
+    }
+
+    /// A trip to a coarser timeframe shows the chart cut at an earlier open time, but the
+    /// replay's moment stays: the trade is not set back (closed to open, the person's break-even
+    /// dropped) and nothing is asked again when the replay comes back.
+    #[test]
+    fn a_coarser_timeframe_does_not_set_the_trades_back() {
+        let bars = four_bars();
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 60, vec![seen(60)], &bars);
+        let uid = state.tracked[0].uid;
+        state.break_even(uid);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert_eq!(state.take_just_closed().len(), 1);
+        let closed = state.tracked[0].evaluation.clone();
+        assert!(matches!(closed.status, Status::Closed { .. }));
+
+        // Coarser bars: the chart is cut at the open of bar 0 while the moment is still 240.
+        let mut coarse = seen(0);
+        coarse.frozen = true;
+        state.observe(vec![coarse], 240, &[(1, "GOLD_PRO".to_owned())], |_| Some(&bars[..]));
+        assert_eq!(state.tracked[0].evaluation, closed, "kept as it was");
+        assert!(state.tracked[0].manual.break_even_after.is_some(), "the break-even stays");
+        assert!(state.journal.trades.iter().any(|trade| trade.uid == uid));
+
+        // Back on the replay's bars: the same trade, closed once.
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert!(state.take_just_closed().is_empty());
+        assert_eq!(state.tracked[0].evaluation, closed);
+    }
+
+    /// While a chart loads its new bars, or shows another market, its positions are missing:
+    /// that deletes no trade.
+    #[test]
+    fn a_chart_that_reloads_deletes_no_trade() {
+        let bars = four_bars();
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert_eq!(state.journal.trades.len(), 1);
+        // Loading: not among the charts that show their drawings.
+        state.observe(Vec::new(), 240, &[], |_| Some(&bars[..]));
+        // Another market on the chart.
+        state.observe(Vec::new(), 240, &[(1, "EURUSD_PRO".to_owned())], |_| Some(&bars[..]));
+        assert_eq!(state.journal.trades.len(), 1);
+        assert_eq!(state.tracked.len(), 1);
+        // The drawing deleted on the chart that shows GOLD_PRO: the closed trade stays in the
+        // statistics, and the drawing brought back by an undo is not played again.
+        play(&mut state, 180, Vec::new(), &bars);
+        assert_eq!(state.journal.trades.len(), 1);
+        assert!(state.tracked.is_empty());
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert!(state.tracked.is_empty());
+        assert_eq!(state.journal.trades.len(), 1);
+        assert!(state.take_just_closed().len() <= 1);
+    }
+
+    /// A position deleted before it closed was never a trade.
+    #[test]
+    fn a_position_deleted_before_it_closed_is_let_go() {
+        let bars = four_bars();
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 60, vec![seen(60)], &bars);
+        assert_eq!(state.tracked.len(), 1);
+        play(&mut state, 60, Vec::new(), &bars);
+        assert!(state.tracked.is_empty());
+        assert!(state.journal.trades.is_empty());
+    }
+
+    /// A trade taken out from the dashboard during the replay stays out.
+    #[test]
+    fn a_trade_deleted_from_the_dashboard_does_not_come_back() {
+        let bars = four_bars();
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        let uid = state.journal.trades[0].uid;
+        state.delete_trade(uid);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert!(state.journal.trades.is_empty());
+        assert!(state.tracked.is_empty());
+        assert!(state.closing_now().is_none());
+    }
+
+    /// Changing the break-even setting mid-replay does not rewrite a trade already played.
+    #[test]
+    fn new_settings_do_not_rewrite_a_closed_trade() {
+        let bars = four_bars();
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        let before = state.journal.trades[0].clone();
+        assert_eq!(before.kind, ExitKind::Target);
+        state.journal.settings.break_even_r = Some(0.1);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert_eq!(state.journal.trades[0], before);
+    }
+
+    const MIN: i64 = 60_000;
+    /// 2025-01-14 12:00 UTC.
+    const NOON: i64 = 1_736_856_000_000;
+
+    /// A bar of `len` minutes, `at` minutes after noon.
+    fn timed(at: i64, len: i64, [open, high, low, close]: [f64; 4]) -> Kline {
+        Kline {
+            open_time: NOON + at * MIN,
+            close_time: NOON + (at + len) * MIN - 1,
+            open,
+            high,
+            low,
+            close,
+            volume: 0.0,
+        }
+    }
+
+    /// The position on `chart`, whose newest bar of `len` minutes opens `cut` minutes after noon.
+    fn shown(chart: u64, drawing_id: u64, len: i64, cut: i64, frozen: bool) -> Observed {
+        Observed {
+            chart_id: chart,
+            drawing_id,
+            timeframe: format!("{len}m"),
+            bar_ms: len * MIN,
+            cut_ms: NOON + cut * MIN,
+            frozen,
+            ..seen(0)
+        }
+    }
+
+    fn at(state: &mut BacktestState, moment: i64, observed: Vec<Observed>, bars: &[Kline]) {
+        let present = [(1, "GOLD_PRO".to_owned()), (2, "GOLD_PRO".to_owned())];
+        state.observe(observed, NOON + moment * MIN, &present, |_| Some(bars));
+    }
+
+    fn running() -> BacktestState {
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", NOON)));
+        at(&mut state, 0, Vec::new(), &[]);
+        state
+    }
+
+    /// Filled on 5-minute bars, then watched on hourly ones that never come back to the entry: it
+    /// is still the same trade, closed at its target or stop. The way back undoes the close.
+    #[test]
+    fn an_open_trade_goes_on_on_a_coarser_timeframe() {
+        let fine = [
+            timed(25, 5, [103., 103., 102., 102.]),
+            timed(30, 5, [102., 102., 99.5, 101.]),
+            timed(55, 5, [101., 104., 101., 104.]),
+        ];
+        for (last, kind, r) in [
+            ([105., 111., 104.5, 110.5], ExitKind::Target, 2.0),
+            ([94., 94.5, 92., 93.], ExitKind::Stop, -1.2),
+        ] {
+            let hours = [
+                timed(0, 60, [103., 105., 99., 104.]),
+                timed(60, 60, [104., 106., 103., 105.]),
+                timed(120, 60, last),
+            ];
+            let mut state = running();
+            at(&mut state, 30, vec![shown(1, 9, 5, 25, false)], &fine);
+            at(&mut state, 60, vec![shown(1, 9, 5, 55, false)], &fine);
+            assert_eq!(state.tracked[0].evaluation.status, Status::Open);
+            let filled = state.tracked[0].evaluation.fill_ms;
+            at(&mut state, 120, vec![shown(1, 9, 60, 60, false)], &hours);
+            at(&mut state, 180, vec![shown(1, 9, 60, 120, false)], &hours);
+            let record = state.journal.trades.first().expect("filed");
+            assert_eq!((record.kind, record.r, Some(record.entry_ms)), (kind, r, filled));
+
+            at(&mut state, 120, vec![shown(1, 9, 60, 60, false)], &hours);
+            assert_eq!(state.tracked[0].evaluation.status, Status::Open);
+            assert!(state.journal.trades.is_empty());
+        }
+    }
+
+    /// Taken to hourly bars at 12:30: the stop hit at 12:45 is in the noon bar, which began
+    /// before. What that bar had shown by 12:30 does not count again.
+    #[test]
+    fn the_rest_of_the_bar_a_trade_is_carried_into_is_played() {
+        let fine = [
+            timed(0, 5, [103., 104., 102., 102.]),
+            timed(5, 5, [102., 102., 99.5, 101.]),
+            timed(25, 5, [101., 102., 101., 102.]),
+        ];
+        for (low, stopped) in [(94., true), (99.5, false)] {
+            let hours = [
+                timed(0, 60, [103., 104., low, 101.]),
+                timed(60, 60, [101., 103., 100.5, 102.]),
+            ];
+            let mut state = running();
+            at(&mut state, 5, vec![shown(1, 9, 5, 0, false)], &fine);
+            at(&mut state, 30, vec![shown(1, 9, 5, 25, false)], &fine);
+            at(&mut state, 30, vec![shown(1, 9, 60, 0, true)], &hours);
+            at(&mut state, 120, vec![shown(1, 9, 60, 60, false)], &hours);
+            assert_eq!(!state.journal.trades.is_empty(), stopped);
+        }
+    }
+
+    /// Break-even asked for at 14:00 on hourly bars: the dip of 13:10 that finer bars show was
+    /// before it.
+    #[test]
+    fn a_break_even_by_hand_counts_from_its_moment_on_finer_bars() {
+        let hours = [
+            timed(0, 60, [103., 104., 99.5, 101.]),
+            timed(60, 60, [101., 107., 99., 106.]),
+        ];
+        let fine = [
+            timed(0, 5, [103., 104., 99.5, 101.]),
+            timed(70, 5, [101., 101., 99., 100.]),
+            timed(115, 5, [105., 107., 105., 106.]),
+            timed(120, 5, [106., 106., 99., 99.]),
+        ];
+        let mut state = running();
+        at(&mut state, 0, vec![shown(1, 9, 60, -60, false)], &hours);
+        at(&mut state, 120, vec![shown(1, 9, 60, 60, false)], &hours);
+        let uid = state.tracked[0].uid;
+        state.break_even(uid);
+        at(&mut state, 120, vec![shown(1, 9, 60, 60, false)], &hours);
+        at(&mut state, 120, vec![shown(1, 9, 5, 115, false)], &fine);
+        assert_eq!(state.tracked[0].evaluation.status, Status::Open);
+        assert!(state.tracked[0].evaluation.at_break_even);
+        at(&mut state, 125, vec![shown(1, 9, 5, 120, false)], &fine);
+        assert_eq!(state.journal.trades[0].kind, ExitKind::BreakEven);
+    }
+
+    /// A losing trade has no break-even to go to: its stop would be past the price already.
+    #[test]
+    fn a_losing_trade_does_not_go_to_break_even() {
+        let hours = [timed(0, 60, [103., 103., 97., 97.])];
+        let mut state = running();
+        at(&mut state, 0, vec![shown(1, 9, 60, -60, false)], &hours);
+        at(&mut state, 60, vec![shown(1, 9, 60, 0, false)], &hours);
+        let uid = state.tracked[0].uid;
+        state.break_even(uid);
+        assert_eq!(state.tracked[0].manual.break_even_after, None);
+    }
+
+    /// A position shared between two charts stays one trade when the finer chart goes to a
+    /// timeframe that cannot play it: the other one does. Deleted, it is gone from both.
+    #[test]
+    fn a_shared_position_is_one_trade_on_whichever_chart_plays_it() {
+        let shared = FIRST_ID + 1;
+        let bars = [
+            timed(0, 5, [103., 103., 99.5, 101.]),
+            timed(5, 5, [101., 102., 100.5, 101.]),
+            timed(10, 5, [101., 111., 101., 110.]),
+        ];
+        let mut state = running();
+        at(&mut state, 0, vec![shown(1, shared, 5, -5, false), shown(2, shared, 15, -15, false)], &bars);
+        at(&mut state, 10, vec![shown(1, shared, 5, 5, false), shown(2, shared, 15, 5, false)], &bars);
+        let uid = state.tracked[0].uid;
+        at(&mut state, 10, vec![shown(1, shared, 240, -240, true), shown(2, shared, 15, 5, false)], &bars);
+        assert_eq!(state.tracked.len(), 1);
+        assert_eq!((state.tracked[0].uid, state.tracked[0].evaluation.status), (uid, Status::Open));
+        assert_eq!(state.marks_on(1, "GOLD_PRO"), state.marks_on(2, "GOLD_PRO"));
+        at(&mut state, 15, vec![shown(1, shared, 240, -240, true), shown(2, shared, 15, 10, false)], &bars);
+        assert_eq!(state.journal.trades.len(), 1);
+        state.delete_trade(uid);
+        at(&mut state, 15, vec![shown(1, shared, 5, 10, false), shown(2, shared, 15, 10, false)], &bars);
+        assert!(state.tracked.is_empty() && state.journal.trades.is_empty());
+    }
+
+    /// The position says what its trade is worth now, partials and break-even included.
+    #[test]
+    fn a_position_says_how_its_trade_stands() {
+        use crate::model::forecast::position::Standing;
+        let bars = [
+            timed(0, 5, [103., 103., 99.5, 101.]),
+            timed(5, 5, [101., 105., 101., 105.]),
+            timed(10, 5, [105., 111., 105., 110.]),
+        ];
+        let mut state = running();
+        let mark = |state: &BacktestState| state.marks_on(1, "GOLD_PRO")[0].clone();
+        at(&mut state, 0, vec![shown(1, 9, 5, -5, false)], &bars);
+        assert_eq!(mark(&state).text, "In attesa");
+        assert_eq!(mark(&state).standing, Standing::Waiting);
+        at(&mut state, 10, vec![shown(1, 9, 5, 5, false)], &bars);
+        assert_eq!(mark(&state).text, "+1.00R  +100 $");
+        assert_eq!(mark(&state).standing, Standing::Gain);
+        let uid = state.tracked[0].uid;
+        state.break_even(uid);
+        state.partial(uid, 0.5);
+        at(&mut state, 10, vec![shown(1, 9, 5, 5, false)], &bars);
+        assert_eq!(mark(&state).text, "+0.50R  +50 $\nBE · chiuso 50% +50 $");
+        at(&mut state, 15, vec![shown(1, 9, 5, 10, false)], &bars);
+        assert_eq!(mark(&state).standing, Standing::Closed);
+        assert!(state.marks_on(2, "GOLD_PRO").is_empty(), "another chart's drawing 9 is not it");
+    }
+
+    /// The news near the bar a trade was entered on are the trade's; one that comes out later, while
+    /// it is still open, is not.
+    #[test]
+    fn a_trades_news_are_the_ones_near_its_entry() {
+        let hours = [timed(0, 60, [103., 103., 99.5, 101.]), timed(60, 60, [101., 102., 94., 95.])];
+        let mut state = running();
+        at(&mut state, 0, vec![shown(1, 9, 60, -60, false)], &hours);
+        at(&mut state, 120, vec![shown(1, 9, 60, 60, false)], &hours);
+        let news = |id: u64, at: i64| calendar_news::News {
+            id,
+            t: NOON + at * MIN,
+            cur: "USD".into(),
+            cc: String::new(),
+            name: format!("news {id}"),
+            imp: 3,
+            mode: 0,
+            impact: 0,
+            a: None,
+            f: None,
+            p: None,
+        };
+        let mut trade = state.tracked[0].clone();
+        trade.symbol = "GBPUSD".into();
+        let record = trade.record(1, &[news(1, 80), news(2, 100)]).unwrap();
+        assert_eq!(record.news, Some(vec!["USD · news 1".to_owned()]));
+    }
+}

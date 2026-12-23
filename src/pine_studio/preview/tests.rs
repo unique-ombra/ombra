@@ -1,0 +1,558 @@
+use super::*;
+use crate::model::ChartType;
+use crate::pine_studio::workspace::PreviewInput;
+use crate::store::Store;
+use crate::ui::render_tests::Screen;
+use degenview_pine::syntax::token::DiagnosticSeverity;
+use degenview_pine::syntax::token::{Diagnostic, DiagnosticCategory, SourcePosition, SourceRange};
+use eframe::egui;
+use std::cell::RefCell;
+use std::sync::{Arc, Mutex};
+
+fn state() -> PreviewState {
+    let shared: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    PreviewState::load(&shared)
+}
+
+fn input(source: &str, errors: bool) -> PreviewInput {
+    PreviewInput {
+        name: "Demo".into(),
+        script_type: ScriptType::Indicator,
+        source: source.into(),
+        problems: Vec::new(),
+        diagnostics: if errors {
+            vec![Diagnostic {
+                code: "PINE1".into(),
+                severity: DiagnosticSeverity::Error,
+                category: DiagnosticCategory::Syntax,
+                message: "bad".into(),
+                range: SourceRange::new(SourcePosition::new(1, 1, 0), SourcePosition::new(1, 2, 1)),
+            }]
+        } else {
+            Vec::new()
+        },
+        compile_pending: false,
+    }
+}
+
+#[test]
+fn an_edit_waits_for_its_compile_before_it_applies() {
+    let mut preview = state();
+    preview.script_changed("s1");
+    let good = input("//@version=6\nindicator(\"x\")\nplot(close)\n", false);
+    preview.source_changed(&good);
+    preview.maybe_apply(&good);
+
+    let mut edited = input("//@version=6\nindicator(\"x\")\nplot(open)\n", false);
+    edited.compile_pending = true;
+    preview.source_changed(&edited);
+    preview.changed_at = Some(Instant::now() - APPLY_DELAY - Duration::from_millis(5));
+    preview.maybe_apply(&edited);
+    assert_eq!(
+        preview.applied_source.as_deref(),
+        Some(good.source.as_str()),
+        "the diagnostics still describe the old text"
+    );
+    assert!(preview.changed_at.is_some(), "the apply is kept for later");
+
+    edited.compile_pending = false;
+    preview.maybe_apply(&edited);
+    assert_eq!(
+        preview.applied_source.as_deref(),
+        Some(edited.source.as_str())
+    );
+}
+
+#[test]
+fn a_new_market_or_timeframe_starts_on_autoscale_and_keeps_the_saved_zoom() {
+    let mut preview = state();
+    preview.card.set_visible_candles(80);
+    preview.card.set_y_zoom(2.0);
+    let stock = PreviewMarket {
+        ticker: "AAPL".into(),
+        source: DataSource::Alpaca,
+    };
+
+    // A range placed by dragging the old market's chart is in the old market's prices.
+    preview.card.place_prices_for_test(90_000.0, 100_000.0);
+    preview.select_market(stock.clone());
+    assert!(preview.card.prices_are_autoscaled());
+    assert_eq!(preview.card.visible_candles(), 80);
+    assert_eq!(preview.card.y_zoom(), 2.0);
+
+    preview.card.place_prices_for_test(240.0, 260.0);
+    preview.select_timeframe(Timeframe::WEEK_1);
+    assert!(preview.card.prices_are_autoscaled());
+
+    // Choosing what is already shown leaves a placed range alone.
+    preview.card.place_prices_for_test(240.0, 260.0);
+    preview.select_market(stock);
+    preview.select_timeframe(Timeframe::WEEK_1);
+    assert!(!preview.card.prices_are_autoscaled());
+}
+
+#[test]
+fn defaults_and_support() {
+    let preview = state();
+    assert_eq!(preview.market, PreviewMarket::default_market());
+    assert_eq!(preview.timeframe, Timeframe::DAY_1);
+    assert!(PreviewMarket::is_supported(DataSource::Alpaca));
+    assert!(PreviewMarket::is_supported(DataSource::Custom));
+    assert!(!PreviewMarket::is_supported(DataSource::Polymarket));
+    assert!(!PreviewMarket::is_supported(DataSource::CoinMarketCap));
+}
+
+#[test]
+fn the_first_source_applies_at_once_then_edits_wait_for_a_pause() {
+    let mut preview = state();
+    preview.script_changed("s1");
+    let good = input("//@version=6\nindicator(\"x\")\nplot(close)\n", false);
+    preview.source_changed(&good);
+    preview.maybe_apply(&good);
+    assert_eq!(
+        preview.applied_source.as_deref(),
+        Some(good.source.as_str())
+    );
+
+    let edited = input("//@version=6\nindicator(\"x\")\nplot(open)\n", false);
+    preview.source_changed(&edited);
+    preview.maybe_apply(&edited);
+    assert_eq!(
+        preview.applied_source.as_deref(),
+        Some(good.source.as_str()),
+        "a keystroke ago: still the old source"
+    );
+    preview.changed_at = Some(Instant::now() - APPLY_DELAY - Duration::from_millis(5));
+    preview.maybe_apply(&edited);
+    assert_eq!(
+        preview.applied_source.as_deref(),
+        Some(edited.source.as_str())
+    );
+}
+
+#[test]
+fn the_status_bar_is_busy_exactly_while_it_reads_evaluating() {
+    let mut preview = state();
+    assert!(!preview.is_busy(), "nothing applied is not busy");
+    preview.script_changed("s1");
+    let good = input("plot(close)", false);
+    preview.source_changed(&good);
+    preview.maybe_apply(&good);
+    preview.loading = true;
+    preview.candles.clear();
+    assert_eq!(preview.status_text(), "Evaluating…");
+    assert!(preview.is_busy());
+    preview.loading = false;
+    assert!(!preview.is_busy());
+    assert_ne!(preview.status_text(), "Evaluating…");
+    // A failure takes the place of the indicator, as on the chart's chip.
+    preview.loading = true;
+    preview.compile_failed = true;
+    assert!(!preview.is_busy());
+}
+
+#[test]
+fn broken_source_keeps_the_last_output_and_goes_stale() {
+    let mut preview = state();
+    preview.script_changed("s1");
+    let good = input("plot(close)", false);
+    preview.source_changed(&good);
+    preview.maybe_apply(&good);
+    let broken = input("plot(", true);
+    preview.source_changed(&broken);
+    preview.changed_at = Some(Instant::now() - APPLY_DELAY - Duration::from_millis(5));
+    preview.maybe_apply(&broken);
+    assert!(preview.stale && preview.compile_failed);
+    assert_eq!(preview.applied_source.as_deref(), Some("plot(close)"));
+    assert_eq!(
+        preview.status_text(),
+        "Compile failed — last valid output remains active"
+    );
+    // Back to working text clears the banner.
+    let fixed = input("plot(open)", false);
+    preview.source_changed(&fixed);
+    preview.changed_at = Some(Instant::now() - APPLY_DELAY - Duration::from_millis(5));
+    preview.maybe_apply(&fixed);
+    assert!(!preview.stale && !preview.compile_failed);
+}
+
+#[test]
+fn recents_are_newest_first_unique_and_capped() {
+    let mut preview = state();
+    for i in 0..7 {
+        preview.select_market(PreviewMarket {
+            ticker: format!("T{i}"),
+            source: DataSource::Binance,
+        });
+    }
+    assert_eq!(preview.recents.len(), RECENTS_LIMIT);
+    assert_eq!(preview.recents[0].ticker, "T6");
+    preview.select_market(PreviewMarket {
+        ticker: "T4".into(),
+        source: DataSource::Binance,
+    });
+    assert_eq!(preview.recents[0].ticker, "T4");
+    assert_eq!(
+        preview.recents.iter().filter(|m| m.ticker == "T4").count(),
+        1
+    );
+}
+
+#[test]
+fn the_change_counts_closes_across_the_visible_window_only() {
+    let mut preview = state();
+    // 40 candles closing 100, 101, … 139; the first 25 are warm-up off the left edge.
+    preview.candles = (0..40)
+        .map(|i| Kline {
+            open_time: i * 60_000,
+            close_time: i * 60_000 + 59_999,
+            open: 50.0,
+            high: 200.0,
+            low: 10.0,
+            close: 100.0 + i as f64,
+            volume: 1.0,
+        })
+        .collect();
+    preview.card.set_visible_candles(15);
+    let (price, change) = preview.price_line().unwrap();
+    assert_eq!(price, "139.00");
+    // Close 125 → close 139, not the first candle's open of 50.
+    assert!((change - (139.0 - 125.0) / 125.0 * 100.0).abs() < 1e-9);
+}
+
+#[test]
+fn percent_uses_a_real_minus() {
+    assert_eq!(signed_percent(1.5), "+1.50%");
+    assert_eq!(signed_percent(-0.25), "−0.25%");
+}
+
+#[test]
+fn a_fetch_on_its_way_is_dropped_with_the_market_or_timeframe_it_was_for() {
+    let mut preview = state();
+    let in_flight = || Some(crate::service::work_queue::start(None, || Ok(Vec::new())));
+    preview.inbox = in_flight();
+    preview.loading = true;
+    preview.select_timeframe(Timeframe::WEEK_1);
+    assert!(preview.inbox.is_none() && !preview.loading);
+    assert!(
+        preview.want_fetch(),
+        "the new timeframe is asked for at once"
+    );
+
+    preview.inbox = in_flight();
+    preview.select_market(PreviewMarket {
+        ticker: "AAPL".into(),
+        source: DataSource::Alpaca,
+    });
+    assert!(preview.inbox.is_none());
+    assert!(preview.want_fetch());
+}
+
+#[test]
+fn a_series_of_values_is_previewed_as_a_line_without_a_volume() {
+    use degenview_data_core::{DataKind, SymbolCode, SymbolDefinition};
+    let code = SymbolCode::parse("PREVIEW_VALUES").unwrap();
+    crate::service::custom::add_for_test(SymbolDefinition::new(code, "test", DataKind::Ticks));
+    let mut preview = state();
+    let ctx = egui::Context::default();
+    preview.select_market(PreviewMarket {
+        ticker: "PREVIEW_VALUES".to_owned(),
+        source: DataSource::Custom,
+    });
+    preview.fetch(&ctx);
+    assert!(!preview.card.has_volume(DataSource::Custom));
+    assert_eq!(
+        preview.card.effective_chart_type(DataSource::Custom),
+        ChartType::Line
+    );
+
+    // The next market is drawn as it was before.
+    preview.select_market(PreviewMarket::default_market());
+    preview.fetch(&ctx);
+    assert!(preview.card.has_volume(DataSource::Binance));
+    assert_eq!(
+        preview.card.effective_chart_type(DataSource::Binance),
+        ChartType::Candles
+    );
+}
+
+/// `count` daily candles, the last one opening at day `last`.
+fn days(last: i64, count: i64) -> Vec<Kline> {
+    (last - count + 1..=last)
+        .map(|day| Kline {
+            open_time: day * 86_400_000,
+            open: 1.0,
+            high: 1.0,
+            low: 1.0,
+            close: 1.0,
+            volume: 1.0,
+            close_time: (day + 1) * 86_400_000,
+        })
+        .collect()
+}
+
+/// A preview set to a range that pages in history.
+fn long_state() -> PreviewState {
+    let mut preview = state();
+    preview.select_range(BacktestRange::Medium);
+    preview
+}
+
+#[test]
+fn the_default_range_is_the_newest_500_as_fetched() {
+    let mut preview = state();
+    assert_eq!(preview.range(), BacktestRange::Recent);
+    preview.take_newest(days(10_000, 500));
+    assert_eq!(
+        preview.next_page(Instant::now()),
+        None,
+        "nothing is paged in"
+    );
+
+    preview.take_newest(days(10_001, 500));
+    assert_eq!(
+        preview.candles.len(),
+        500,
+        "the window moves with the market"
+    );
+    assert_eq!(preview.candles[0].open_time, 9_502 * 86_400_000);
+}
+
+/// Answers the next page with up to `most` candles of a source that has them back to day
+/// `oldest`, and says how many were asked for.
+fn answer_page(preview: &mut PreviewState, oldest: i64, most: usize) -> Option<usize> {
+    let (end, count) = preview.next_page(Instant::now())?;
+    let before = end / 86_400_000;
+    let held = (before - oldest).max(0).min(count.min(most) as i64);
+    preview.take_page(Ok(days(before - 1, held)));
+    Some(count)
+}
+
+/// Answers pages until none is wanted, and says how many there were.
+fn load_history(preview: &mut PreviewState, oldest: i64, most: usize) -> usize {
+    std::iter::from_fn(|| answer_page(preview, oldest, most)).count()
+}
+
+fn interrupted() -> ProviderError {
+    ProviderError::interrupted(DataSource::Binance)
+}
+
+#[test]
+fn a_refresh_keeps_the_older_candles_paged_in() {
+    let mut preview = long_state();
+    preview.take_newest(days(10_000, 500));
+    load_history(&mut preview, 8_000, 1_000);
+    assert_eq!(preview.candles.len(), 2_001);
+
+    preview.take_newest(days(10_001, 500));
+    assert_eq!(preview.candles.len(), 2_002, "one new bar, none lost");
+}
+
+#[test]
+fn a_stretch_is_asked_a_page_at_a_time_and_lands_whole() {
+    let mut preview = long_state();
+    assert_eq!(
+        preview.next_page(Instant::now()),
+        None,
+        "nothing to go behind"
+    );
+    preview.take_newest(days(10_000, 500));
+
+    for count in [1_000, 1_000, 1_000, 1_000] {
+        assert_eq!(answer_page(&mut preview, 0, 1_000), Some(count));
+        assert_eq!(
+            preview.candles.len(),
+            500,
+            "the script is not run for each page"
+        );
+    }
+    assert_eq!(answer_page(&mut preview, 0, 1_000), Some(500));
+    assert_eq!(preview.candles.len(), 5_000);
+    assert_eq!(preview.next_page(Instant::now()), None, "5,000 are held");
+
+    preview.select_range(BacktestRange::Long);
+    let pages = load_history(&mut preview, -20_000, 1_000);
+    assert_eq!(pages, 15, "the rest, in stretches");
+    assert_eq!(preview.candles.len(), 20_000);
+}
+
+#[test]
+fn a_source_with_few_bars_a_request_shows_them_every_ten() {
+    let mut preview = long_state();
+    preview.take_newest(days(10_000, 500));
+    for _ in 0..9 {
+        answer_page(&mut preview, 0, 32);
+    }
+    assert_eq!(preview.candles.len(), 500);
+    answer_page(&mut preview, 0, 32);
+    assert_eq!(preview.candles.len(), 820);
+}
+
+#[test]
+fn the_source_ending_or_failing_keeps_what_was_collected() {
+    let mut preview = long_state();
+    preview.take_newest(days(10_000, 500));
+    load_history(&mut preview, 8_300, 1_000);
+    assert_eq!(preview.candles.len(), 1_701);
+    assert_eq!(preview.next_page(Instant::now()), None, "no more history");
+
+    let mut preview = long_state();
+    preview.take_newest(days(10_000, 500));
+    answer_page(&mut preview, 0, 1_000);
+    preview.next_page(Instant::now());
+    preview.take_page(Err(interrupted()));
+    assert_eq!(preview.candles.len(), 1_500);
+
+    preview.next_page(Instant::now());
+    preview.take_page(Err(interrupted()));
+    assert_eq!(
+        preview.next_page(Instant::now()),
+        None,
+        "a failure is waited out"
+    );
+}
+
+#[test]
+fn a_new_candle_adds_to_a_full_range_until_it_is_a_page_over() {
+    let mut preview = long_state();
+    preview.take_newest(days(10_000, 500));
+    load_history(&mut preview, 0, 1_000);
+
+    preview.take_newest(days(10_001, 500));
+    assert_eq!(preview.candles.len(), 5_001, "the run goes on");
+    preview.take_newest(days(11_000, 1_000));
+    assert_eq!(preview.candles.len(), 6_000);
+    preview.take_newest(days(11_001, 500));
+    assert_eq!(preview.candles.len(), 5_000, "cut back to the range");
+}
+
+#[test]
+fn a_shorter_range_drops_the_pages_on_their_way() {
+    let mut preview = state();
+    preview.select_range(BacktestRange::Long);
+    preview.take_newest(days(10_000, 4_900));
+    answer_page(&mut preview, 0, 1_000);
+    preview.next_page(Instant::now());
+
+    preview.select_range(BacktestRange::Medium);
+    preview.take_page(Ok(days(5_100, 5_000)));
+    assert_eq!(preview.candles.len(), 4_900, "an answer nobody waits for");
+    assert_eq!(answer_page(&mut preview, 0, 1_000), Some(100));
+    assert_eq!(preview.candles.len(), 5_000);
+}
+
+#[test]
+fn older_candles_never_take_the_series_past_the_range() {
+    let mut preview = long_state();
+    preview.take_newest(days(10_000, 4_900));
+    preview.next_page(Instant::now());
+    preview.take_newest(days(10_050, 500));
+    preview.take_page(Ok(days(5_100, 100)));
+    assert_eq!(preview.candles.len(), 5_000);
+}
+
+#[test]
+fn a_shorter_range_keeps_the_newest_bars_and_is_remembered() {
+    let shared: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let mut preview = PreviewState::load(&shared);
+    preview.select_range(BacktestRange::Long);
+    preview.take_newest(days(10_000, 7_000));
+
+    preview.select_range(BacktestRange::Medium);
+    assert_eq!(preview.candles.len(), 5_000);
+    assert_eq!(preview.candles[4_999].open_time, 10_000 * 86_400_000);
+
+    preview.select_range(BacktestRange::Maximum);
+    assert_eq!(PreviewState::load(&shared).range(), BacktestRange::Maximum);
+}
+
+#[test]
+fn another_timeframe_forgets_the_end_of_the_old_ones_history() {
+    let mut preview = long_state();
+    preview.take_newest(days(10_000, 500));
+    load_history(&mut preview, 9_501, 1_000);
+    assert_eq!(preview.next_page(Instant::now()), None);
+    preview.select_timeframe(Timeframe::WEEK_1);
+    preview.take_newest(days(10_000, 500));
+    assert!(preview.next_page(Instant::now()).is_some());
+}
+
+/// Draws the preview until its script has run over the candles held.
+fn run_script(preview: &mut PreviewState, screen: &mut Screen, input: &PreviewInput) {
+    let cmds = RefCell::new(Vec::new());
+    let wanted = preview.candles.len();
+    crate::service::work_queue::wait_until("the strategy did not run", || {
+        screen.run(Vec::new(), |ui| chart::chart(ui, preview, input, &cmds));
+        preview
+            .visual()
+            .and_then(|output| output.strategy.as_ref())
+            .is_some()
+            && preview
+                .card
+                .pine_computed()
+                .is_some_and(|(_, bars)| bars.len() == wanted)
+    });
+}
+
+const STRATEGY: &str = "//@version=6\nstrategy(\"s\")\nplot(close)\n";
+
+#[test]
+fn the_report_covers_the_bars_of_the_run_it_shows() {
+    let mut preview = state();
+    let mut screen = Screen::new(egui::vec2(800.0, 600.0));
+    let strategy = input(STRATEGY, false);
+    preview.script_changed("s1");
+    preview.take_newest(days(10_000, 300));
+    run_script(&mut preview, &mut screen, &strategy);
+    assert_eq!(preview.coverage().map(|c| c.bars), Some(300));
+
+    preview.take_newest(days(10_000, 600));
+    let coverage = preview.coverage().expect("the old run is still shown");
+    assert_eq!(coverage.bars, 300, "the figures are of 300 bars");
+    assert_eq!(coverage.from_ms, 9_701 * 86_400_000);
+
+    run_script(&mut preview, &mut screen, &strategy);
+    assert_eq!(preview.coverage().map(|c| c.bars), Some(600));
+}
+
+#[test]
+fn a_script_that_stopped_covers_only_the_bars_it_got_through() {
+    let mut preview = state();
+    let mut screen = Screen::new(egui::vec2(800.0, 600.0));
+    let failing = input(
+        "//@version=6\nstrategy(\"s\")\nif bar_index == 100\n    runtime.error(\"no\")\n",
+        false,
+    );
+    preview.script_changed("s1");
+    preview.take_newest(days(10_000, 300));
+    run_script(&mut preview, &mut screen, &failing);
+    let coverage = preview.coverage().expect("what ran is shown");
+    assert_eq!(coverage.bars, 100);
+    assert_eq!(coverage.to_ms, 9_800 * 86_400_000);
+}
+
+#[test]
+fn a_rewritten_series_of_your_own_replaces_the_history_a_long_range_kept() {
+    use crate::service::custom::changes;
+    use degenview_data_core::SymbolCode;
+    let code = SymbolCode::parse("PREVIEW_REWRITTEN").unwrap();
+    let mut preview = long_state();
+    preview.select_market(PreviewMarket {
+        ticker: code.as_str().to_owned(),
+        source: DataSource::Custom,
+    });
+    preview.note_restated();
+    preview.take_newest(days(10_000, 500));
+
+    // One that only grew keeps the older bars.
+    changes::note_for_test(&code, false);
+    preview.note_restated();
+    preview.take_newest(days(10_001, 500));
+    assert_eq!(preview.candles.len(), 501);
+
+    // A history rewritten without them does not.
+    changes::note_for_test(&code, true);
+    preview.note_restated();
+    preview.take_newest(days(10_001, 300));
+    assert_eq!(preview.candles.len(), 300);
+}

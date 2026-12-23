@@ -1,0 +1,159 @@
+use degenview_market_core::calendar::civil_from_days;
+use degenview_market_core::market::currency::is_dollar_quote;
+
+/// `amount` as a sum of `quote`: the sign of a dollar (or a coin pegged to one), euro or pound
+/// before it, any other currency's code after it, and nothing when the market names none.
+pub fn in_currency(amount: &str, quote: Option<&str>) -> String {
+    match quote {
+        Some(quote) if is_dollar_quote(quote) => format!("${amount}"),
+        Some("EUR") => format!("€{amount}"),
+        Some("GBP") => format!("£{amount}"),
+        Some(quote) => format!("{amount} {quote}"),
+        None => amount.to_owned(),
+    }
+}
+
+/// A prediction market's 0…1 probability: `66.5%`.
+pub fn chance(value: f64) -> String {
+    format!("{:.1}%", (value * 100.0).clamp(0.0, 100.0))
+}
+
+/// The units a large count or sum is written in, largest first: `1.74T`, `22.68M`. Letters of the
+/// Latin alphabet in every language, as the exchanges and TradingView write them.
+pub(crate) const COUNT_UNITS: [(f64, &str); 4] = [
+    (1_000_000_000_000.0, "T"),
+    (1_000_000_000.0, "B"),
+    (1_000_000.0, "M"),
+    (1_000.0, "K"),
+];
+
+pub(crate) fn group_thousands(text: &str) -> String {
+    let (integer, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let (sign, digits) = integer
+        .strip_prefix('-')
+        .map_or(("", integer), |remaining| ("-", remaining));
+    let mut output = String::new();
+    for (index, character) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            output.push(',');
+        }
+        output.push(character);
+    }
+    if fraction.is_empty() {
+        format!("{sign}{output}")
+    } else {
+        format!("{sign}{output}.{fraction}")
+    }
+}
+
+/// `YYYY-MM-DD HH:MM` in UTC.
+pub fn timestamp(epoch_ms: i64) -> String {
+    let mut text = timestamp_seconds(epoch_ms);
+    text.truncate("YYYY-MM-DD HH:MM".len());
+    text
+}
+
+/// `YYYY-MM-DD HH:MM:SS` in UTC, for candles shorter than a minute.
+pub fn timestamp_seconds(epoch_ms: i64) -> String {
+    let seconds = epoch_ms.div_euclid(1_000);
+    let days = seconds.div_euclid(86_400);
+    let remainder = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}",
+        remainder / 3_600,
+        remainder % 3_600 / 60,
+        remainder % 60
+    )
+}
+
+/// `YYYY-MM-DD HH:MM` shifted by `offset_secs` east of UTC.
+pub fn timestamp_with_offset(epoch_ms: i64, offset_secs: i64) -> String {
+    let mut text = timestamp_seconds_with_offset(epoch_ms, offset_secs);
+    text.truncate("YYYY-MM-DD HH:MM".len());
+    text
+}
+
+/// `YYYY-MM-DD HH:MM:SS` shifted by `offset_secs` east of UTC, for candles shorter than a minute.
+pub fn timestamp_seconds_with_offset(epoch_ms: i64, offset_secs: i64) -> String {
+    let shifted_ms = epoch_ms.saturating_add(offset_secs.saturating_mul(1_000));
+    timestamp_seconds(shifted_ms)
+}
+
+/// `count` and the noun that agrees with it: "1 alert", "3 alerts".
+pub(crate) fn plural<N>(count: N, one: &str, many: &str) -> String
+where
+    N: std::fmt::Display + PartialEq + From<u8>,
+{
+    let noun = if count == N::from(1) { one } else { many };
+    format!("{count} {noun}")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn plural_agrees_with_one_and_with_every_other_count() {
+        assert_eq!(super::plural(1usize, "alert", "alerts"), "1 alert");
+        assert_eq!(super::plural(0usize, "alert", "alerts"), "0 alerts");
+        assert_eq!(super::plural(3u32, "call", "calls"), "3 calls");
+    }
+
+    #[test]
+    fn timestamps_parse_back_to_what_they_were_written_from() {
+        for ms in [
+            0i64,
+            86_400_000,
+            1_700_000_040_000,
+            -86_400_000 * 400,
+            4_102_444_800_000,
+        ] {
+            // Seconds are not written, so compare at minute precision.
+            let minute = ms - ms.rem_euclid(60_000);
+            assert_eq!(
+                degenview_market_core::calendar::parse_timestamp(&super::timestamp(ms)),
+                Some(minute),
+                "{ms}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_timestamp_may_carry_its_seconds() {
+        let ms = 1_700_000_022_000;
+        assert_eq!(super::timestamp(ms), "2023-11-14 22:13");
+        assert_eq!(super::timestamp_seconds(ms), "2023-11-14 22:13:42");
+        assert_eq!(
+            degenview_market_core::calendar::parse_timestamp("2023-11-14 22:13:42"),
+            Some(ms)
+        );
+    }
+
+    #[test]
+    fn a_chance_is_a_percentage_within_bounds() {
+        assert_eq!(super::chance(0.665), "66.5%");
+        assert_eq!(super::chance(1.2), "100.0%");
+    }
+
+    use super::*;
+
+    #[test]
+    fn timestamp_is_utc() {
+        assert_eq!(timestamp(0), "1970-01-01 00:00");
+        assert_eq!(timestamp(1_700_000_000_000), "2023-11-14 22:13");
+    }
+
+    #[test]
+    fn timestamp_with_offset_shifts_by_seconds() {
+        let ms = 1_700_000_022_000;
+        assert_eq!(timestamp_with_offset(ms, 0), "2023-11-14 22:13");
+        assert_eq!(timestamp_with_offset(ms, 3 * 3_600), "2023-11-15 01:13");
+        assert_eq!(
+            timestamp_seconds_with_offset(ms, 5 * 3_600 + 1_800),
+            "2023-11-15 03:43:42"
+        );
+        assert_eq!(
+            timestamp_seconds_with_offset(ms, -5 * 3_600),
+            "2023-11-14 17:13:42"
+        );
+    }
+}

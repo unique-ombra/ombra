@@ -1,0 +1,790 @@
+{
+"USD|US|ADP Variazione dell'Occupazione non Agricola": [
+"ADP Non-Farm Employment Change"
+],
+"USD|US|Aspettative di inflazione del Michigan": [
+"Prelim UoM Inflation Expectations@1-17",
+"Revised UoM Inflation Expectations@18-31"
+],
+"USD|US|Michigan Consumer Sentiment": [
+"Prelim UoM Consumer Sentiment@1-17",
+"Revised UoM Consumer Sentiment@18-31"
+],
+"USD|US|Asta di Banconote a 10 anni": [
+"10-y Bond Auction"
+],
+"USD|US|Asta di Obbligazioni a 30 anni": [
+"30-y Bond Auction"
+],
+"USD|US|Beige Book Fed": [
+"Beige Book"
+],
+"USD|US|CB Leading Economic Index m/m": [
+"CB Leading Index m/m"
+],
+"USD|US|Conferenza Stampa del FOMC": [
+"FOMC Press Conference"
+],
+"USD|US|Decisione del Tasso di Interesse della Fed": [
+"Federal Funds Rate"
+],
+"USD|US|Dichiarazione del FOMC": [
+"FOMC Statement"
+],
+"USD|US|Proiezioni Economiche del FOMC": [
+"FOMC Economic Projections"
+],
+"USD|US|Verbali FOMC": [
+"FOMC Meeting Minutes"
+],
+"USD|US|Discorso Vicegovernatore della Fed Brainard": [
+"FOMC Member Brainard Speaks"
+],
+"USD|US|Discorso del Governatore Bowman della Fed": [
+"FOMC Member Bowman Speaks"
+],
+"USD|US|Discorso del Governatore Waller della Fed": [
+"FOMC Member Waller Speaks"
+],
+"USD|US|Discorso del Governatore della Fed Cook": [
+"FOMC Member Cook Speaks"
+],
+"USD|US|Discorso del Governatore della Fed Jefferson": [
+"FOMC Member Jefferson Speaks"
+],
+"USD|US|Discorso del Vicepresidente per la Supervisione Barr della Fed": [
+"FOMC Member Barr Speaks"
+],
+"USD|US|Discorso di Williams, Membro del FOMC": [
+"FOMC Member Williams Speaks"
+],
+"USD|US|Discorso di Rosengren, Membro del FOMC": [
+"FOMC Member Rosengren Speaks"
+],
+"USD|US|Discorso del Presidente della Fed Powell": [
+"Fed Chair Powell Speaks",
+"Fed Chairman Warsh Speaks",
+"Fed Chairman Powell Speaks"
+],
+"USD|US|Testimonianza del Presidente della Fed Powell": [
+"Fed Chair Powell Testifies",
+"Fed Chairman Warsh Testifies",
+"Fed Chairman Powell Testifies"
+],
+"USD|US|Guadagno Medio Orario m/m": [
+"Average Hourly Earnings m/m"
+],
+"USD|US|Libri Paga Non Agricoli": [
+"Non-Farm Employment Change"
+],
+"USD|US|Tasso di Disoccupazione": [
+"Unemployment Rate"
+],
+"USD|US|IPC m/m": [
+"CPI m/m"
+],
+"USD|US|IPC a/a": [
+"CPI y/y"
+],
+"USD|US|IPC Core m/m": [
+"Core CPI m/m"
+],
+"USD|US|IPC Core a/a": [
+"Core CPI y/y"
+],
+"USD|US|IPP m/m": [
+"PPI m/m"
+],
+"USD|US|IPP Core m/m": [
+"Core PPI m/m"
+],
+"USD|US|Indicatore di Fiducia dei Consumatori": [
+"CB Consumer Confidence"
+],
+"USD|US|Indice Manifatturiero della Fed di Filadelfia": [
+"Philly Fed Manufacturing Index"
+],
+"USD|US|NY Fed Empire State Manufacturing Index": [
+"Empire State Manufacturing Index"
+],
+"USD|US|Indice dei Costi di Occupazione trim./trim.": [
+"Employment Cost Index q/q"
+],
+"USD|US|Indice dei Prezzi Core PCE m/m": [
+"Core PCE Price Index m/m"
+],
+"USD|US|Indice dei servizi S&P Global PMI": [
+"Flash Services PMI@16-31",
+"Final Services PMI@1-15"
+],
+"USD|US|Indice manifatturiero S&P Global PMI": [
+"Flash Manufacturing PMI@16-31",
+"Final Manufacturing PMI@1-15"
+],
+"USD|US|Indice di Produzione Industriale Fed m/m": [
+"Industrial Production m/m"
+],
+"USD|US|Inizio degli Alloggi": [
+"Housing Starts"
+],
+"USD|US|Permessi Edilizi": [
+"Building Permits"
+],
+"USD|US|MNI Chicago Business Barometer": [
+"Chicago PMI"
+],
+"USD|US|Offerte di lavoro JOLTS": [
+"JOLTS Job Openings"
+],
+"USD|US|Ordini di Beni Durevoli Core m/m": [
+"Core Durable Goods Orders m/m"
+],
+"USD|US|Ordini di Beni Durevoli m/m": [
+"Durable Goods Orders m/m"
+],
+"USD|US|Ordini di Fabbrica m/m": [
+"Factory Orders m/m"
+],
+"USD|US|PIL trim./trim.": [
+"Advance GDP q/q",
+"Prelim GDP q/q",
+"Final GDP q/q"
+],
+"USD|US|PMI Manifatturiero ISM": [
+"ISM Manufacturing PMI"
+],
+"USD|US|PMI Non Manifatturiero ISM": [
+"ISM Services PMI",
+"ISM Non-Manufacturing PMI"
+],
+"USD|US|Prezzi Pagati Manifatturiero ISM": [
+"ISM Manufacturing Prices"
+],
+"USD|US|Richieste Iniziali di Sussidi di Disoccupazione": [
+"Unemployment Claims"
+],
+"USD|US|Saldo Commerciale": [
+"Trade Balance"
+],
+"USD|US|Saldo Commerciale delle Merci": [
+"Goods Trade Balance"
+],
+"USD|US|Saldo di Bilancio Federale": [
+"Federal Budget Balance"
+],
+"USD|US|Scorte Aziendali m/m": [
+"Business Inventories m/m"
+],
+"USD|US|Simposio Economico Jackson Hole": [
+"Jackson Hole Symposium"
+],
+"USD|US|Spesa Personale m/m": [
+"Personal Spending m/m"
+],
+"USD|US|Spese di Costruzione m/m": [
+"Construction Spending m/m"
+],
+"USD|US|S&amp;P/CS HPI Composite-20 anni su 20": [
+"S&P/CS Composite-20 HPI y/y"
+],
+"USD|US|Transazioni Nette a Lungo Termine TIC": [
+"TIC Long-Term Purchases"
+],
+"USD|US|Variazione delle Scorte di Petrolio Greggio EIA": [
+"Crude Oil Inventories"
+],
+"USD|US|Vendita di Case Esistenti": [
+"Existing Home Sales"
+],
+"USD|US|Vendita di Case in Costruzione m/m": [
+"Pending Home Sales m/m"
+],
+"USD|US|Vendita di Nuove Case": [
+"New Home Sales"
+],
+"USD|US|Vendite al Dettaglio Core m/m": [
+"Core Retail Sales m/m"
+],
+"USD|US|Vendite al Dettaglio m/m": [
+"Retail Sales m/m"
+],
+"USD|US|Produttività Non Agricola trim./trim.": [
+"Prelim Nonfarm Productivity q/q",
+"Revised Nonfarm Productivity q/q"
+],
+"USD|US|Costo del Lavoro Unitario trim./trim.": [
+"Prelim Unit Labor Costs q/q",
+"Revised Unit Labor Costs q/q"
+],
+"USD|US|Credito al Consumo Fed m/m": [
+"Consumer Credit m/m"
+],
+"USD|US|Conto Corrente": [
+"Current Account"
+],
+"USD|US|Indice dei Prezzi di Importazione m/m": [
+"Import Prices m/m"
+],
+"EUR|EU|Conferenza stampa sulla politica monetaria della BCE": [
+"ECB Press Conference"
+],
+"EUR|EU|Decisione sul tasso di interesse della BOC": [
+"Main Refinancing Rate"
+],
+"EUR|EU|Dichiarazione sulla politica monetaria della BCE": [
+"Monetary Policy Statement"
+],
+"EUR|EU|Conti della riunione sulla politica monetaria della BCE": [
+"ECB Monetary Policy Meeting Accounts"
+],
+"EUR|EU|Bollettino economico della BCE": [
+"ECB Economic Bulletin"
+],
+"EUR|EU|Discorso del Presidente Lagarde della BCE": [
+"ECB President Lagarde Speaks"
+],
+"EUR|EU|Discorso del Vicepresidente de Guindos della BCE": [
+"ECB Vice President de Guindos Speaks"
+],
+"EUR|EU|IPC a/a": [
+"CPI Flash Estimate y/y@25-10",
+"Final CPI y/y@11-24"
+],
+"EUR|EU|IPC Core a/a": [
+"Core CPI Flash Estimate y/y@25-10",
+"Final Core CPI y/y@11-24"
+],
+"EUR|EU|Indice dei servizi S&P Global PMI": [
+"Flash Services PMI@16-31",
+"Final Services PMI@1-15"
+],
+"EUR|EU|Indice manifatturiero S&P Global PMI": [
+"Flash Manufacturing PMI@16-31",
+"Final Manufacturing PMI@1-15"
+],
+"EUR|EU|Indice del sentimento economico ZEW": [
+"ZEW Economic Sentiment"
+],
+"EUR|EU|PIL trim./trim.": [
+"Prelim Flash GDP q/q@26-4",
+"Flash GDP q/q@8-18",
+"Revised GDP q/q@5-7"
+],
+"EUR|EU|Produzione Industriale m/m": [
+"Industrial Production m/m"
+],
+"EUR|EU|Revisione sulla stabilità finanziaria della BCE": [
+"ECB Financial Stability Review"
+],
+"EUR|EU|Riunione dell'Eurogruppo": [
+"Eurogroup Meetings"
+],
+"EUR|EU|Riunione del Consiglio \"Economia e finanza\"": [
+"ECOFIN Meetings"
+],
+"EUR|EU|Vertice dei leader dell'UE": [
+"EU Economic Summit"
+],
+"EUR|EU|Tasso di Disoccupazione": [
+"Unemployment Rate"
+],
+"EUR|EU|Saldo Commerciale": [
+"Trade Balance"
+],
+"EUR|DE|Clima imprenditoriale secondo l’IRE": [
+"German ifo Business Climate",
+"German Ifo Business Climate"
+],
+"EUR|DE|Clima di fiducia dei consumatori secondo il GfK": [
+"German GfK Consumer Climate"
+],
+"EUR|DE|Cambiamento della disoccupazione": [
+"German Unemployment Change"
+],
+"EUR|DE|IPC m/m": [
+"German Prelim CPI m/m@25-5",
+"German Final CPI m/m@6-24"
+],
+"EUR|DE|IPP m/m": [
+"German PPI m/m"
+],
+"EUR|DE|Indice dei servizi S&P Global PMI": [
+"German Flash Services PMI@16-31",
+"German Final Services PMI@1-15"
+],
+"EUR|DE|Indice manifatturiero S&P Global PMI": [
+"German Flash Manufacturing PMI@16-31",
+"German Final Manufacturing PMI@1-15"
+],
+"EUR|DE|Indice del sentiment economico ZEW": [
+"German ZEW Economic Sentiment"
+],
+"EUR|DE|Ordini di Fabbrica m/m": [
+"German Factory Orders m/m"
+],
+"EUR|DE|PIL trim./trim.": [
+"German Prelim GDP q/q@26-15",
+"German Final GDP q/q@16-25"
+],
+"EUR|DE|Produzione Industriale m/m": [
+"German Industrial Production m/m"
+],
+"EUR|DE|Saldo Commerciale": [
+"German Trade Balance"
+],
+"EUR|DE|Vendite al Dettaglio m/m": [
+"German Retail Sales m/m"
+],
+"EUR|DE|Discorso del Presidente Nagel della Bbk": [
+"German Buba President Nagel Speaks"
+],
+"EUR|DE|Asta di obbligazioni a 10 anni": [
+"German 10-y Bond Auction"
+],
+"EUR|FR|Indice dei servizi S&P Global PMI": [
+"French Flash Services PMI@16-31",
+"French Final Services PMI@1-15"
+],
+"EUR|FR|Indice manifatturiero S&P Global PMI": [
+"French Flash Manufacturing PMI@16-31",
+"French Final Manufacturing PMI@1-15"
+],
+"EUR|FR|PIL trim./trim.": [
+"French Flash GDP q/q@25-18",
+"French Final GDP q/q@19-24"
+],
+"EUR|FR|IPC m/m": [
+"French Prelim CPI m/m@25-5",
+"French Final CPI m/m@6-24"
+],
+"EUR|FR|Spesa dei Consumatori m/m": [
+"French Consumer Spending m/m"
+],
+"EUR|ES|Indice dei servizi S&P Global PMI": [
+"Spanish Services PMI"
+],
+"EUR|ES|Indice manifatturiero S&P Global PMI": [
+"Spanish Manufacturing PMI"
+],
+"EUR|ES|PIL trim./trim.": [
+"Spanish Flash GDP q/q"
+],
+"EUR|ES|Variazione della Disoccupazione": [
+"Spanish Unemployment Change"
+],
+"EUR|ES|IPC a/a": [
+"Spanish Flash CPI y/y"
+],
+"EUR|IT|Indice dei servizi S&P Global PMI": [
+"Italian Services PMI"
+],
+"EUR|IT|Indice manifatturiero S&P Global PMI": [
+"Italian Manufacturing PMI"
+],
+"GBP|GB|Decisione di Tasso di Interesse BoE": [
+"Official Bank Rate"
+],
+"GBP|GB|Voto BoE MPC Invariato": [
+"MPC Official Bank Rate Votes"
+],
+"GBP|GB|Verbale della Riunione della BoE MPC": [
+"Monetary Policy Summary"
+],
+"GBP|GB|Rapporto sulla Politica Monetaria della BoE": [
+"BOE Monetary Policy Report"
+],
+"GBP|GB|Rapporto sulla Stabilità Finanziaria della BoE": [
+"BOE Financial Stability Report"
+],
+"GBP|GB|Sondaggio sulle Condizioni di Credito della BoE": [
+"BOE Credit Conditions Survey"
+],
+"GBP|GB|Discorso del Governatore Bailey della BoE": [
+"BOE Gov Bailey Speaks"
+],
+"GBP|GB|Dichiarazione Previsionale d'Autunno": [
+"Annual Budget Release",
+"Autumn Forecast Statement"
+],
+"GBP|GB|Dichiarazione delle Previsioni di Primavera": [
+"Annual Budget Release",
+"Spring Forecast Statement"
+],
+"GBP|GB|BoE MPC Member Mann Speech": [
+"MPC Member Mann Speaks"
+],
+"GBP|GB|BoE MPC Member Pill Speech": [
+"MPC Member Pill Speaks"
+],
+"GBP|GB|Discorso Membro MPC Dhingra della BoE": [
+"MPC Member Dhingra Speaks"
+],
+"GBP|GB|Discorso Membro MPC Haskel della BoE": [
+"MPC Member Haskel Speaks"
+],
+"GBP|GB|Discorso del Vice Governatore Ramsden della BoE Mercati e Banche": [
+"MPC Member Ramsden Speaks"
+],
+"GBP|GB|Discorso Vice Governatore per la Politica Monetaria Broadbent BoE": [
+"MPC Member Broadbent Speaks"
+],
+"GBP|GB|Discorso di Tenreyro, Membro della BoE MPC": [
+"MPC Member Tenreyro Speaks"
+],
+"GBP|GB|Guadagni Settimanali Medi, Retribuzione Totale a/a": [
+"Average Earnings Index 3m/y"
+],
+"GBP|GB|Modifica del Conteggio dei Richiedenti": [
+"Claimant Count Change"
+],
+"GBP|GB|Tasso di Disoccupazione": [
+"Unemployment Rate"
+],
+"GBP|GB|IPC a/a": [
+"CPI y/y"
+],
+"GBP|GB|Input IPP m/m": [
+"PPI Input m/m"
+],
+"GBP|GB|Halifax HPI m/m": [
+"Halifax HPI m/m"
+],
+"GBP|GB|HPI A Livello Nazionale m/m": [
+"Nationwide HPI m/m"
+],
+"GBP|GB|RICS House Price Balance": [
+"RICS House Price Balance"
+],
+"GBP|GB|Conto Corrente": [
+"Current Account"
+],
+"GBP|GB|Indice PMI dei servizi S&P Global/CIPS": [
+"Flash Services PMI@16-31",
+"Final Services PMI@1-15"
+],
+"GBP|GB|Indice PMI manifatturiero S&P Global/CIPS": [
+"Flash Manufacturing PMI@16-31",
+"Final Manufacturing PMI@1-15"
+],
+"GBP|GB|Indice PMI delle costruzioni S&P Global/CIPS": [
+"Construction PMI"
+],
+"GBP|GB|PIL m/m": [
+"GDP m/m"
+],
+"GBP|GB|PIL trim./trim.": [
+"Prelim GDP q/q@5-18",
+"Final GDP q/q@19-4"
+],
+"GBP|GB|Investimenti Aziendali trim./trim.": [
+"Prelim Business Investment q/q",
+"Revised Business Investment q/q"
+],
+"GBP|GB|Produzione Manifatturiera m/m": [
+"Manufacturing Production m/m"
+],
+"GBP|GB|Produzione Industriale m/m": [
+"Industrial Production m/m"
+],
+"GBP|GB|Saldo Commerciale": [
+"Goods Trade Balance"
+],
+"GBP|GB|Vendite al Dettaglio m/m": [
+"Retail Sales m/m"
+],
+"GBP|GB|BRC Vendite al Dettaglio a/a": [
+"BRC Retail Sales Monitor y/y"
+],
+"JPY|JP|Decisione di Tasso di Interesse BoJ": [
+"BOJ Policy Rate"
+],
+"JPY|JP|Dichiarazione di Politica Monetaria della BoJ": [
+"Monetary Policy Statement"
+],
+"JPY|JP|BoJ Outlook Report": [
+"BOJ Outlook Report"
+],
+"JPY|JP|Conferenza Stampa della BoJ": [
+"BOJ Press Conference"
+],
+"JPY|JP|Discorso del Governatore Kuroda BoJ": [
+"BOJ Gov Kuroda Speaks"
+],
+"JPY|JP|Sommari delle Opinioni BoJ": [
+"BOJ Summary of Opinions"
+],
+"JPY|JP|Verbale della Riunione di Politica Monetaria della BoJ": [
+"Monetary Policy Meeting Minutes"
+],
+"JPY|JP|Tokyo Core CPI a/a": [
+"Tokyo Core CPI y/y"
+],
+"JPY|JP|CPI Core a/a": [
+"National Core CPI y/y"
+],
+"JPY|JP|PIL trim./trim.": [
+"Prelim GDP q/q",
+"Final GDP q/q"
+],
+"JPY|JP|Indice dei Prezzi del PIL a/a": [
+"Prelim GDP Price Index y/y",
+"Final GDP Price Index y/y"
+],
+"JPY|JP|BoJ Tankan Large Manufacturing Index": [
+"Tankan Manufacturing Index"
+],
+"JPY|JP|BoJ Tankan Large Non-Manufacturing Index": [
+"Tankan Non-Manufacturing Index"
+],
+"JPY|JP|Spesa delle Famiglie a/a": [
+"Household Spending y/y"
+],
+"JPY|JP|Vendite al Dettaglio m/m": [
+"Retail Sales y/y"
+],
+"JPY|JP|Produzione Industriale m/m": [
+"Prelim Industrial Production m/m",
+"Revised Industrial Production m/m"
+],
+"JPY|JP|Saldo Commerciale Rettificato": [
+"Trade Balance"
+],
+"JPY|JP|Asta JGB a 10 anni": [
+"10-y Bond Auction"
+],
+"JPY|JP|L Money Stock BoJ a/a": [
+"M2 Money Stock y/y"
+],
+"CHF|CH|Decisione di Tasso di Interesse BNS": [
+"SNB Policy Rate"
+],
+"CHF|CH|Valutazione della Politica Monetaria della BNS": [
+"SNB Monetary Policy Assessment"
+],
+"CHF|CH|Conferenza Stampa della BSN": [
+"SNB Press Conference"
+],
+"CHF|CH|Discorso del Presidente Jordan della BNS": [
+"SNB Chairman Schlegel Speaks",
+"SNB Chairman Jordan Speaks"
+],
+"CHF|CH|IPC m/m": [
+"CPI m/m"
+],
+"CHF|CH|PIL trim./trim.": [
+"GDP q/q"
+],
+"CHF|CH|Barometro Economico KOF": [
+"KOF Economic Barometer"
+],
+"CHF|CH|PMI Manifatturiero procure.ch": [
+"Manufacturing PMI"
+],
+"AUD|AU|Decisione sui tassi di interesse della RBA": [
+"Cash Rate"
+],
+"AUD|AU|Dichiarazione tariffaria della RBA": [
+"RBA Rate Statement"
+],
+"AUD|AU|Dichiarazioni sulla politica monetaria della RBA": [
+"RBA Monetary Policy Statement"
+],
+"AUD|AU|Verbale della riunione della RBA": [
+"Monetary Policy Meeting Minutes"
+],
+"AUD|AU|Rapporto sulla stabilità finanziaria della RBA": [
+"RBA Financial Stability Review"
+],
+"AUD|AU|Discorso del Governatore Lowe della RBA": [
+"RBA Gov Lowe Speaks"
+],
+"AUD|AU|Discorso del Vice Governatore Bullock della RBA": [
+"RBA Deputy Gov Bullock Speaks"
+],
+"AUD|AU|Discorso del Vice Governatore Kent della RBA": [
+"RBA Assist Gov Kent Speaks"
+],
+"AUD|AU|Cambiamento dell'Occupazione": [
+"Employment Change"
+],
+"AUD|AU|Tasso di Disoccupazione": [
+"Unemployment Rate"
+],
+"AUD|AU|IPC trim./trim.": [
+"CPI q/q"
+],
+"AUD|AU|IPC a/a": [
+"CPI y/y"
+],
+"AUD|AU|Media troncata dell’IPC della RBA su base trimestrale": [
+"Trimmed Mean CPI q/q"
+],
+"AUD|AU|PIL trim./trim.": [
+"GDP q/q"
+],
+"AUD|AU|Indice dei Prezzi dei Salari trim./trim.": [
+"Wage Price Index q/q"
+],
+"AUD|AU|Vendite al Dettaglio m/m": [
+"Retail Sales m/m"
+],
+"AUD|AU|Fiducia delle imprese della NAB": [
+"NAB Business Confidence"
+],
+"AUD|AU|Nuove Spese in Conto Capitale Private trim./trim.": [
+"Private Capital Expenditure q/q"
+],
+"AUD|AU|Lavori di Costruzione Terminati trim./trim.": [
+"Construction Work Done q/q"
+],
+"AUD|AU|Approvazioni Edilizie m/m": [
+"Building Approvals m/m"
+],
+"AUD|AU|Saldo Commerciale": [
+"Goods Trade Balance",
+"Trade Balance"
+],
+"CAD|CA|Decisione sui tassi di Interesse della BOC": [
+"Overnight Rate"
+],
+"CAD|CA|Dichiarazione tariffaria della BOC": [
+"BOC Rate Statement"
+],
+"CAD|CA|Rapporto sulla politica monetaria della BOC": [
+"BOC Monetary Policy Report"
+],
+"CAD|CA|Conferenza stampa del rapporto sulla politica monetaria della BOC": [
+"BOC Press Conference"
+],
+"CAD|CA|Sondaggio sulle prospettive aziendali della BOC": [
+"BOC Business Outlook Survey"
+],
+"CAD|CA|Discorso del Governatore Macklem della BOC": [
+"BOC Gov Macklem Speaks",
+"BOC Press Conference"
+],
+"CAD|CA|Cambiamento dell'Occupazione": [
+"Employment Change"
+],
+"CAD|CA|Tasso di Disoccupazione": [
+"Unemployment Rate"
+],
+"CAD|CA|IPC m/m": [
+"CPI m/m"
+],
+"CAD|CA|PIL m/m": [
+"GDP m/m"
+],
+"CAD|CA|PMI dell’Ivey": [
+"Ivey PMI"
+],
+"CAD|CA|Vendite al Dettaglio Core m/m": [
+"Core Retail Sales m/m"
+],
+"CAD|CA|Vendite al Dettaglio m/m": [
+"Retail Sales m/m"
+],
+"CAD|CA|Saldo Commerciale": [
+"Trade Balance"
+],
+"CAD|CA|RMPI m/m": [
+"RMPI m/m"
+],
+"CAD|CA|Permessi Edilizi m/m": [
+"Building Permits m/m"
+],
+"CAD|CA|Commercio all'Ingrosso m/m": [
+"Wholesale Sales m/m"
+],
+"CAD|CA|Housing Starts CMHC": [
+"Housing Starts"
+],
+"CAD|CA|Nuovo Indice dei Prezzi delle Casa m/m": [
+"NHPI m/m"
+],
+"CAD|CA|Conto Corrente": [
+"Current Account"
+],
+"NZD|NZ|Decisione sui Tassi di Interesse RBNZ": [
+"Official Cash Rate"
+],
+"NZD|NZ|Dichiarazione del Tasso RBNZ": [
+"RBNZ Rate Statement"
+],
+"NZD|NZ|Dichiarazione di Politica Monetaria della RBNZ": [
+"RBNZ Monetary Policy Statement"
+],
+"NZD|NZ|Conferenza Stampa RBNZ": [
+"RBNZ Press Conference"
+],
+"NZD|NZ|Rapporto sulla Stabilità Finanziaria della RBNZ": [
+"RBNZ Financial Stability Report"
+],
+"NZD|NZ|Discorso del Governatore Orr della RBNZ": [
+"RBNZ Gov Orr Speaks",
+"RBNZ Gov Breman Speaks"
+],
+"NZD|NZ|RBNZ Aspettative di Inflazione a 2 anni": [
+"Inflation Expectations q/q"
+],
+"NZD|NZ|IPC trim./trim.": [
+"CPI q/q"
+],
+"NZD|NZ|PIL trim./trim.": [
+"GDP q/q"
+],
+"NZD|NZ|Variazione dell'Occupazione trim./trim.": [
+"Employment Change q/q"
+],
+"NZD|NZ|Rilascio del Budget": [
+"Annual Budget Release"
+],
+"NZD|NZ|Vendite al Dettaglio trim./trim.": [
+"Retail Sales q/q"
+],
+"NZD|NZ|Vendite al Dettaglio di Base t/t": [
+"Core Retail Sales q/q"
+],
+"NZD|NZ|Indice Manifatturiero BusinessNZ": [
+"BusinessNZ Manufacturing Index"
+],
+"CNY|CN|IPC a/a": [
+"CPI y/y"
+],
+"CNY|CN|IPP a/a": [
+"PPI y/y"
+],
+"CNY|CN|PIL a/a": [
+"GDP q/y"
+],
+"CNY|CN|PMI Manifatturiero": [
+"Manufacturing PMI"
+],
+"CNY|CN|PMI Non Manifatturiero": [
+"Non-Manufacturing PMI"
+],
+"CNY|CN|Caixin PMI manifatturiero": [
+"Caixin Manufacturing PMI",
+"RatingDog Manufacturing PMI"
+],
+"CNY|CN|Caixin Servizi PMI": [
+"Caixin Services PMI",
+"RatingDog Services PMI"
+],
+"CNY|CN|Produzione Industriale a/a": [
+"Industrial Production y/y"
+],
+"CNY|CN|Saldo Commerciale USD": [
+"Trade Balance",
+"USD-Denominated Trade Balance"
+],
+"CNY|CN|Nuovi Prestiti PBC": [
+"New Loans"
+],
+"CNY|CN|Tasso di Disoccupazione": [
+"Unemployment Rate"
+],
+"CNY|CN|Investimenti in Beni Immobili a/a": [
+"Fixed Asset Investment ytd/y"
+]
+}
