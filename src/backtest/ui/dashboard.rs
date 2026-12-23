@@ -6,6 +6,7 @@
 //! Quiet chrome, one bright element: the equity curve. Figures are numbers on the panel, not
 //! boxes; the analysis is short ranked lists with thin bars; colour only for results and sessions.
 
+use degenview_market_core::market::custom;
 use super::widgets::{self, Cell, Column};
 use crate::backtest::journal::{Journal, TradeRecord};
 use crate::backtest::session::{self, Session, WEEKDAYS};
@@ -1032,7 +1033,7 @@ fn trade_list(ui: &mut Ui, trades: &[&TradeRecord], width: f32) -> (Option<u64>,
             .map_or("—".to_owned(), |mark| format!("{}/{}", mark.done, mark.of));
         let mut cells = [
                 Cell::plain(session::local_text(trade.entry_ms)),
-                Cell::plain(format!("{} {}", trade.symbol, trade.timeframe)),
+                Cell::plain(format!("{} {}", custom::shown(&trade.symbol), trade.timeframe)),
                 Cell::colored(side, side_color),
                 Cell::dim(trade.session.short()),
                 Cell::dim(super::panel::trim(trade.entry)),

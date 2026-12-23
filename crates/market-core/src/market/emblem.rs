@@ -156,6 +156,7 @@ fn custom(symbol: &str) -> Option<Emblem> {
     match code {
         "GOLD" => return Some(Emblem { front: Mark::Metal("Au"), back: usd }),
         "SILVER" => return Some(Emblem { front: Mark::Metal("Ag"), back: usd }),
+        "COPPER" => return Some(Emblem { front: Mark::Metal("Cu"), back: usd }),
         "OILWTI" | "OILBRNT" | "NATGAS" => return Some(Emblem { front: Mark::Energy, back: usd }),
         _ => {}
     }
@@ -175,6 +176,8 @@ fn custom(symbol: &str) -> Option<Emblem> {
         return Some(emblem);
     }
     if code.len() == 6 && code.is_ascii() {
+        // `GBX` is the penny London's shares are quoted in.
+        let side = |code: &str| side(if code == "GBX" { "GBP" } else { code });
         let front = side(&code[..3])?;
         let back = side(&code[3..])?;
         return Some(Emblem {

@@ -11,6 +11,7 @@ use degenview_market::ports::series::SeriesLibrary as _;
 use degenview_market::venue::search::{NAME_SEPARATOR, SearchResult};
 use degenview_market_core::DataSource;
 use degenview_market_core::lock::lock;
+use degenview_market_core::market::custom::{Kind, kind, preferred, shown};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -77,6 +78,7 @@ struct Entry {
     /// The part before the broker's suffix, `EURUSD`.
     base: String,
     is_pro: bool,
+    kind: Kind,
     description: String,
 }
 
@@ -88,6 +90,7 @@ impl Entry {
             base: bare(upper.strip_suffix(".PRO").unwrap_or(&upper)),
             name: bare(&upper),
             is_pro,
+            kind: kind(&symbol.code),
             description: symbol.name.to_uppercase(),
         }
     }
@@ -129,7 +132,7 @@ pub struct Unsent {
     /// The series there were when the hits were found.
     series: Option<Arc<[SymbolDefinition]>>,
     known: HashSet<String>,
-    query: Option<(String, usize)>,
+    query: Option<(String, &'static [Kind], usize)>,
     hits: Vec<SearchResult>,
 }
 
@@ -165,16 +168,17 @@ impl Unsent {
 
     /// Searches for `query` among the names, codes and descriptions, best first and at most
     /// `limit`; an empty one finds the first of all.
-    pub fn search(&mut self, query: &str, limit: usize) {
+    /// Only symbols of `kinds` are found, or of any where there are none.
+    pub fn search(&mut self, query: &str, kinds: &'static [Kind], limit: usize) {
         let query = query.trim();
         if self
             .query
             .as_ref()
-            .is_some_and(|(held, most)| held == query && *most == limit)
+            .is_some_and(|(held, of, most)| held == query && *of == kinds && *most == limit)
         {
             return;
         }
-        self.query = Some((query.to_owned(), limit));
+        self.query = Some((query.to_owned(), kinds, limit));
         let needle = query.to_uppercase();
         let bare_needle = bare(&needle);
         let mut found: Vec<_> = self
@@ -184,7 +188,12 @@ impl Unsent {
             .filter_map(|(at, entry)| {
                 let tier = entry.tier(&needle, &bare_needle)?;
                 let code = &self.symbols[at].code;
-                (!self.known.contains(code) && self.by_code.get(code) == Some(&at)).then_some((
+                let superseded = preferred(code).is_some_and(|code| self.by_code.contains_key(&code));
+                (!superseded
+                    && !self.known.contains(code)
+                    && self.by_code.get(code) == Some(&at)
+                    && (kinds.is_empty() || kinds.contains(&entry.kind)))
+                .then_some((
                     tier,
                     !entry.is_pro,
                     at,
@@ -249,9 +258,9 @@ impl Unsent {
 fn result_of(symbol: &BrokerSymbol) -> SearchResult {
     let name = symbol.name.trim();
     let label = if name.is_empty() || name.eq_ignore_ascii_case(&symbol.code) {
-        symbol.code.clone()
+        shown(&symbol.code)
     } else {
-        format!("{}{NAME_SEPARATOR}{name}", symbol.code)
+        format!("{}{NAME_SEPARATOR}{name}", shown(&symbol.code))
     };
     SearchResult::new(DataSource::Custom, label, symbol.code.clone())
 }
@@ -296,25 +305,28 @@ mod tests {
         let mut unsent = Unsent::default();
         unsent.refresh(broker(true));
         for query in ["eurjpy", " EURJPY ", "eur/jpy"] {
-            unsent.search(query, 10);
+            unsent.search(query, &[], 10);
             assert_eq!(
-                found(&unsent)[..3],
-                ["EURJPY_PRO", "EURJPY", "EURJPYX_PRO"],
-                "{query}"
+                found(&unsent)[..2],
+                ["EURJPY_PRO", "EURJPYX_PRO"],
+                "{query}: the one without the suffix would read the same"
             );
         }
         for query in ["EURJPY.pro", "eurjpy_pro"] {
-            unsent.search(query, 10);
+            unsent.search(query, &[], 10);
             assert_eq!(found(&unsent), ["EURJPY_PRO"], "{query}");
         }
-        unsent.search("apple", 10);
+        unsent.search("apple", &[], 10);
         assert_eq!(found(&unsent), ["AAPL_US"]);
         assert_eq!(unsent.hits()[0].symbol, "AAPL_US — Apple Inc, not EURJPY");
-        unsent.search("eurj", 2);
+        unsent.search("eurj", &[], 2);
         assert_eq!(found(&unsent), ["EURJPY_PRO", "EURJPYX_PRO"]);
-        unsent.search("", 3);
+        unsent.search("", &[], 3);
         assert_eq!(found(&unsent).len(), 3);
-        unsent.search("nothing like it", 10);
+        unsent.search("eurjpy", &[Kind::Pair], 10);
+        assert_eq!(found(&unsent), ["EURJPY_PRO"]);
+        assert_eq!(unsent.hits()[0].symbol, "EURJPY — Euro vs Yen");
+        unsent.search("nothing like it", &[], 10);
         assert!(found(&unsent).is_empty());
     }
 
@@ -322,10 +334,10 @@ mod tests {
     fn nothing_is_offered_while_the_terminal_is_away() {
         let mut unsent = Unsent::default();
         unsent.refresh(broker(false));
-        unsent.search("eurjpy", 10);
+        unsent.search("eurjpy", &[], 10);
         assert!(unsent.hits().is_empty() && !unsent.is_offered());
         assert!(unsent.out_of_reach());
-        unsent.search("nothing like it", 10);
+        unsent.search("nothing like it", &[], 10);
         assert!(!unsent.out_of_reach());
     }
 
@@ -338,7 +350,7 @@ mod tests {
             ready: true,
             symbols: Arc::new(vec![symbol("BROKERWAIT.pro", "")]),
         });
-        unsent.search("brokerwait", 10);
+        unsent.search("brokerwait", &[], 10);
         let hit = unsent.hits()[0].clone();
         assert_eq!(unsent.to_add(&hit), Some("BROKERWAIT.pro"));
         assert!(!is_on_its_way(source, "BROKERWAIT_PRO", &gone(ErrorKind::UnknownSymbol)));

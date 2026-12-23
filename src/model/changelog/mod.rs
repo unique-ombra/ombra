@@ -50,8 +50,7 @@ impl Change {
             .map_or(&self.english, |(_, text)| text)
     }
 
-    /// A change written in English only.
-    #[cfg(test)]
+    /// A change written in one language only, whichever it is.
     pub fn english(text: &str) -> Self {
         Self {
             english: text.to_owned(),
@@ -179,7 +178,55 @@ fn read_date(text: &str) -> Option<(i64, i64, i64)> {
     parts.next().is_none().then_some(date)
 }
 
+/// Custom build: what one of this app's own releases brought, as the release tool writes it.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Published {
+    /// The release number, which only grows.
+    pub number: u64,
+    pub version: String,
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub new: Vec<String>,
+    #[serde(default)]
+    pub fixed: Vec<String>,
+}
+
 impl ReleaseNotes {
+    /// What the releases numbered after `after`, up to `last`, brought, newest first; none when
+    /// nothing is told of them. This app's versions are days ("2026.12.23-2" follows
+    /// "2026.12.23"), so they are ordered by number.
+    pub fn of_releases(releases: &[Published], after: u64, last: u64) -> Option<Self> {
+        let mut told: Vec<&Published> = releases
+            .iter()
+            .filter(|release| release.number > after && release.number <= last)
+            .take(MAX_VERSIONS)
+            .collect();
+        told.sort_by_key(|release| Reverse(release.number));
+        let changes = |texts: &[String]| -> Vec<Change> {
+            texts
+                .iter()
+                .take(MAX_CHANGES)
+                .filter_map(|text| clean(text))
+                .map(|text| Change::english(&text))
+                .collect()
+        };
+        let groups: Vec<Group> = told
+            .into_iter()
+            .map(|release| Group {
+                version: clean(&release.version).unwrap_or_default(),
+                date: read_date(&release.date),
+                new: changes(&release.new),
+                fixed: changes(&release.fixed),
+            })
+            .filter(|group| !group.new.is_empty() || !group.fixed.is_empty())
+            .collect();
+        (!groups.is_empty()).then_some(Self {
+            groups,
+            older_omitted: false,
+        })
+    }
+
     /// The changes after `running` up to and including `offered`, from a release's notes file; none
     /// when the file cannot be read or does not hold the offered version.
     ///

@@ -14,8 +14,10 @@ use degenview_data_core::{
     CandleCache, CandleQuery, DataKind, Range, ReadError, SeriesRef, SymbolDefinition, latest_value,
 };
 use degenview_market_core::exchange::Market;
+use degenview_market_core::market::custom;
 use degenview_market_core::market::quote::SourceQuote;
 use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 pub struct Custom {
@@ -200,10 +202,18 @@ impl SymbolSearch for Custom {
         let needle = query.trim().to_ascii_uppercase();
         // `CODE.` asks for the fields of a series.
         let fields_too = needle.contains('.');
-        let hits = self
-            .series
-            .definitions()
+        let definitions = self.series.definitions();
+        let codes: HashSet<&str> = definitions
             .iter()
+            .map(|definition| definition.code.as_str())
+            .collect();
+        let hits = definitions
+            .iter()
+            // Custom build: of `EURUSD` and `EURUSD_PRO`, which read the same, only the second.
+            .filter(|definition| {
+                custom::preferred(definition.code.as_str())
+                    .is_none_or(|preferred| !codes.contains(preferred.as_str()))
+            })
             .flat_map(|definition| {
                 let name = definition.name.trim();
                 let description = definition
@@ -225,9 +235,9 @@ impl SymbolSearch for Custom {
                     .filter(|symbol| named || symbol.contains(&needle))
                     .map(|symbol| {
                         let label = if said.is_empty() {
-                            symbol.clone()
+                            custom::shown(&symbol)
                         } else {
-                            format!("{symbol}{NAME_SEPARATOR}{said}")
+                            format!("{}{NAME_SEPARATOR}{said}", custom::shown(&symbol))
                         };
                         SearchResult::new(DataSource::Custom, label, symbol)
                     })

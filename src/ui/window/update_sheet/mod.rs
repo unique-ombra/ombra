@@ -90,7 +90,7 @@ pub fn show_review(ctx: &egui::Context, host: &UpdateHost, view: &UpdateView) {
         return;
     };
     let seen = host.note_shown(version);
-    let Some(outcome) = show(ctx, view, VERSION) else {
+    let Some(outcome) = show_with(ctx, view, VERSION, host.review_is_asked()) else {
         return;
     };
     if !seen && outcome != Outcome::Cancel {
@@ -114,7 +114,19 @@ pub fn show_review(ctx: &egui::Context, host: &UpdateHost, view: &UpdateView) {
 /// The primary button takes the keyboard focus when the sheet opens, so Return or Space confirms
 /// it like any focused button. Nothing reads Return itself: the key that pressed the button which
 /// opened the sheet would otherwise confirm it in the same frame.
+#[cfg(test)]
 pub fn show(ctx: &egui::Context, view: &UpdateView, installed: &str) -> Option<Outcome> {
+    show_with(ctx, view, installed, true)
+}
+
+/// [`show`]; a sheet the app opened by itself takes no focus (`takes_focus`), so a key pressed for
+/// something else confirms nothing.
+fn show_with(
+    ctx: &egui::Context,
+    view: &UpdateView,
+    installed: &str,
+    takes_focus: bool,
+) -> Option<Outcome> {
     let Phase::Available {
         version,
         url,
@@ -127,7 +139,7 @@ pub fn show(ctx: &egui::Context, view: &UpdateView, installed: &str) -> Option<O
     };
     let id = Id::unique("update-review");
     let primary_id = id.with("primary");
-    let ring = kit::focus::start_on(ctx, id, Some(primary_id));
+    let ring = kit::focus::start_on(ctx, id, takes_focus.then_some(primary_id));
     let mut outcome = None;
     let list_height = list_height(ctx.content_rect().height(), remembered_chrome(ctx, id));
     let width = sheet_width(ctx.content_rect().width());
@@ -187,6 +199,48 @@ pub fn show(ctx: &egui::Context, view: &UpdateView, installed: &str) -> Option<O
         outcome = Some(Outcome::Cancel);
     }
     outcome
+}
+
+/// Custom build: what this release brought, in the window `host` names for it: after an update, or
+/// when asked for in Settings ▸ About.
+pub fn show_news(ctx: &egui::Context, host: &UpdateHost) {
+    if let Some(notes) = host.news_in(ctx.viewport_id())
+        && news(ctx, &notes, VERSION)
+    {
+        host.close_news();
+    }
+}
+
+/// The sheet of [`show_news`]. True once it is closed.
+fn news(ctx: &egui::Context, notes: &ReleaseNotes, version: &str) -> bool {
+    let id = Id::unique("update-news");
+    let ring = kit::focus::start_on(ctx, id, None);
+    let list_height = list_height(ctx.content_rect().height(), remembered_chrome(ctx, id));
+    let width = sheet_width(ctx.content_rect().width());
+    let mut closed = false;
+    let ((), outside) = sheet::show_dismissable(ctx, id, width, |ui| {
+        ui.add_space(TOP_SPACE);
+        sheet::inset(ui, |ui| {
+            sheet::header_picture(
+                ui,
+                art::SIZE,
+                PICTURE_LEAD,
+                &tr!("What's new in Ombra {version}", version = version),
+                tr!("This is the version you have now."),
+                art::paint,
+            );
+        });
+        ui.add_space(HEADER_GAP);
+        let shown_list = notes_list(ui, id, ring, version, Some(notes), list_height);
+        ui.add_space(BOTTOM_SPACE);
+        sheet::footer(ui, |ui| {
+            closed =
+                kit::sheet_button_focusable(ui, id.with("close"), ring, tr!("Close"), true, true)
+                    .clicked();
+        });
+        remember_chrome(ui, id, ui.min_rect().height() - shown_list);
+    });
+    closed || outside || ctx.input(|input| input.key_pressed(Key::Escape))
 }
 
 /// The sheet's width in a window `window` points wide: `WIDTH`, or what the margins leave.

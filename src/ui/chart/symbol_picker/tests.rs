@@ -2510,7 +2510,8 @@ fn listed_codes(rig: &mut Rig) -> Vec<String> {
 #[test]
 fn a_brokers_symbol_is_added_when_it_is_picked_and_opens_like_any_other() {
     let mut rig = beside_a_broker(1100.0, "zzpick");
-    assert_eq!(listed_codes(&mut rig), ["ZZPICK_PRO", "ZZPICK"]);
+    // `ZZPICK` would read the same and is left out.
+    assert_eq!(listed_codes(&mut rig), ["ZZPICK_PRO"]);
     assert_eq!(
         rig.picker.highlighted(),
         None,
@@ -2599,5 +2600,51 @@ fn gallery_of_the_brokers_symbols() {
         rig.settle();
         let (_, output) = rig.frame_with_output(Vec::new());
         rig.screen.save(&format!("symbol-picker-{name}"), output);
+    }
+}
+
+/// The broker's own names, as each tab lists them before anything is typed.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_the_brokers_series_by_tab() {
+    if gallery_dir().is_none() {
+        return;
+    }
+    let own: Vec<SearchResult> = [
+        "EURUSD_PRO",
+        "USDPLN_PRO",
+        "GBXUSD",
+        "GOLD_PRO",
+        "COPPER_US_PRO",
+        "OILWTI_PRO",
+        "US100_PRO",
+        "US2000_PRO",
+        "DE30_PRO",
+        "GB100_PRO",
+        "ES35_PRO",
+        "PL20_PRO",
+        "CH20_PRO",
+        "AU200_PRO",
+        "BTCUSD",
+        "SOLUSD",
+        "AAPL_CFD_US",
+    ]
+    .into_iter()
+    .map(|code| {
+        let written = DataSource::Custom.display_symbol(code);
+        SearchResult::new(DataSource::Custom, written, code)
+    })
+    .collect();
+    for (name, scope) in [
+        ("indices", Scope::Indices),
+        ("forex", Scope::Forex),
+        ("stocks", Scope::Stocks),
+    ] {
+        let mut rig = beside_a_broker(1100.0, "");
+        rig.picker.set_own_series(own.clone());
+        rig.picker.set_scope(scope);
+        rig.settle();
+        let (_, output) = rig.frame_with_output(Vec::new());
+        rig.screen.save(&format!("symbol-picker-own-{name}"), output);
     }
 }

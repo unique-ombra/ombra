@@ -49,14 +49,16 @@ fn supports_ticker_icon_lookup(source: DataSource) -> bool {
         | DataSource::Biquote
         | DataSource::CryptoCap
         | DataSource::Oanda
-        | DataSource::Tiingo => true,
-        // A prediction market brings its own artwork, a formula trades no one asset, and a name of
-        // the user's own is no ticker to look up, and must not be sent to an icon service.
+        | DataSource::Tiingo
+        // Custom build: MetaTrader's series are the same kinds of market. The cache asks for
+        // nothing but a coin or a US company the broker quotes: a name of the user's own is no
+        // ticker, and is not sent to an icon service.
+        | DataSource::Custom => true,
+        // A prediction market brings its own artwork and a formula trades no one asset.
         DataSource::Polymarket
         | DataSource::Kalshi
         | DataSource::CoinMarketCap
-        | DataSource::Formula
-        | DataSource::Custom => false,
+        | DataSource::Formula => false,
     }
 }
 

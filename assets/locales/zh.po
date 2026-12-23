@@ -25809,3 +25809,9 @@ msgstr "下载 {year} 年的数据后才能从这里开始"
 
 msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
 msgstr "这里还没有 5 分钟 K 线。请先在“日期和时间”中下载该年份。"
+
+msgid "What's new in Ombra {version}"
+msgstr "Ombra {version} 的新功能"
+
+msgid "This is the version you have now."
+msgstr "这是您现在使用的版本。"

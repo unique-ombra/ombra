@@ -2,6 +2,7 @@
 //! replay runs they were taken in (each kept or discarded when it ends), the backtest's settings
 //! and the strategy checklist, in `Backtest/journal.json` in the app's data folder.
 
+use degenview_market_core::market::custom;
 use super::session::Session;
 use super::strategy::{ChecklistMark, Strategy};
 use super::trade::{AutoPartial, ExitKind};
@@ -161,7 +162,7 @@ impl Run {
         if self.name.trim().is_empty() {
             let start = super::session::local_text(self.start_ms);
             let day = start.split(' ').next().unwrap_or_default();
-            format!("{} · {day}", self.symbol)
+            format!("{} · {day}", custom::shown(&self.symbol))
         } else {
             self.name.trim().to_owned()
         }

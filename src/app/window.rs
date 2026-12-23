@@ -225,17 +225,25 @@ fn show_window(
         env.updates.activate(&ctx);
     }
     update_sheet::show_review(&ctx, &env.updates, &update);
+    update_sheet::show_news(&ctx, &env.updates);
     env.alert_banner.show(&ctx, super::now_ms());
     if focused {
         // First, so what the app has to say (a restart, a failed save, a question from a client)
         // is drawn above it.
         // Custom build: the prices come before what the Setup Assistant asks, which waits.
-        if !env.connect.show(&ctx)
-            && env.setup.show(&ctx) == Some(Outcome::ImportTradingView)
-            && let Ok(mut pending) = env.app_actions.lock()
-        {
-            pending.push(AppAction::ChooseTradingViewImport);
-            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        if !env.connect.show(&ctx) {
+            if env.setup.show(&ctx) == Some(Outcome::ImportTradingView)
+                && let Ok(mut pending) = env.app_actions.lock()
+            {
+                pending.push(AppAction::ChooseTradingViewImport);
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            }
+            if !ctx.egui_wants_keyboard_input()
+                && !ctx.input(|input| input.pointer.any_down())
+                && env.updates.bring_up(ctx.viewport_id())
+            {
+                ctx.request_repaint();
+            }
         }
         show_restart_prompt(&ctx, env, &update);
         show_session_save_error(&ctx, &env.session_save_error);

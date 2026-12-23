@@ -2,6 +2,7 @@
 //! where the replay stands, the jumps to a session, this run's figures, the strategy checklist,
 //! the break-even, partial and risk settings and the trades with their buttons.
 
+use degenview_market_core::market::custom;
 use super::widgets::{self, GAP};
 use crate::backtest::journal::TradeRecord;
 use crate::backtest::session;
@@ -468,7 +469,7 @@ fn trades(
                 };
                 ui.label(kit::text(arrow, size::CALLOUT, SEMIBOLD, side_color));
                 ui.label(kit::text(
-                    format!("{} · {}", trade.symbol, trade.timeframe),
+                    format!("{} · {}", custom::shown(&trade.symbol), trade.timeframe),
                     size::CALLOUT,
                     MEDIUM,
                     theme::text_primary(),

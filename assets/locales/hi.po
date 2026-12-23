@@ -26123,3 +26123,9 @@ msgstr "यहाँ से शुरू करने के लिए {year} �
 
 msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
 msgstr "यहाँ अभी 5-मिनट की कैंडल नहीं हैं। पहले तारीख और समय में वह साल डाउनलोड करें।"
+
+msgid "What's new in Ombra {version}"
+msgstr "Ombra {version} में नया क्या है"
+
+msgid "This is the version you have now."
+msgstr "अब आपके पास यही संस्करण है।"

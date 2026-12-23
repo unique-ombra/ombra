@@ -4316,6 +4316,7 @@ msgstr ""
 #: src/ui/snapshot_studio/window/mod.rs
 #: src/ui/tradingview/done.rs
 #: src/ui/window/chrome.rs
+#: src/ui/window/update_sheet/mod.rs
 msgid "Close"
 msgstr ""
 
@@ -21693,6 +21694,10 @@ msgid ""
 "of the theme."
 msgstr ""
 
+#: src/ui/window/update_sheet/mod.rs
+msgid "This is the version you have now."
+msgstr ""
+
 #: src/ui/settings/brokers.rs
 msgid ""
 "This key can move funds. Ombra never moves funds and does not need that: "
@@ -23764,6 +23769,10 @@ msgstr ""
 
 #: src/ui/portfolio/empty.rs
 msgid "What you put in"
+msgstr ""
+
+#: src/ui/window/update_sheet/mod.rs
+msgid "What's new in Ombra {version}"
 msgstr ""
 
 #: src/ui/chart/session_stats_view/text.rs

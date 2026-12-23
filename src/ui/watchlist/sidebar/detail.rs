@@ -366,7 +366,7 @@ pub(super) fn detail_panel(
         text_right = pill.left() - 8.0;
     }
     let short = if source == degenview_market_core::DataSource::Custom {
-        rows::own_title(item).to_owned()
+        rows::own_title(item)
     } else {
         item.instrument.short_name(&rows::icon_base_symbol(item))
     };

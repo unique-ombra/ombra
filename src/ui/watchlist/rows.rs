@@ -20,6 +20,7 @@ use crate::ui::watchlist::style::{
     self as style, CHART_GAP, CHART_WIDTH, COLUMN_GAP, LEADING_INSET, LOGO_GAP, ROW_HEIGHT_COMPACT,
     ROW_HEIGHT_WITH_SUBTITLE, SCROLL_BAR, TRAILING_INSET,
 };
+use degenview_market_core::market::custom;
 use degenview_market_core::market::option::OptionContract;
 use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
 use degenview_market_core::market::trend::Trend;
@@ -174,7 +175,7 @@ fn title_with<'a>(
         return ticker_title_with(item, coin_symbol);
     }
     if item.instrument.source == DataSource::Custom && item.card.is_none() {
-        return Cow::Borrowed(own_title(item));
+        return Cow::Owned(own_title(item));
     }
     Cow::Borrowed(item.shown_name())
 }
@@ -226,17 +227,18 @@ pub fn subtitle(item: &WatchlistInstrument, display: WatchlistSymbolDisplay) -> 
 /// that name.
 pub(super) fn own_series_name(item: &WatchlistInstrument) -> Option<String> {
     (item.instrument.source == DataSource::Custom)
-        .then(|| degenview_market_core::market::custom::find(&item.instrument.symbol))
+        .then(|| custom::find(&item.instrument.symbol))
         .flatten()
         .and_then(|market| market.name.clone())
-        .filter(|name| !name.eq_ignore_ascii_case(own_title(item)))
+        .filter(|name| !name.eq_ignore_ascii_case(&own_title(item)))
 }
 
 /// The name of a row of the user's own series: a row added from the search keeps
-/// `EURCHF_PRO — EUR/CHF`, whose second half is the line under it.
-pub(super) fn own_title(item: &WatchlistInstrument) -> &str {
+/// `EURCHF — EUR/CHF`, whose second half is the line under it. Rows added by an earlier version
+/// kept the broker's suffix in it.
+pub(super) fn own_title(item: &WatchlistInstrument) -> String {
     let name = item.shown_name();
-    name.split_once(" — ").map_or(name, |(code, _)| code.trim())
+    custom::shown(name.split_once(" — ").map_or(name, |(code, _)| code.trim()))
 }
 
 fn direction_color(direction: Direction, flat: Color32) -> Color32 {

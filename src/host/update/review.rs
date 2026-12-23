@@ -11,6 +11,8 @@ use eframe::egui;
 struct Open {
     viewport: egui::ViewportId,
     shown: Option<String>,
+    /// The person asked for it, rather than the app.
+    asked: bool,
 }
 
 /// The review sheet, if one is open. Only one window shows it at a time.
@@ -25,7 +27,22 @@ impl ReviewState {
         self.open = Some(Open {
             viewport,
             shown: None,
+            asked: true,
         });
+    }
+
+    /// Opens the sheet in `viewport` without anybody asking, unless one is open.
+    pub(super) fn open_unasked(&mut self, viewport: egui::ViewportId) {
+        self.open.get_or_insert(Open {
+            viewport,
+            shown: None,
+            asked: false,
+        });
+    }
+
+    /// Whether the open sheet is one the person asked for.
+    pub(super) fn is_asked(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.asked)
     }
 
     pub(super) fn close(&mut self) {

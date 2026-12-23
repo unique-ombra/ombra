@@ -1,0 +1,27 @@
+[
+  {
+    "number": 202612231634,
+    "version": "2026.12.23-3",
+    "date": "2026-12-23",
+    "new": [
+      "I nomi dei pair non hanno più PRO: EURUSD_PRO ora si scrive EURUSD. Grafici, disegni, alert e journal restano al loro posto.",
+      "La ricerca mostra solo i pair di MetaTrader e le cripto, ognuno nella sua scheda: Forex, Indices, Crypto, Stocks ed ETFs.",
+      "Indici, forex e metalli hanno la loro icona anche nella ricerca, le cripto di MetaTrader il loro logo.",
+      "Quando esce un aggiornamento Ombra te lo chiede da sola a ogni avvio, finché non lo installi.",
+      "Le novità di ogni versione si leggono qui, nell'app. Per rivederle: Settings ▸ About ▸ Release Notes."
+    ],
+    "fixed": [
+      "Lo stesso pair non compare più due volte nella ricerca, una con PRO e una senza."
+    ]
+  },
+  {
+    "number": 202612231545,
+    "version": "2026.12.23-2",
+    "date": "2026-12-23",
+    "new": [
+      "Nel calendario del replay ogni anno ha solo M5, se è scaricato, oppure l'icona per scaricarlo.",
+      "Ombra si aggiorna da sola anche sul Mac."
+    ],
+    "fixed": []
+  }
+]

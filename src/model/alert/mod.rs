@@ -14,6 +14,7 @@ pub mod unit;
 
 pub use unit::{FxRates, PriceUnit};
 
+use degenview_market_core::market::custom;
 use crate::model::watchlist::new_id;
 use degenview_market_core::exchange::Market;
 use degenview_market_core::market::quote::OwnReading;
@@ -439,8 +440,23 @@ fn group(digits: &str) -> String {
     output
 }
 
+/// [`AlertAsset`] as it was saved.
+#[derive(Deserialize)]
+struct SavedAsset {
+    instrument: InstrumentId,
+    symbol: String,
+    name: String,
+}
+
+impl From<SavedAsset> for AlertAsset {
+    fn from(saved: SavedAsset) -> Self {
+        Self::new(saved.instrument, saved.symbol, saved.name)
+    }
+}
+
 /// The market an alert watches: identity plus the labels a row shows.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(from = "SavedAsset")]
 pub struct AlertAsset {
     pub instrument: InstrumentId,
     /// "BTC", "AAPL".
@@ -461,10 +477,17 @@ impl AlertAsset {
         symbol: impl Into<String>,
         name: impl Into<String>,
     ) -> Self {
+        let (mut symbol, mut name) = (symbol.into(), name.into());
+        // A series of the user's own is written without the broker's suffix; an alert saved by an
+        // earlier version has it.
+        if instrument.source == DataSource::Custom {
+            symbol = custom::shown(&symbol);
+            name = custom::shown(&name);
+        }
         Self {
             instrument,
-            symbol: symbol.into(),
-            name: name.into(),
+            symbol,
+            name,
         }
     }
 

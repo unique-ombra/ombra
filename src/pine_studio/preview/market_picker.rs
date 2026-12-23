@@ -185,6 +185,10 @@ fn picker_ui(ui: &mut Ui, preview: &mut PreviewState) -> Option<PreviewMarket> {
             count: 0,
         },
     ];
+    // Custom build: no share is offered from anywhere but MetaTrader 5.
+    if !cfg!(test) && picker.asset != AssetType::Stock {
+        tabs.retain(|tab| tab.value != AssetType::Stock);
+    }
     if picker.has_own || picker.asset == AssetType::Own {
         tabs.push(kit::TabItem {
             value: AssetType::Own,

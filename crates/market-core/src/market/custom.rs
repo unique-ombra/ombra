@@ -5,7 +5,9 @@
 //! they read the tables of indices and futures. A code not published reads as a plain series: UTC
 //! days, no volume, no currency, never stale.
 
+use crate::DataSource;
 use crate::market::bucket::Grid;
+use crate::market::emblem::{self, Mark};
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -66,6 +68,106 @@ fn code_of(symbol: &str) -> String {
         .to_ascii_uppercase()
 }
 
+/// The broker's mark on the symbols of its main account, no part of the market's name.
+const BROKER_SUFFIX: &str = "_PRO";
+
+/// Custom build: what the series `symbol` names is written as. MetaTrader 5 (OANDA TMS) has
+/// `EURUSD.pro`, filed here as `EURUSD_PRO`: it reads `EURUSD`. Only the writing changes: the code
+/// stays what candles, drawings and alerts are filed under. Text after the code (` — EUR/USD`, or
+/// the field of `CPI.YOY`) is kept.
+pub fn shown(symbol: &str) -> String {
+    let end = symbol
+        .find(|c: char| c == '.' || c.is_whitespace())
+        .unwrap_or(symbol.len());
+    let (code, rest) = symbol.split_at(end);
+    format!("{}{rest}", without_suffix(code).unwrap_or(code))
+}
+
+fn without_suffix(code: &str) -> Option<&str> {
+    let cut = code.len().checked_sub(BROKER_SUFFIX.len())?;
+    (cut > 0 && code.get(cut..)?.eq_ignore_ascii_case(BROKER_SUFFIX)).then(|| &code[..cut])
+}
+
+/// The code of the series that takes the place of `code` where both are there: they read the same,
+/// and the broker keeps the one with its suffix up to date.
+pub fn preferred(code: &str) -> Option<String> {
+    without_suffix(code)
+        .is_none()
+        .then(|| format!("{}{BROKER_SUFFIX}", code.to_ascii_uppercase()))
+}
+
+/// Custom build: what kind of market a series is, read off the broker's way of naming it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Kind {
+    Pair,
+    /// A metal, oil, gas or a crop.
+    Commodity,
+    Index,
+    Coin,
+    Stock,
+    Fund,
+    /// Named like none of the broker's: the user's own.
+    Other,
+}
+
+/// Crops, which have no emblem to be known by.
+const CROPS: [&str; 6] = ["COCOA", "COFFEE", "COTTON", "SOYBEAN", "SUGAR", "WHEAT"];
+
+pub fn kind(symbol: &str) -> Kind {
+    let code = code_of(symbol);
+    if code.ends_with("_CFD_ETF") {
+        return Kind::Fund;
+    }
+    if code.contains("_CFD_") {
+        return Kind::Stock;
+    }
+    if coin(&code).is_some() {
+        return Kind::Coin;
+    }
+    if let Some(emblem) = emblem::of(DataSource::Custom, &code) {
+        return match emblem.front {
+            Mark::Currency(_) | Mark::Country(_) => Kind::Pair,
+            Mark::Metal(_) | Mark::Energy => Kind::Commodity,
+            Mark::Index(_) => Kind::Index,
+        };
+    }
+    if CROPS.contains(&without_suffix(&code).unwrap_or(&code)) {
+        return Kind::Commodity;
+    }
+    if find(&code).is_some_and(|market| market.syminfo_kind == "index") {
+        return Kind::Index;
+    }
+    Kind::Other
+}
+
+/// The coin a series of the broker's is of, by the ticker it goes by elsewhere: `BTC` for `BTCUSD`.
+pub fn coin(symbol: &str) -> Option<String> {
+    let code = code_of(symbol);
+    let base = without_suffix(&code).unwrap_or(&code).strip_suffix("USD")?;
+    if !(2..=6).contains(&base.len())
+        || !base.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        || emblem::of(DataSource::Custom, &code).is_some()
+    {
+        return None;
+    }
+    Some(match base {
+        "ARBI" => "ARB".to_owned(),
+        "RNDR" => "RENDER".to_owned(),
+        "MATIC" => "POL".to_owned(),
+        _ => base.to_owned(),
+    })
+}
+
+/// The ticker of the US share or fund a series of the broker's is on: `AAPL` for `AAPL_CFD_US`.
+pub fn us_company(symbol: &str) -> Option<String> {
+    let code = code_of(symbol);
+    ["_CFD_US", "_CFD_ETF"]
+        .iter()
+        .find_map(|suffix| code.strip_suffix(suffix))
+        .filter(|ticker| !ticker.is_empty())
+        .map(str::to_owned)
+}
+
 /// Replaces what is known of every series: those left out are forgotten.
 pub fn publish(markets: impl IntoIterator<Item = (String, CustomMarket)>) {
     let markets = markets
@@ -95,7 +197,59 @@ pub fn find(symbol: &str) -> Option<Arc<CustomMarket>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DataSource, Timeframe};
+    use crate::Timeframe;
+
+    #[test]
+    fn the_brokers_suffix_is_not_written() {
+        for (symbol, written) in [
+            ("EURUSD_PRO", "EURUSD"),
+            ("gold_pro", "gold"),
+            ("GOLD_PRO — GOLD Spot (XAUUSD)", "GOLD — GOLD Spot (XAUUSD)"),
+            ("DEPTH_PRO.BID", "DEPTH.BID"),
+            ("COPPER_US_PRO", "COPPER_US"),
+            ("BTCUSD", "BTCUSD"),
+            ("_PRO", "_PRO"),
+            ("MY_PRODUCTION", "MY_PRODUCTION"),
+            ("caffè", "caffè"),
+        ] {
+            assert_eq!(shown(symbol), written);
+        }
+        let custom = DataSource::Custom;
+        assert_eq!(custom.display_symbol("eurusd_pro"), "EURUSD");
+        assert!(!custom.same_id("EURUSD_PRO", "EURUSD"), "still two series");
+        assert_eq!(preferred("eurusd").as_deref(), Some("EURUSD_PRO"));
+        assert_eq!(preferred("EURUSD_PRO"), None);
+    }
+
+    #[test]
+    fn a_series_is_of_the_kind_its_name_says() {
+        for (code, expected) in [
+            ("EURUSD_PRO", Kind::Pair),
+            ("USDRON", Kind::Pair),
+            ("GBPGBX", Kind::Pair),
+            ("GBXUSD", Kind::Pair),
+            ("GOLD_PRO", Kind::Commodity),
+            ("XPTUSD_PRO", Kind::Commodity),
+            ("OILWTI_PRO", Kind::Commodity),
+            ("COPPER_US_PRO", Kind::Commodity),
+            ("WHEAT_PRO", Kind::Commodity),
+            ("US2000_PRO", Kind::Index),
+            ("PL20_PRO", Kind::Index),
+            ("BTCUSD", Kind::Coin),
+            ("ARBIUSD", Kind::Coin),
+            ("AAPL_CFD_US", Kind::Stock),
+            ("AZN_CFD_UK", Kind::Stock),
+            ("SPY_CFD_ETF", Kind::Fund),
+            ("CPI", Kind::Other),
+        ] {
+            assert_eq!(kind(code), expected, "{code}");
+        }
+        assert_eq!(coin("BTCUSD").as_deref(), Some("BTC"));
+        assert_eq!(coin("ARBIUSD").as_deref(), Some("ARB"));
+        assert_eq!(coin("EURUSD"), None);
+        assert_eq!(us_company("SPY_CFD_ETF").as_deref(), Some("SPY"));
+        assert_eq!(us_company("AZN_CFD_UK"), None);
+    }
 
     #[test]
     fn a_series_answers_as_a_market_with_what_was_published_of_it() {

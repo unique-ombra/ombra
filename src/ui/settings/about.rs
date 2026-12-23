@@ -308,6 +308,13 @@ fn primary_action(view: &UpdateView) -> Option<(&'static str, Action)> {
     }
 }
 
+/// Whether this build has notes of its own to open. Read once: they are part of the program.
+fn tells_news() -> bool {
+    static TOLD: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| crate::service::update::check::own_news().is_some());
+    *TOLD
+}
+
 /// The release page, for the footer's "Release Notes" link.
 fn release_link(view: &UpdateView) -> Option<&str> {
     match &view.phase {
@@ -430,6 +437,7 @@ fn update_status_card(ui: &mut Ui, host: &UpdateHost, channel: &mut Option<Chann
             }
         });
     update_sheet::show_review(ui.ctx(), host, &view);
+    update_sheet::show_news(ui.ctx(), host);
     quit
 }
 
@@ -515,6 +523,9 @@ fn footer(
     if let Some(url) = release_link(view) {
         parts.push(Part::Link(url));
         widths.push(text_link_width(ui, tr!("Release Notes")));
+    } else if tells_news() {
+        parts.push(Part::News);
+        widths.push(text_link_width(ui, tr!("Release Notes")));
     }
     let status_width = status.map(|status| check_status_width(ui, status));
     let mut picked = channel;
@@ -546,6 +557,13 @@ fn footer(
                                     *picked = Some(choice);
                                 }
                             }
+                            Part::News => {
+                                let title = tr!("Release Notes");
+                                if text_link(ui, title, title).clicked() {
+                                    host.open_news(ui.ctx().viewport_id());
+                                    ui.ctx().request_repaint();
+                                }
+                            }
                             Part::Link(url) => {
                                 if text_link(
                                     ui,
@@ -574,6 +592,8 @@ fn footer(
 enum Part<'a> {
     /// The update channel picker.
     Picker,
+    /// "Release Notes" of this build, which the app shows itself.
+    News,
     /// "Release Notes", with the address it opens.
     Link(&'a str),
 }

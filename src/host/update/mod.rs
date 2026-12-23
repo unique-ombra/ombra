@@ -24,6 +24,8 @@ mod review;
 
 /// The `setting` key holding the chosen update channel. Local to this Mac: not in `sync::record::policy`.
 pub const CHANNEL_KEY: &str = "update.channel";
+/// The number of the release that ran last, whose news was shown. Local to this computer too.
+const NEWS_SEEN_KEY: &str = "update.newsSeen";
 
 /// How long after launch the first check waits, so it never competes with startup.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(15);
@@ -79,12 +81,25 @@ struct State {
     /// The window showing the sheet that lists what an available update changes. Only one shows
     /// it, and only while an update is on offer (`State::settle` ends it when none is).
     review: ReviewState,
+    /// Custom build: the version on offer that the app has not brought up by itself yet. Nothing
+    /// is kept of an answer: every launch asks again until the update is installed.
+    unasked: Option<String>,
+    /// The version the app brought up last.
+    brought_up: Option<String>,
+    /// What this release brought, and the window that shows it; no window yet when the app was
+    /// updated and nobody has seen it.
+    news: Option<News>,
     /// The user chose "Restart Now" and the quit that follows has not been called off: when the app
     /// exits, the new version is started. Cleared when the quit is called off.
     relaunch_on_exit: bool,
     born: Instant,
     /// Viewports that draw this state; a worker's answer repaints exactly these.
     viewers: HashSet<egui::ViewportId>,
+}
+
+struct News {
+    notes: Arc<ReleaseNotes>,
+    viewport: Option<egui::ViewportId>,
 }
 
 impl State {
@@ -120,6 +135,14 @@ impl State {
                 self.install = Install::Idle;
             }
         }
+        self.unasked = match &outcome {
+            UpdateOutcome::Available(release)
+                if self.brought_up.as_ref() != Some(&release.version) =>
+            {
+                Some(release.version.clone())
+            }
+            _ => None,
+        };
         self.last = Some((outcome, Instant::now()));
     }
 }
@@ -199,7 +222,72 @@ impl UpdateHost {
         if let Some(channel) = saved {
             host.lock().channel = channel;
         }
+        host.load_news(store);
         host
+    }
+
+    /// Custom build: after an update, what it brought waits for the first window. Once: the release
+    /// counts as seen from here on.
+    fn load_news(&self, store: &SharedStore) {
+        let (Some(running), Ok(store)) = (check::running_number(), store.lock()) else {
+            return;
+        };
+        let seen = store.setting_strict::<u64>(NEWS_SEEN_KEY).ok().flatten();
+        if seen == Some(running) {
+            return;
+        }
+        self.lock().news = check::unseen_news(seen).map(|notes| News {
+            notes: Arc::new(notes),
+            viewport: None,
+        });
+        let _ = store.set_setting(NEWS_SEEN_KEY, &running);
+    }
+
+    /// Shows in `viewport` what this release and those before it brought.
+    pub fn open_news(&self, viewport: egui::ViewportId) {
+        if let Some(notes) = check::own_news() {
+            self.lock().news = Some(News {
+                notes: Arc::new(notes),
+                viewport: Some(viewport),
+            });
+        }
+    }
+
+    /// The news `viewport` shows.
+    pub fn news_in(&self, viewport: egui::ViewportId) -> Option<Arc<ReleaseNotes>> {
+        let state = self.lock();
+        let news = state.news.as_ref()?;
+        (news.viewport == Some(viewport)).then(|| news.notes.clone())
+    }
+
+    pub fn close_news(&self) {
+        self.lock().news = None;
+    }
+
+    /// Custom build: what the app brings up by itself in `viewport`, the window in use: what the
+    /// last update brought, then the update on offer. Called while nothing is being typed or
+    /// dragged, so that neither takes a key or a press meant for something else. True when a sheet
+    /// has just been opened, for the caller to draw it.
+    pub fn bring_up(&self, viewport: egui::ViewportId) -> bool {
+        let mut state = self.lock();
+        if let Some(news) = &mut state.news {
+            let waited = news.viewport.is_none();
+            news.viewport.get_or_insert(viewport);
+            return waited;
+        }
+        if matches!(phase(&state), Phase::Available { .. })
+            && let Some(version) = state.unasked.take()
+        {
+            state.brought_up = Some(version);
+            state.review.open_unasked(viewport);
+            return true;
+        }
+        false
+    }
+
+    /// Whether the open review sheet is one the person asked for, which may take the keyboard.
+    pub fn review_is_asked(&self) -> bool {
+        self.lock().review.is_asked()
     }
 
     fn with_target(target: Result<PathBuf, String>, channel: Channel) -> Self {
@@ -215,6 +303,9 @@ impl UpdateHost {
                 target_pending: false,
                 restart_prompt: false,
                 review: ReviewState::default(),
+                unasked: None,
+                brought_up: None,
+                news: None,
                 relaunch_on_exit: false,
                 born: Instant::now(),
                 viewers: HashSet::new(),
@@ -532,7 +623,11 @@ impl UpdateHost {
     /// viewport id outlives its window (Settings reuses one), so a sheet left behind would come back
     /// the next time that id opens. A review shown elsewhere is left alone.
     pub fn close_review_in(&self, viewport: egui::ViewportId) {
-        self.lock().review.close_in(viewport);
+        let mut state = self.lock();
+        state.review.close_in(viewport);
+        if state.news.as_ref().is_some_and(|news| news.viewport == Some(viewport)) {
+            state.news = None;
+        }
     }
 
     /// Swaps the prepared update in and schedules the reopen. On `Ok` the caller must quit now.
@@ -743,6 +838,54 @@ mod tests {
         let view = host().view();
         assert_eq!(view.phase, Phase::Unchecked);
         assert_eq!(view.checked_ago, None);
+    }
+
+    #[test]
+    fn an_update_is_brought_up_once_a_launch_and_again_for_a_newer_one() {
+        let window = egui::ViewportId::ROOT;
+        let host = host();
+        host.bring_up(window);
+        assert!(!host.review_open_in(window), "nothing is on offer");
+        let offer = |version: &str| {
+            let mut release = release(None, true);
+            release.version = version.to_owned();
+            host.finish_check(UpdateOutcome::Available(release), Channel::Stable);
+            host.bring_up(window);
+        };
+        offer("9.9.9");
+        assert!(host.review_open_in(window));
+        assert!(!host.review_is_asked(), "it leaves the keyboard alone");
+        host.close_review();
+        offer("9.9.9");
+        assert!(!host.review_open_in(window), "the next check does not nag");
+        offer("9.9.10");
+        assert!(host.review_open_in(window));
+        // Asked for, it is the ordinary sheet.
+        host.review(window);
+        assert!(host.review_is_asked());
+    }
+
+    #[test]
+    fn what_an_update_brought_comes_before_the_next_one_and_shows_in_one_window() {
+        let window = egui::ViewportId::ROOT;
+        let host = host();
+        host.lock().news = Some(News {
+            notes: Arc::new(notes()),
+            viewport: None,
+        });
+        host.finish_check(
+            UpdateOutcome::Available(release(None, true)),
+            Channel::Stable,
+        );
+        assert!(host.news_in(window).is_none(), "no window took it yet");
+        host.bring_up(window);
+        host.bring_up(egui::ViewportId::from_hash_of("other"));
+        assert!(host.news_in(window).is_some());
+        assert!(!host.review_open_in(window));
+        host.close_news();
+        host.bring_up(window);
+        assert!(host.news_in(window).is_none());
+        assert!(host.review_open_in(window));
     }
 
     #[test]

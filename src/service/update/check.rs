@@ -8,7 +8,7 @@
 //! Read-only: it never downloads an app or installs anything.
 
 use crate::i18n::{tr, tr_c};
-use crate::model::changelog::{ReleaseNotes, Stability, Version};
+use crate::model::changelog::{Published, ReleaseNotes, Stability, Version};
 use crate::service::update::download::{self, DownloadError};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -124,6 +124,30 @@ struct Payload {
     windows_x64: Option<ReleaseAsset>,
     #[serde(default)]
     macos_arm64: Option<ReleaseAsset>,
+    /// What this release and the ones before it brought.
+    #[serde(default)]
+    notes: Vec<Published>,
+}
+
+/// What this build and the ones before it brought: the release tool writes the file before it
+/// compiles, so a build that is no release has nothing to tell.
+const OWN_NEWS: &str = include_str!("../../../assets/ombra-novita.json");
+
+/// What this build's release and those before it brought.
+pub fn own_news() -> Option<ReleaseNotes> {
+    news_since(OWN_NEWS, 0, running_number()?)
+}
+
+/// What is new to someone who last ran the release `seen`; only this release's when that is not
+/// known. `None` when this build is no release or was run before.
+pub fn unseen_news(seen: Option<u64>) -> Option<ReleaseNotes> {
+    let running = running_number()?;
+    news_since(OWN_NEWS, seen.unwrap_or(running.saturating_sub(1)), running)
+}
+
+fn news_since(file: &str, after: u64, running: u64) -> Option<ReleaseNotes> {
+    let releases: Vec<Published> = serde_json::from_str(file).ok()?;
+    ReleaseNotes::of_releases(&releases, after, running)
 }
 
 /// The computers this app is released for.
@@ -149,7 +173,7 @@ pub fn has_feed() -> bool {
 
 /// Read through `black_box`, so that the number stays in the program as text: the release tool looks
 /// for it there before it signs a release that promises it.
-fn running_number() -> Option<u64> {
+pub fn running_number() -> Option<u64> {
     std::hint::black_box(RELEASE_NUMBER)?.parse().ok()
 }
 
@@ -189,6 +213,7 @@ fn read(bytes: &[u8], key: &str, running: u64, platform: Platform) -> UpdateOutc
         // A release with nothing for this computer is not an update of it.
         return UpdateOutcome::UpToDate;
     };
+    let notes = ReleaseNotes::of_releases(&release.notes, running, release.number);
     UpdateOutcome::Available(Release {
         tag: release.number.to_string(),
         version: release.version,
@@ -196,7 +221,7 @@ fn read(bytes: &[u8], key: &str, running: u64, platform: Platform) -> UpdateOutc
         asset: Some(asset),
         manual_only: None,
         notes_asset: None,
-        notes: None,
+        notes: notes.map(Arc::new),
     })
 }
 
@@ -287,6 +312,39 @@ mod tests {
         }
         let odd = feed(&signer, &payload(2, "short"));
         assert_eq!(read(&odd, &key, 1, Platform::Windows), UpdateOutcome::UpToDate);
+    }
+
+    #[test]
+    fn a_release_tells_what_it_brings_since_the_running_one() {
+        let signer = pair(1);
+        let key = hex(signer.public_key().as_ref());
+        let mut told: serde_json::Value =
+            serde_json::from_str(&payload(5, &"ab".repeat(32))).unwrap();
+        told["notes"] = serde_json::json!([
+            { "number": 3, "version": "2026.12.23", "date": "2026-12-23", "fixed": ["Old."] },
+            { "number": 5, "version": "2026.12.24", "date": "2026-12-24", "new": ["Newest.", " "] },
+            { "number": 4, "version": "2026.12.23-2", "new": ["Middle."] },
+        ]);
+        let versions = |running| {
+            let bytes = feed(&signer, &told.to_string());
+            let UpdateOutcome::Available(release) = read(&bytes, &key, running, Platform::Windows)
+            else {
+                panic!("no update offered");
+            };
+            let notes = release.notes.expect("notes");
+            let groups = notes.groups.iter();
+            groups.map(|group| group.version.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(versions(3), ["2026.12.24", "2026.12.23-2"]);
+        assert_eq!(versions(4), ["2026.12.24"]);
+
+        let file = told["notes"].to_string();
+        let news = news_since(&file, 4, 5).expect("news");
+        assert_eq!(news.groups.len(), 1);
+        assert_eq!(news.groups[0].new.len(), 1, "an empty line is no news");
+        assert_eq!(news.groups[0].date, Some((2026, 12, 24)));
+        assert_eq!(news_since(&file, 5, 5), None, "seen already");
+        assert_eq!(news_since("[]", 0, 5), None);
     }
 
     #[test]

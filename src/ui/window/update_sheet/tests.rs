@@ -962,3 +962,52 @@ fn update_sheet_gallery() {
         }
     }
 }
+
+#[test]
+fn the_news_close_with_the_button_escape_or_a_click_outside() {
+    let closed = |events: Vec<Event>| {
+        let mut screen = Screen::new(Vec2::new(700.0, 760.0));
+        for _ in 0..3 {
+            screen.run(vec![], |ui| assert!(!news(ui.ctx(), &notes(), INSTALLED)));
+        }
+        let mut closed = false;
+        screen.run(events, |ui| closed = news(ui.ctx(), &notes(), INSTALLED));
+        closed
+    };
+    assert!(!closed(vec![]));
+    assert!(closed(vec![key(Key::Escape)]));
+    assert!(closed(click(pos2(8.0, 8.0))));
+}
+
+#[test]
+fn a_sheet_nobody_asked_for_is_not_confirmed_by_a_key() {
+    let view = available(true, notes());
+    let mut screen = Screen::new(Vec2::new(700.0, 760.0));
+    for events in [vec![], vec![], vec![], vec![key(Key::Enter)], vec![key(Key::Space)]] {
+        screen.run(events, |ui| {
+            assert_eq!(show_with(ui.ctx(), &view, INSTALLED, false), None);
+        });
+    }
+}
+
+/// The notes of this app's own releases, from the file `OMBRA_NOVITA` names.
+#[test]
+#[ignore = "writes pictures; run by hand"]
+fn own_news_gallery() {
+    let Ok(file) = std::env::var("OMBRA_NOVITA") else {
+        return;
+    };
+    let releases: Vec<crate::model::changelog::Published> =
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let notes = ReleaseNotes::of_releases(&releases, 0, u64::MAX).unwrap();
+    let mut screen = Screen::new(Vec2::new(900.0, 760.0));
+    for _ in 0..4 {
+        screen.run(vec![], |ui| {
+            news(ui.ctx(), &notes, &notes.groups[0].version);
+        });
+    }
+    let output = screen.run(vec![], |ui| {
+        news(ui.ctx(), &notes, &notes.groups[0].version);
+    });
+    screen.save("own-news", output);
+}

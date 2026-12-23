@@ -25,6 +25,7 @@ use degenview_market_core::DataSource;
 use degenview_market_core::exchange::Market;
 use degenview_market_core::market::contract::{self, ContractKind};
 use degenview_market_core::market::crypto_cap;
+use degenview_market_core::market::custom::{self, Kind};
 use degenview_market_core::market::currency::is_dollar_quote;
 use degenview_market_core::market::grammar;
 use degenview_market_core::market::grammar::biquote::Class;
@@ -142,10 +143,13 @@ impl Scope {
     }
 
     pub fn includes(self, source: DataSource) -> bool {
-        // Custom build: Yahoo Finance is never searched or listed; the user's prices come from
-        // MetaTrader 5. The upstream tests still check Yahoo's listings, so they keep it.
-        if !cfg!(test) && source == DataSource::Yahoo {
+        // Custom build: the user's prices come from MetaTrader 5, and only coins from anywhere
+        // else. The upstream tests still check the other sources' listings, so they keep them.
+        if !cfg!(test) && !is_offered(source) {
             return false;
+        }
+        if source == DataSource::Custom {
+            return !matches!(self, Self::Options | Self::Predictions | Self::Dashboards);
         }
         // biquote lists every kind of market but futures; [`Self::shows`] sorts them.
         if source == DataSource::Biquote {
@@ -181,6 +185,14 @@ impl Scope {
     /// are listed under Indices, its futures under Futures and its currency pairs under Forex, none
     /// among its stocks, and a forex source's currency pairs are no index.
     pub fn shows(self, result: &SearchResult) -> bool {
+        if !cfg!(test) && is_no_coin(result) {
+            return false;
+        }
+        if result.source == DataSource::Custom {
+            let kinds = self.kinds();
+            return self.includes(DataSource::Custom)
+                && (kinds.is_empty() || kinds.contains(&custom::kind(&result.full_symbol)));
+        }
         if let Some(class) = result.source.biquote_class(&result.full_symbol) {
             return match self {
                 Self::All | Self::Watchlists => true,
@@ -210,6 +222,23 @@ impl Scope {
             }
     }
 
+    /// The kinds of the user's own series the tab lists; empty where it lists them all.
+    pub fn kinds(self) -> &'static [Kind] {
+        match self {
+            Self::Stocks => &[Kind::Stock],
+            Self::Etfs => &[Kind::Fund],
+            Self::Indices => &[Kind::Index],
+            Self::Crypto => &[Kind::Coin],
+            Self::Forex => &[Kind::Pair, Kind::Commodity],
+            Self::Futures => &[Kind::Commodity],
+            Self::All
+            | Self::Options
+            | Self::Predictions
+            | Self::Dashboards
+            | Self::Watchlists => &[],
+        }
+    }
+
     /// Whether a formula typed in the box is read as one here.
     pub fn takes_formulas(self) -> bool {
         matches!(
@@ -235,6 +264,10 @@ impl Scope {
     pub fn tabs(mode: PickMode) -> Vec<Self> {
         Self::TABS
             .into_iter()
+            // Custom build: nothing the app still offers is listed under these.
+            .filter(|tab| {
+                cfg!(test) || !matches!(tab, Self::Futures | Self::Options | Self::Predictions)
+            })
             .filter(|tab| match mode {
                 PickMode::Compare => !matches!(tab, Self::Predictions | Self::Dashboards),
                 PickMode::Alert => {
@@ -278,6 +311,42 @@ impl Scope {
             | Self::Futures => tr!("Search symbol…"),
         }
     }
+}
+
+/// Custom build: whether the picker offers the markets of `source`: the user's own series, which
+/// MetaTrader 5 sends, and the sources of coins. Charts and rows of the others still open.
+fn is_offered(source: DataSource) -> bool {
+    !source.lists_stocks()
+        && !source.is_forex()
+        && !matches!(source, DataSource::Yahoo | DataSource::Biquote)
+        && !PREDICTION_PROVIDERS.contains(&source)
+}
+
+/// Currencies and metals that crypto exchanges list like coins (Kraken's `EUR/GBP`).
+const NO_COINS: [&str; 15] = [
+    "AUD", "BRL", "CAD", "CHF", "EUR", "GBP", "JPY", "NZD", "PLN", "SEK", "TRY", "USD", "XAG",
+    "XAU", "ZAR",
+];
+
+/// Custom build: whether `result` is something other than a coin that a crypto exchange lists: a
+/// currency, a metal, or what a builder on Hyperliquid quotes (shares, indices, oil).
+fn is_no_coin(result: &SearchResult) -> bool {
+    if !PROVIDERS.contains(&result.source) || result.source == DataSource::CryptoCap {
+        return false;
+    }
+    let base = result.base_asset();
+    // Anyone may call a token `EUR`; an exchange's `EUR` is the currency.
+    let is_token = matches!(
+        result.source,
+        DataSource::DexScreener | DataSource::CoinGecko
+    );
+    result.source.is_builder_market(&result.full_symbol)
+        || (!is_token && NO_COINS.contains(&base.as_str()))
+        // A derivative or a token on what MetaTrader has itself: `USDJPYUSDT.P`.
+        || matches!(
+            custom::kind(&base),
+            Kind::Pair | Kind::Commodity | Kind::Index
+        )
 }
 
 /// Every index Yahoo charts here: what the Indices tab lists before anything is typed.
@@ -412,6 +481,16 @@ fn contract_kind(result: &SearchResult) -> Option<&'static str> {
 /// [`market_kind`] of one hit: a perpetual, an index, a future and a currency pair say that they
 /// are one.
 pub fn hit_kind(result: &SearchResult) -> &'static str {
+    if result.source == DataSource::Custom {
+        return match custom::kind(&result.full_symbol) {
+            Kind::Pair | Kind::Commodity => tr!("Forex"),
+            Kind::Index => tr!("Index"),
+            Kind::Coin => tr!("Crypto"),
+            Kind::Stock => tr!("Stock"),
+            Kind::Fund => tr!("ETF"),
+            Kind::Other => market_kind(result.source),
+        };
+    }
     match result.market() {
         Market::Perpetual => tr!("Perpetual"),
         Market::Spot if is_index(result) => tr!("Index"),
@@ -630,10 +709,12 @@ impl SymbolSearch {
         let venue = lookup.venue;
         // The user's own series are asked when there are any, or when they are asked for.
         let own = (self.has_own || venue == Some(DataSource::Custom)).then_some(DataSource::Custom);
-        let sources: Vec<DataSource> = PROVIDERS
+        // Custom build: the user's own first. What ranks alike stands in this order, and their
+        // prices come from MetaTrader 5.
+        let sources: Vec<DataSource> = own
             .into_iter()
+            .chain(PROVIDERS)
             .chain(PREDICTION_PROVIDERS)
-            .chain(own)
             .filter(|source| scope.includes(*source) && venue.is_none_or(|only| only == *source))
             .collect();
         if lookup.is_empty() || lookup.formula.is_some() {
@@ -865,6 +946,64 @@ mod tests {
             assert!(!scope.includes(DataSource::Polymarket));
             assert!(!scope.includes(DataSource::Kalshi));
             assert!(!scope.includes(DataSource::CoinMarketCap));
+        }
+    }
+
+    #[test]
+    fn only_metatraders_series_and_coins_are_offered() {
+        let hit = |source, symbol: &str| SearchResult::new(source, symbol, symbol);
+        for source in PROVIDERS {
+            let coins = !matches!(
+                source,
+                DataSource::Alpaca
+                    | DataSource::Yahoo
+                    | DataSource::Vci
+                    | DataSource::Moex
+                    | DataSource::Tiingo
+                    | DataSource::Oanda
+                    | DataSource::Biquote
+            );
+            assert_eq!(is_offered(source), coins, "{source:?}");
+        }
+        assert!(is_offered(DataSource::Custom));
+        assert!(!is_offered(DataSource::Polymarket));
+        for (result, left_out) in [
+            (hit(DataSource::Kraken, "EUR/GBP").pair("EUR", "GBP"), true),
+            (hit(DataSource::Binance, "EURUSDT").pair("EUR", "USDT"), true),
+            (hit(DataSource::Hyperliquid, "xyz:SP500"), true),
+            (hit(DataSource::Bybit, "USDJPYUSDT.P").pair("USDJPY", "USDT"), true),
+            (hit(DataSource::DexScreener, "0xabc").pair("USDJPY", "WBNB"), true),
+            (hit(DataSource::CoinGecko, "solana").pair("SOL", "USD"), false),
+            (hit(DataSource::CryptoCap, "TOTAL"), false),
+            (hit(DataSource::Kraken, "BTC/USD").pair("BTC", "USD"), false),
+            (hit(DataSource::Binance, "BTCEUR").pair("BTC", "EUR"), false),
+            (hit(DataSource::Custom, "EURGBP_PRO"), false),
+        ] {
+            assert_eq!(is_no_coin(&result), left_out, "{}", result.full_symbol);
+        }
+    }
+
+    #[test]
+    fn a_series_of_the_brokers_is_listed_under_the_tab_of_its_kind() {
+        for (code, tab) in [
+            ("EURUSD_PRO", Scope::Forex),
+            ("GOLD_PRO", Scope::Forex),
+            ("US30_PRO", Scope::Indices),
+            ("BTCUSD", Scope::Crypto),
+            ("AAPL_CFD_US", Scope::Stocks),
+            ("SPY_CFD_ETF", Scope::Etfs),
+        ] {
+            let hit = SearchResult::new(DataSource::Custom, code, code);
+            for scope in [
+                Scope::Forex,
+                Scope::Indices,
+                Scope::Crypto,
+                Scope::Stocks,
+                Scope::Etfs,
+            ] {
+                assert_eq!(scope.shows(&hit), scope == tab, "{code} {scope:?}");
+            }
+            assert!(Scope::All.shows(&hit));
         }
     }
 

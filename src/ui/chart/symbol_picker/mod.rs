@@ -662,16 +662,17 @@ impl SymbolPicker {
             && lookup.formula.is_none()
             && match lookup.venue {
                 Some(venue) => venue == DataSource::Custom,
-                None => !lookup.is_empty(),
+                // No share or fund is sent unless it is asked for: these tabs would be empty.
+                None => !lookup.is_empty() || matches!(self.scope, Scope::Stocks | Scope::Etfs),
             };
         if asked {
-            let limit = if lookup.venue.is_some() {
+            let limit = if lookup.venue.is_some() || lookup.is_empty() {
                 BROKER_ROWS_ALONE
             } else {
                 BROKER_ROWS
             };
             self.unsent
-                .search(&lookup.query_for(DataSource::Custom), limit);
+                .search(&lookup.query_for(DataSource::Custom), self.scope.kinds(), limit);
         } else {
             self.unsent.clear();
         }
@@ -823,10 +824,15 @@ impl SymbolPicker {
         }
         // The indices are few and all known: their tab lists them, not only the recent ones.
         if self.scope == Scope::Indices {
-            let mut rows = Rows::of(
-                search::us_indices().into_iter().filter(in_scope).collect(),
-                Some(tr!("US indices")),
-            );
+            let mut rows = Rows::default();
+            self.add_own_rows(&mut rows);
+            let us: Vec<SearchResult> =
+                search::us_indices().into_iter().filter(in_scope).collect();
+            if !us.is_empty() {
+                rows.heads
+                    .push((rows.items.len(), tr!("US indices").to_owned()));
+                rows.items.extend(us.into_iter().map(Item::Market));
+            }
             let caps: Vec<SearchResult> =
                 search::crypto_caps().into_iter().filter(in_scope).collect();
             if !caps.is_empty() {
@@ -851,6 +857,15 @@ impl SymbolPicker {
             .map(RecentMarket::result)
             .filter(in_scope)
             .collect();
+        if matches!(self.scope, Scope::Forex | Scope::Stocks | Scope::Etfs) {
+            // Custom build: what MetaTrader 5 has of the kind, after the latest picks.
+            let mut rows = Rows::of(recent.clone(), Some(tr!("Recent")));
+            self.add_own_rows(&mut rows);
+            if rows.items.len() > recent.len() {
+                rows.note = self.broker_note(listing);
+                return rows;
+            }
+        }
         if recent.is_empty() && matches!(self.scope, Scope::Forex | Scope::Futures) {
             // The popular markets are crypto and stocks: these tabs offer the markets Yahoo
             // lists, which are few and all known.
@@ -873,6 +888,29 @@ impl SymbolPicker {
             )
         } else {
             Rows::of(recent, Some(tr!("Recent")))
+        }
+    }
+
+    /// Custom build: adds the user's own series the tab lists, then what the broker has beside
+    /// them, leaving out those `rows` has already.
+    fn add_own_rows(&self, rows: &mut Rows) {
+        let own = self.own_series.iter().flatten();
+        let found: Vec<Item> = own
+            .chain(self.unsent.hits())
+            .filter(|result| {
+                self.scope.shows(result)
+                    && !rows.items.iter().any(|item| {
+                        matches!(item, Item::Market(held) if held.source == result.source
+                            && held.full_symbol == result.full_symbol)
+                    })
+            })
+            .cloned()
+            .map(Item::Market)
+            .collect();
+        if !found.is_empty() {
+            rows.heads
+                .push((rows.items.len(), tr!("MetaTrader 5").to_owned()));
+            rows.items.extend(found);
         }
     }
 

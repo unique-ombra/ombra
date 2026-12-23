@@ -24,10 +24,12 @@ use degenview_market::venue::coins::CoinDirectory;
 use degenview_market_core::DataSource;
 use degenview_market_core::lock::lock;
 use degenview_market_core::market::crypto_cap::Art;
+use degenview_market_core::market::custom;
 use degenview_market_core::market::emblem::Mark;
 use degenview_market_core::market::grammar::biquote::Class;
 use degenview_market_core::market::yahoo_listing;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -108,8 +110,23 @@ pub fn flag_url(mark: Mark) -> Option<String> {
     Some(format!("{FLAGS}/{}.svg", mark.flag()?))
 }
 
+/// The market whose artwork `ticker` wears: itself, but for a series of the user's own, which wears
+/// that of the coin or the US company its broker quotes. `None` where nothing is to be looked up:
+/// a coin that shares a series' code would lend it the wrong picture.
+fn artwork_market(source: DataSource, ticker: &str) -> Option<(DataSource, Cow<'_, str>)> {
+    if source != DataSource::Custom {
+        return Some((source, Cow::Borrowed(ticker)));
+    }
+    if let Some(coin) = custom::coin(ticker) {
+        return Some((DataSource::Binance, Cow::Owned(format!("{coin}USDT"))));
+    }
+    custom::us_company(ticker).map(|company| (DataSource::Yahoo, Cow::Owned(company)))
+}
+
 /// The cached icon URL for a market, or `None` if unresolved (callers draw a monogram).
 pub fn get_url(source: DataSource, ticker: &str) -> Option<String> {
+    let (source, ticker) = artwork_market(source, ticker)?;
+    let ticker = ticker.as_ref();
     // Also what an earlier version stored for such a market: another market's artwork.
     if has_no_artwork(source, ticker) {
         return None;
@@ -132,6 +149,15 @@ pub fn request(source: DataSource, ticker: &str) {
 /// Like `request`, for callers that know the market's base asset already (a portfolio asset's
 /// ticker, while its `ticker` is the provider's own id: a CoinGecko coin id, a DEX pair address).
 pub fn request_with_base(source: DataSource, ticker: &str, base: &str) {
+    let Some((worn, market)) = artwork_market(source, ticker) else {
+        return;
+    };
+    let base = if worn == source {
+        base.to_owned()
+    } else {
+        base_symbol(worn, &market)
+    };
+    let (source, ticker, base) = (worn, market.as_ref(), base.as_str());
     let cache_key = key(source, ticker);
     {
         let mut guard = lock(cache());
@@ -524,6 +550,20 @@ fn parse_dex_pair(body: &str) -> Option<DexPairIcon> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_series_of_the_brokers_wears_its_coin_or_company_and_no_namesake() {
+        let worn = |code| artwork_market(DataSource::Custom, code);
+        let of = |source, market: &str| Some((source, Cow::Owned(market.to_owned())));
+        assert_eq!(worn("BTCUSD"), of(DataSource::Binance, "BTCUSDT"));
+        assert_eq!(worn("ARBIUSD"), of(DataSource::Binance, "ARBUSDT"));
+        assert_eq!(worn("AAPL_CFD_US"), of(DataSource::Yahoo, "AAPL"));
+        for code in ["EURUSD_PRO", "US30_PRO", "AZN_CFD_UK", "MY_SERIES", "BTC"] {
+            assert_eq!(worn(code), None, "{code}");
+        }
+        let stock = artwork_market(DataSource::Alpaca, "AAPL");
+        assert_eq!(stock, of(DataSource::Alpaca, "AAPL"));
+    }
 
     #[test]
     fn an_option_is_drawn_with_the_artwork_of_what_it_is_on() {

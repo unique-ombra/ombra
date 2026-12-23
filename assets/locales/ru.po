@@ -27765,3 +27765,9 @@ msgstr "Загрузите {year}, чтобы начать здесь"
 
 msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
 msgstr "Здесь пока нет 5-минутных свечей. Сначала загрузите год в окне «Дата и время»."
+
+msgid "What's new in Ombra {version}"
+msgstr "Что нового в Ombra {version}"
+
+msgid "This is the version you have now."
+msgstr "Это версия, которая у вас сейчас."

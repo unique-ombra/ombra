@@ -6,6 +6,7 @@ use super::tiles::{self, Frame, Market};
 use crate::i18n::tr;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
+use degenview_market_core::market::custom;
 use degenview_market_core::DataSource;
 use degenview_market_core::market::well_known;
 use eframe::egui::{Id, Ui};
@@ -176,6 +177,16 @@ fn suggestions(ui: &mut Ui, frame: &mut Frame) {
     let coins = well_known::COINS.map(|coin| (coin.ticker, coin.name));
     starters(ui, &coins, DataSource::Binance, "empty-crypto", frame);
     tiles::separator(ui);
+    // Custom build: the user's prices come from MetaTrader 5, so its markets stand here.
+    if !cfg!(test) {
+        let own = own_starters();
+        let own: Vec<(&str, &str)> = own
+            .iter()
+            .map(|(code, name)| (code.as_str(), name.as_str()))
+            .collect();
+        starters(ui, &own, DataSource::Custom, "empty-own", frame);
+        return;
+    }
     let stocks = well_known::STOCKS.map(|stock| (stock.ticker, stock.name));
     starters(
         ui,
@@ -184,6 +195,28 @@ fn suggestions(ui: &mut Ui, frame: &mut Frame) {
         "empty-stock",
         frame,
     );
+}
+
+/// The best known of MetaTrader's markets, those that are sent: code and name.
+fn own_starters() -> Vec<(String, String)> {
+    const CODES: [&str; 8] = [
+        "EURUSD_PRO",
+        "GBPUSD_PRO",
+        "USDJPY_PRO",
+        "GOLD_PRO",
+        "US100_PRO",
+        "US30_PRO",
+        "DE30_PRO",
+        "OILWTI_PRO",
+    ];
+    CODES
+        .into_iter()
+        .filter_map(|code| {
+            let market = custom::find(code)?;
+            let name = market.name.clone().unwrap_or_default();
+            Some((code.to_owned(), name))
+        })
+        .collect()
 }
 
 /// A grid of starter markets from one provider: crypto is quoted in USDT, stocks by ticker.
@@ -210,7 +243,7 @@ fn starters(
             let display = if source == DataSource::Binance {
                 format!("{ticker}/USDT")
             } else {
-                ticker.to_owned()
+                source.display_symbol(ticker)
             };
             if tiles::market_tile(
                 ui,
@@ -220,7 +253,11 @@ fn starters(
                     icon_symbol: ticker,
                     canonical_symbol: &symbol,
                     source,
-                    title: ticker,
+                    title: if source == DataSource::Binance {
+                        ticker
+                    } else {
+                        &display
+                    },
                     subtitle: Some(name),
                     badged: true,
                 },

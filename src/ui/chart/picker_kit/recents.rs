@@ -1,5 +1,6 @@
 //! The markets picked before, kept in the store so they can be picked again without searching.
 
+use degenview_market_core::market::custom;
 use degenview_market::venue::search::SearchResult;
 use degenview_market_core::DataSource;
 use degenview_market_core::market::asset_name::AssetNames;
@@ -72,7 +73,11 @@ pub(crate) fn record_recent(recents: &mut Vec<RecentMarket>, result: &SearchResu
 impl RecentMarket {
     pub fn result(&self) -> SearchResult {
         SearchResult {
-            symbol: self.symbol.clone(),
+            symbol: if self.source == DataSource::Custom {
+                custom::shown(&self.symbol)
+            } else {
+                self.symbol.clone()
+            },
             full_symbol: self.full_symbol.clone(),
             source: self.source,
             price: None,
