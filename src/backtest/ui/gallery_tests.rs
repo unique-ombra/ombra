@@ -209,6 +209,7 @@ fn gallery_of_the_balance_bar() {
         journal.settings.balance = 50_000.0;
         let mut state = BacktestState::with_journal(journal);
         state.follow(Some(("GOLD_PRO", 0)));
+        state.choosing = None;
         let run = state.run_id().unwrap();
         for index in 0..3 {
             let mut trade = state.journal.trades[index].clone();

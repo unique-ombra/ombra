@@ -82,6 +82,24 @@ pub fn money_text(value: f64, signed: bool) -> String {
     format!("{sign}{grouped} $")
 }
 
+/// [`money_text`] to the cent whatever its size: `+1.234,50 $`.
+pub fn money_exact(value: f64, signed: bool) -> String {
+    let cents = (value.abs() * 100.0).round() as i64;
+    let whole = money_text((cents / 100) as f64, false);
+    let sign = match cents {
+        0 => "",
+        _ if value < 0.0 => "-",
+        _ if signed => "+",
+        _ => "",
+    };
+    format!("{sign}{},{:02} $", whole.trim_end_matches(" $"), cents % 100)
+}
+
+/// A signed % with a comma, beside [`money_exact`].
+pub fn percent_exact(value: f64) -> String {
+    signed_percent(value).replace('.', ",")
+}
+
 /// A price to the places a quote of its size is written in: gold and indices to 2, JPY pairs to
 /// 3, other forex to 5.
 pub fn trim(price: f64) -> String {
@@ -742,5 +760,8 @@ mod tests {
         assert_eq!(super::money_text(-0.001, true), "0 $");
         assert_eq!(super::money_text(-7.456, true), "-7,46 $");
         assert_eq!(super::money_text(999.999, false), "1.000 $");
+        assert_eq!(super::money_exact(50_420.0, false), "50.420,00 $");
+        assert_eq!(super::money_exact(-1_234.567, true), "-1.234,57 $");
+        assert_eq!(super::money_exact(-0.001, true), "0,00 $");
     }
 }

@@ -1,5 +1,15 @@
 [
   {
+    "number": 202612231848,
+    "version": "2026.12.23-7",
+    "date": "2026-12-23",
+    "new": [
+      "La barra del saldo è più bassa e più pulita: titoli e numeri piccoli, allineati a sinistra. Il colore resta solo su profitto e perdita.",
+      "In una sfida prop, perdita di oggi e perdita massima diventano rosse quando arrivi all'80% del limite."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202612231834,
     "version": "2026.12.23-6",
     "date": "2026-12-23",

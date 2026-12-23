@@ -1,119 +1,91 @@
-//! Custom build: the simulated account in one strip under the charts while the replay bar is up, as
-//! FX Replay shows it: the balance, how far this replay has taken it in %, what the open trade is
-//! worth and the count of trades, at the middle; which account it is at the left; the buttons that
-//! manage the open trade by hand, the dashboard and the account's settings at the right. On a prop
-//! challenge how far each rule is comes before the counts. Everything else is the chart's.
+//! Custom build: the simulated account in one low strip under the charts while the replay bar is up,
+//! as FX Replay shows it: small titles with their figures under them, from the left: the balance, how
+//! far this replay has taken it in %, what the open trade is worth, the winrate and the count of
+//! trades. Over the balance is which account it is when it is not a plain one; on a prop challenge how
+//! far each rule is comes before the counts. At the right the buttons that manage the open trade by
+//! hand, the dashboard and the account's settings. Colour only for profit and loss.
 
 use super::{prop, start, widgets};
 use crate::backtest::journal::RunAccount;
 use crate::backtest::trade::Status;
 use crate::backtest::{Account, BacktestState, Request, Tracked};
 use crate::model::forecast::position::Side;
-use crate::ui::kit::{self, BOLD, MEDIUM, SEMIBOLD, size};
+use crate::ui::icons::{self, Icon};
+use crate::ui::kit::{self, MEDIUM, REGULAR, size};
 use crate::ui::theme;
 use degenview_market_core::market::custom;
-use eframe::egui::{self, Align2, Color32, Rect, Response, Stroke, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
-pub const HEIGHT: f32 = 62.0;
+pub const HEIGHT: f32 = 40.0;
 
-/// The room of each figure: fixed, so none moves as the digits of another change.
-const BALANCE_WIDTH: f32 = 156.0;
-const PERCENT_WIDTH: f32 = 132.0;
-const OPEN_WIDTH: f32 = 116.0;
-const COUNT_WIDTH: f32 = 82.0;
 const EDGE: f32 = 14.0;
-const GAUGE_WIDTH: f32 = 142.0;
+/// Between two figures.
+const GAP: f32 = 22.0;
+/// A figure's room grows by this much at a time, so the ones after it do not shift with each digit.
+const STEP: f32 = 12.0;
 const MENU_WIDTH: f32 = 300.0;
 
 const SHARES: [f64; 3] = [0.25, 0.5, 0.75];
 
-/// The % written large in the bar: how far the closed trades have taken the account from where it
-/// started, so it always agrees with the balance beside it. The open trade has its own figure.
-fn shown_percent(account: &Account) -> f64 {
-    account.closed_percent
-}
+/// How much of a loss limit is used when its figure turns red.
+const NEAR: f32 = 0.8;
 
 struct Figure {
-    title: &'static str,
+    title: String,
+    /// A state said before the title: a friend there or not, a challenge lost.
+    dot: Option<Color32>,
     value: String,
-    size: f32,
-    weight: f32,
     color: Color32,
-    width: f32,
-    /// How much of a rule is used, under the figure, and its colour.
-    meter: Option<(f32, Color32)>,
 }
 
-fn figures(account: &Account, gauges: Vec<prop::Gauge>) -> Vec<Figure> {
-    let percent = shown_percent(account);
+impl Figure {
+    fn new(title: impl Into<String>, value: String, color: Color32) -> Self {
+        Self { title: title.into(), dot: None, value, color }
+    }
+}
+
+/// `figures`, the first ones first. The % is what the closed trades made of the start, so it always
+/// agrees with the balance beside it; the open trade has its own figure.
+fn figures(account: &Account, (title, dot): (String, Option<Color32>), gauges: Vec<prop::Gauge>) -> Vec<Figure> {
+    let percent = account.closed_percent;
+    let plain = theme::text_primary();
+    let open = account.open.unwrap_or(0.0);
+    let made = |value: f64| if value.abs() < 0.005 { plain } else { widgets::result_color(value) };
     let mut out = vec![
-        Figure {
-            title: "Saldo",
-            value: widgets::money_text(account.balance, false),
-            size: 23.0,
-            weight: SEMIBOLD,
-            color: theme::text_primary(),
-            width: BALANCE_WIDTH,
-            meter: None,
-        },
-        Figure {
-            title: "Risultato",
-            value: widgets::signed_percent(percent),
-            size: 23.0,
-            weight: BOLD,
-            color: widgets::result_color(percent),
-            width: PERCENT_WIDTH,
-            meter: None,
-        },
-        Figure {
-            title: "In corso",
-            value: account.open.map_or("—".to_owned(), |open| widgets::money_text(open, true)),
-            size: 17.0,
-            weight: SEMIBOLD,
-            color: account.open.map_or(theme::text_tertiary(), widgets::result_color),
-            width: OPEN_WIDTH,
-            meter: None,
-        },
-        Figure {
-            title: "Trade",
-            value: account.trades.to_string(),
-            size: 17.0,
-            weight: SEMIBOLD,
-            color: theme::text_primary(),
-            width: COUNT_WIDTH,
-            meter: None,
-        },
-        Figure {
-            title: "Winrate",
-            value: widgets::percent_text(account.win_rate),
-            size: 17.0,
-            weight: SEMIBOLD,
-            color: theme::text_primary(),
-            width: COUNT_WIDTH,
-            meter: None,
-        },
+        Figure { dot, ..Figure::new(title, widgets::money_exact(account.balance, false), plain) },
+        Figure::new("Risultato", widgets::percent_exact(percent), made(percent)),
+        Figure::new("In corso", widgets::money_exact(open, true), made(open)),
     ];
-    // After the balance and its %.
-    let rules = gauges.into_iter().map(|gauge| Figure {
-        title: gauge.title,
-        value: gauge.value,
-        size: 14.0,
-        weight: SEMIBOLD,
-        color: theme::text_primary(),
-        width: GAUGE_WIDTH,
-        meter: Some((gauge.share, gauge.color)),
-    });
-    out.splice(2..2, rules);
+    out.extend(gauges.into_iter().map(|gauge| {
+        let near = gauge.is_loss && gauge.share >= NEAR;
+        Figure::new(gauge.title, gauge.value, if near { widgets::down() } else { plain })
+    }));
+    out.push(Figure::new("Winrate", widgets::percent_text(account.win_rate), plain));
+    out.push(Figure::new("Trade", account.trades.to_string(), plain));
     out
 }
 
-/// The figures that fit in `room`, the first ones first: the balance and the % always.
-fn fitting(figures: &[Figure], room: f32) -> usize {
-    let mut used = 0.0;
-    figures
+/// What is written over the balance: which account it is, unless it is a plain one.
+fn balance_title(state: &BacktestState) -> (String, Option<Color32>) {
+    let name = state.account_name();
+    match (state.standing(), state.room_now()) {
+        (Some(standing), _) if standing.failed.is_some() => (format!("{name}, sfida persa"), Some(widgets::down())),
+        (Some(standing), _) => (format!("{name}, {}", standing.phase.label().to_lowercase()), None),
+        (None, Some((_, _, present))) if present > 0 => ("Amico collegato".to_owned(), Some(widgets::up())),
+        (None, Some((_, false, _))) => ("Connessione in corso".to_owned(), Some(kit::ORANGE)),
+        (None, Some((room, _, _))) if room.friends.is_empty() => ("In attesa dell'amico".to_owned(), Some(kit::ORANGE)),
+        (None, Some(_)) => ("Amico non collegato".to_owned(), Some(kit::ORANGE)),
+        (None, None) => ("Saldo".to_owned(), None),
+    }
+}
+
+/// How many of the figures `widths` wide fit in `room`: the balance and the % always.
+fn fitting(widths: &[f32], room: f32) -> usize {
+    let mut used = -GAP;
+    widths
         .iter()
-        .take_while(|figure| {
-            used += figure.width;
+        .take_while(|width| {
+            used += *width + GAP;
             used <= room
         })
         .count()
@@ -142,82 +114,59 @@ pub fn show(ui: &mut Ui, state: &mut BacktestState) -> Vec<Request> {
             },
         )
         .inner;
-    let left = paint_account(ui, rect, state);
     let gauges = state.standing().map(prop::gauges).unwrap_or_default();
-    paint_figures(ui, rect, left, actions, &state.account(), gauges);
+    paint_figures(ui, rect, actions, &figures(&state.account(), balance_title(state), gauges));
     requests
 }
 
-/// Which account it is and how it is going, at the left; where it ends.
-fn paint_account(ui: &Ui, rect: Rect, state: &BacktestState) -> f32 {
+/// The figures from the left edge, as many as the buttons leave room for.
+fn paint_figures(ui: &Ui, rect: Rect, actions: f32, figures: &[Figure]) {
+    const DOT: f32 = 10.0;
     let left = rect.left() + EDGE;
-    // A narrow bar keeps its room for the balance.
-    if rect.width() < 900.0 {
-        return left;
-    }
-    let (note, dot) = match (state.standing(), state.room_now()) {
-        (Some(standing), _) if standing.failed.is_some() => ("Sfida persa".to_owned(), Some(widgets::down())),
-        (Some(standing), _) => (standing.phase.label().to_owned(), None),
-        (None, Some((_, _, present))) if present > 0 => ("Amico collegato".to_owned(), Some(widgets::up())),
-        (None, Some((room, true, _))) if room.friends.is_empty() => ("In attesa dell'amico".to_owned(), Some(kit::ORANGE)),
-        (None, Some((_, true, _))) => ("Amico non collegato".to_owned(), Some(kit::ORANGE)),
-        (None, Some((_, false, _))) => ("Connessione in corso".to_owned(), Some(kit::ORANGE)),
-        (None, None) => (format!("da {}", widgets::money_text(state.account().start, false)), None),
+    let wide = |text: &str, size: f32| {
+        kit::galley(ui, text, size, REGULAR, theme::text_primary(), f32::INFINITY).size().x
     };
-    let name = widgets::paint_text(ui, pos2(left, rect.top() + 13.0), Align2::LEFT_TOP, &state.account_name(), size::BODY, SEMIBOLD, theme::text_primary());
+    let widths: Vec<f32> = figures
+        .iter()
+        .map(|figure| {
+            let title = wide(&figure.title, size::SUBHEADLINE) + if figure.dot.is_some() { DOT } else { 0.0 };
+            title.max((wide(&figure.value, size::CALLOUT) / STEP).ceil() * STEP)
+        })
+        .collect();
     let mut x = left;
-    if let Some(dot) = dot {
-        ui.painter().circle_filled(pos2(x + 3.5, rect.top() + 41.0), 3.5, dot);
-        x += 13.0;
+    for (figure, width) in figures.iter().zip(&widths).take(fitting(&widths, actions - GAP - left)) {
+        let mut title = x;
+        if let Some(dot) = figure.dot {
+            ui.painter().circle_filled(pos2(x + 3.0, rect.top() + 13.0), 3.0, dot);
+            title += DOT;
+        }
+        widgets::paint_text(ui, pos2(title, rect.top() + 13.0), Align2::LEFT_CENTER, &figure.title, size::SUBHEADLINE, REGULAR, theme::text_secondary());
+        widgets::paint_text(ui, pos2(x, rect.top() + 28.0), Align2::LEFT_CENTER, &figure.value, size::CALLOUT, MEDIUM, figure.color);
+        x += width + GAP;
     }
-    let note = widgets::paint_text(ui, pos2(x, rect.top() + 41.0), Align2::LEFT_CENTER, &note, size::SUBHEADLINE, MEDIUM, theme::text_secondary());
-    name.right().max(note.right()) + EDGE
 }
 
-/// The figures at the middle of the bar, or as far left of it as the buttons need.
-fn paint_figures(ui: &Ui, rect: Rect, left: f32, actions: f32, account: &Account, gauges: Vec<prop::Gauge>) {
-    let all = figures(account, gauges);
-    let shown = &all[..fitting(&all, actions - EDGE - left)];
-    let width: f32 = shown.iter().map(|figure| figure.width).sum();
-    let mut x = (rect.center().x - width / 2.0).min(actions - EDGE - width).max(left);
-    for (index, figure) in shown.iter().enumerate() {
-        let middle = x + figure.width / 2.0;
-        if index > 0 {
-            ui.painter().vline(
-                x,
-                (rect.top() + 16.0)..=(rect.bottom() - 14.0),
-                Stroke::new(1.0, theme::separator()),
-            );
-        }
-        widgets::paint_text(
-            ui,
-            pos2(middle, rect.top() + 9.0),
-            Align2::CENTER_TOP,
-            figure.title,
-            size::SUBHEADLINE,
-            MEDIUM,
-            theme::text_secondary(),
-        );
-        widgets::paint_text(
-            ui,
-            pos2(middle, rect.top() + if figure.meter.is_some() { 36.0 } else { 40.0 }),
-            Align2::CENTER_CENTER,
-            &figure.value,
-            figure.size,
-            figure.weight,
-            figure.color,
-        );
-        if let Some((share, color)) = figure.meter {
-            let meter = Rect::from_center_size(pos2(middle, rect.top() + 50.0), vec2(figure.width - 32.0, 3.0));
-            prop::paint_meter(ui, meter, share, color);
-        }
-        x += figure.width;
-    }
+/// A button as quiet as the figures: an icon and a word, brighter under the pointer.
+fn quiet_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
+    const ICON: f32 = 13.0;
+    let galley = kit::galley(ui, label, size::CALLOUT, REGULAR, theme::text_secondary(), f32::INFINITY);
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + ICON + 17.0, 26.0), Sense::click());
+    let response = crate::ui::accessibility::label(response, label);
+    let color = if response.hovered() {
+        ui.painter().rect_filled(rect, 6.0, kit::primary(0.07));
+        theme::text_primary()
+    } else {
+        theme::text_secondary()
+    };
+    let middle = rect.center().y;
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.left() + 6.0 + ICON / 2.0, middle), vec2(ICON, ICON)), icon, color);
+    widgets::paint_text(ui, pos2(rect.left() + ICON + 11.0, middle), Align2::LEFT_CENTER, label, size::CALLOUT, REGULAR, color);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn dashboard_button(ui: &mut Ui, state: &mut BacktestState) {
     let open = state.dashboard.open;
-    if widgets::flat_button(ui, if open { "Chiudi statistiche" } else { "Statistiche" }, None, true, None)
+    if quiet_button(ui, Icon::BarChart, if open { "Chiudi statistiche" } else { "Statistiche" })
         .on_hover_text("Tutte le statistiche del backtest, sotto il grafico")
         .clicked()
     {
@@ -227,7 +176,7 @@ fn dashboard_button(ui: &mut Ui, state: &mut BacktestState) {
 
 /// The account's risk and rules, another account, and the checklist.
 fn account_menu(ui: &mut Ui, state: &mut BacktestState) {
-    let button = widgets::flat_button(ui, "Conto", None, true, None)
+    let button = quiet_button(ui, Icon::PersonCircle, "Conto")
         .on_hover_text("Cambia conto, rischio per trade e checklist");
     kit::menu_popup(&button).width(MENU_WIDTH).show(|ui| {
         ui.set_width(MENU_WIDTH - 16.0);
@@ -369,10 +318,12 @@ mod tests {
             trades: 4,
             win_rate: Some(0.5),
         };
-        let all = figures(&account, Vec::new());
-        assert_eq!(fitting(&all, 2_000.0), 5);
-        assert_eq!(fitting(&all, BALANCE_WIDTH + PERCENT_WIDTH + OPEN_WIDTH), 3);
-        assert_eq!(fitting(&all, 50.0), 2);
-        assert_eq!((all[0].value.as_str(), all[2].value.as_str()), ("51.000 $", "-120 $"));
+        let all = figures(&account, ("Saldo".to_owned(), None), Vec::new());
+        let said: Vec<&str> = all.iter().map(|figure| figure.value.as_str()).collect();
+        assert_eq!(said, ["51.000,00 $", "+2,00%", "-120,00 $", "50%", "4"]);
+        let widths = [80.0, 50.0, 60.0, 40.0, 30.0];
+        assert_eq!(fitting(&widths, 2_000.0), 5);
+        assert_eq!(fitting(&widths, 190.0 + 2.0 * GAP), 3);
+        assert_eq!(fitting(&widths, 50.0), 2);
     }
 }

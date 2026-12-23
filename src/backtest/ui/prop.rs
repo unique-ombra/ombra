@@ -58,6 +58,8 @@ pub struct Gauge {
     pub title: &'static str,
     pub value: String,
     pub share: f32,
+    /// A loss that ends the challenge once it is whole.
+    pub is_loss: bool,
     pub color: Color32,
 }
 
@@ -80,6 +82,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
             title: "Obiettivo",
             value: format!("{} / {}", number(standing.profit()), number(target)),
             share: share as f32,
+            is_loss: false,
             color: widgets::up(),
         });
     }
@@ -88,6 +91,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
         title: "Perdita oggi",
         value: format!("{} / {}", number(standing.daily_used()), number(standing.daily_limit)),
         share: daily.clamp(0.0, 1.0) as f32,
+            is_loss: true,
         color: worry(daily),
     });
     let whole = standing.size * MAX_LOSS;
@@ -96,6 +100,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
         title: "Perdita massima",
         value: format!("{} / {}", number(standing.max_used()), number(whole)),
         share: most.clamp(0.0, 1.0) as f32,
+            is_loss: true,
         color: worry(most),
     });
     if standing.target().is_some() {
@@ -104,6 +109,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
             title: "Giorni in profitto",
             value: format!("{} / {PROFITABLE_DAYS}", standing.profitable_days),
             share: days as f32 / PROFITABLE_DAYS as f32,
+            is_loss: false,
             color: widgets::up(),
         });
     } else {
@@ -111,6 +117,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
             title: "Goat Guard",
             value: format!("{} / 2", standing.guard),
             share: standing.guard as f32 / 2.0,
+            is_loss: true,
             color: worry(standing.guard as f64 / 2.0),
         });
     }
