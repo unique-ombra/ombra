@@ -751,7 +751,9 @@ impl ChartWorkspace {
             self.context.logs.picking = false;
         }
 
-        if let Some((chart_id, picked_ms)) = replay_picked {
+        if let Some((chart_id, picked_ms)) = replay_picked
+            && self.can_replay_from(picked_ms)
+        {
             let (symbol, timeline) = self
                 .charts
                 .iter()

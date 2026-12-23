@@ -10,7 +10,8 @@ use crate::service::update::{archive, code_signature, download};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-const APP_NAME: &str = "DegenView.app";
+/// The bundle in a release's zip.
+const APP_NAME: &str = "Ombra.app";
 /// How long the relaunch helper waits for this process to exit before giving up.
 const RELAUNCH_WAIT_TICKS: u32 = 300;
 
@@ -60,9 +61,6 @@ pub fn install_target() -> Result<PathBuf, String> {
     if !is_writable(parent) {
         return Err(not_writable_message(&app, parent));
     }
-    // An update must be signed by the team that signed this app; without one there is nothing to
-    // compare against.
-    code_signature::team_id(&app)?;
     Ok(app)
 }
 
@@ -87,8 +85,8 @@ fn bundle_for_executable(exe: &Path) -> Option<PathBuf> {
     is_bundle.then(|| app.to_path_buf())
 }
 
-/// Blocking: downloads, verifies and unpacks the
-/// release's zip next to `app`, whose Developer ID Team ID the new bundle must be signed with. Nothing is replaced yet.
+/// Blocking: downloads, verifies and unpacks the release's zip next to `app`. Nothing is replaced
+/// yet.
 pub fn prepare(
     app: &Path,
     release: &Release,
@@ -99,7 +97,9 @@ pub fn prepare(
         .as_ref()
         .ok_or(tr!("This release has no download for this computer."))?;
     progress(Progress::new(Stage::Verifying));
-    let team_id = code_signature::team_id(app)?;
+    // Custom build: a copy signed with a Developer ID takes only what the same team signed. One
+    // without relies on the signed feed alone, which names the zip's SHA-256 (`update::check`).
+    let team_id = code_signature::team_id(app).ok();
     let parent = app.parent().ok_or(tr!("The app has no parent folder."))?;
     let staging = parent.join(STAGING_NAME);
     keep_only_copy(&staging, app)?;
@@ -111,7 +111,7 @@ pub fn prepare(
             error = error
         )
     })?;
-    prepare_in(&staging, app, asset, &team_id, progress).inspect_err(|_| {
+    prepare_in(&staging, app, asset, team_id.as_deref(), progress).inspect_err(|_| {
         let _ = std::fs::remove_dir_all(&staging);
     })
 }
@@ -120,7 +120,7 @@ fn prepare_in(
     staging: &Path,
     app: &Path,
     asset: &ReleaseAsset,
-    team_id: &str,
+    team_id: Option<&str>,
     progress: &dyn Fn(Progress),
 ) -> Result<Prepared, String> {
     progress(Progress::new(Stage::Downloading));
@@ -146,7 +146,9 @@ fn prepare_in(
     let _ = std::fs::remove_file(&zip);
     let new_app = extracted.join(APP_NAME);
     archive::check_bundle(&new_app)?;
-    code_signature::verify_bundle(&new_app, &new_app.join(archive::HELPER_APP), team_id)?;
+    if let Some(team_id) = team_id {
+        code_signature::verify_bundle(&new_app, &new_app.join(archive::HELPER_APP), team_id)?;
+    }
     Ok(Prepared {
         app: app.to_path_buf(),
         staging: staging.to_path_buf(),
@@ -308,9 +310,33 @@ pub fn cleanup_stale() {
         .as_deref()
         .and_then(Path::parent)
     {
-        let _ = std::fs::remove_dir_all(parent.join(STAGING_NAME));
+        let staging = parent.join(STAGING_NAME);
+        let is_updated = staging.join("old").is_dir();
+        let _ = std::fs::remove_dir_all(staging);
+        if is_updated {
+            restart_alert_agent();
+        }
     }
 }
+
+/// Custom build: the alert service still runs from the bundle that was replaced. launchd starts it
+/// again from the new one. Nothing where it is not set up.
+#[cfg(target_os = "macos")]
+fn restart_alert_agent() {
+    const LABEL: &str = "com.degenview.alertagent.custom";
+    // SAFETY: no arguments, and it cannot fail.
+    let user = unsafe { libc::getuid() };
+    let _ = std::process::Command::new("/bin/launchctl")
+        .args(["kickstart", "-k"])
+        .arg(format!("gui/{user}/{LABEL}"))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn restart_alert_agent() {}
 
 #[cfg(test)]
 mod tests {
@@ -521,5 +547,24 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains("open"), "{line}");
+    }
+
+    /// Installs what the feed offers over the copy of the app at `OMBRA_PROVA_APP`, as "Update" and
+    /// "Restart" do. Needs a build with the feed, the key and an older release number.
+    #[test]
+    #[ignore = "downloads the published release"]
+    #[cfg(target_os = "macos")]
+    fn the_published_release_installs_over_a_copy() {
+        use crate::service::update::check::{UpdateOutcome, check};
+        let app = PathBuf::from(std::env::var("OMBRA_PROVA_APP").expect("a copy of the app"));
+        let before = fs::read(app.join("Contents/MacOS/DegenView")).unwrap();
+        let UpdateOutcome::Available(release) = check() else {
+            panic!("nothing is offered");
+        };
+        eprintln!("offered {} ({})", release.version, release.tag);
+        let prepared = prepare(&app, &release, &|_| {}).unwrap();
+        apply(&prepared).unwrap();
+        assert_ne!(fs::read(app.join("Contents/MacOS/DegenView")).unwrap(), before);
+        assert!(archive::check_bundle(&app).is_ok());
     }
 }

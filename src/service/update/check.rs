@@ -120,8 +120,27 @@ struct Payload {
     number: u64,
     version: String,
     page: String,
+    #[serde(default)]
     windows_x64: Option<ReleaseAsset>,
+    #[serde(default)]
+    macos_arm64: Option<ReleaseAsset>,
 }
+
+/// The computers this app is released for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Platform {
+    Windows,
+    Mac,
+    Other,
+}
+
+const PLATFORM: Platform = if cfg!(all(windows, target_arch = "x86_64")) {
+    Platform::Windows
+} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    Platform::Mac
+} else {
+    Platform::Other
+};
 
 /// Whether this build has a feed to ask. Without one nothing is ever checked.
 pub fn has_feed() -> bool {
@@ -142,7 +161,7 @@ pub fn check() -> UpdateOutcome {
         return UpdateOutcome::UpToDate;
     };
     match download::get_within(url, MAX_FEED_BYTES, FEED_TIMEOUT, &|_| {}) {
-        Ok(bytes) => read(&bytes, key, running, cfg!(all(windows, target_arch = "x86_64"))),
+        Ok(bytes) => read(&bytes, key, running, PLATFORM),
         Err(DownloadError::Status(404)) => {
             UpdateOutcome::Failed(tr!("No release was found.").to_owned())
         }
@@ -151,7 +170,7 @@ pub fn check() -> UpdateOutcome {
 }
 
 /// What the feed in `bytes` means for the build numbered `running`.
-fn read(bytes: &[u8], key: &str, running: u64, windows: bool) -> UpdateOutcome {
+fn read(bytes: &[u8], key: &str, running: u64, platform: Platform) -> UpdateOutcome {
     let Some(payload) = verified(bytes, key) else {
         return UpdateOutcome::Failed(tr!("The release signature is not valid.").to_owned());
     };
@@ -161,7 +180,12 @@ fn read(bytes: &[u8], key: &str, running: u64, windows: bool) -> UpdateOutcome {
     if release.number <= running {
         return UpdateOutcome::UpToDate;
     }
-    let Some(asset) = release.windows_x64.filter(|asset| windows && usable(asset)) else {
+    let asset = match platform {
+        Platform::Windows => release.windows_x64,
+        Platform::Mac => release.macos_arm64,
+        Platform::Other => None,
+    };
+    let Some(asset) = asset.filter(usable) else {
         // A release with nothing for this computer is not an update of it.
         return UpdateOutcome::UpToDate;
     };
@@ -242,17 +266,27 @@ mod tests {
         let key = hex(signer.public_key().as_ref());
         let good = "ab".repeat(32);
         let newer = feed(&signer, &payload(2, &good));
-        let UpdateOutcome::Available(release) = read(&newer, &key, 1, true) else {
+        let UpdateOutcome::Available(release) = read(&newer, &key, 1, Platform::Windows) else {
             panic!("no update offered");
         };
         assert_eq!((release.tag.as_str(), release.version.as_str()), ("2", "2026.12.24"));
         assert_eq!(release.asset.unwrap().sha256, good);
         for running in [2, 3] {
-            assert_eq!(read(&newer, &key, running, true), UpdateOutcome::UpToDate);
+            assert_eq!(read(&newer, &key, running, Platform::Windows), UpdateOutcome::UpToDate);
         }
-        assert_eq!(read(&newer, &key, 1, false), UpdateOutcome::UpToDate);
+        assert_eq!(read(&newer, &key, 1, Platform::Other), UpdateOutcome::UpToDate);
+        // Nothing for a Mac in this one; the next has its own file for each.
+        assert_eq!(read(&newer, &key, 1, Platform::Mac), UpdateOutcome::UpToDate);
+        let both = payload(2, &good).replace("}}", "},\"macos_arm64\":{\"name\":\"mac.zip\",\"url\":\"https://github.com/someone/app/mac.zip\",\"size\":9,\"sha256\":\"SHA\"}}").replace("SHA", &"cd".repeat(32));
+        for (platform, name) in [(Platform::Mac, "mac.zip"), (Platform::Windows, "app.zip")] {
+            let UpdateOutcome::Available(release) = read(&feed(&signer, &both), &key, 1, platform)
+            else {
+                panic!("no update offered");
+            };
+            assert_eq!(release.asset.unwrap().name, name);
+        }
         let odd = feed(&signer, &payload(2, "short"));
-        assert_eq!(read(&odd, &key, 1, true), UpdateOutcome::UpToDate);
+        assert_eq!(read(&odd, &key, 1, Platform::Windows), UpdateOutcome::UpToDate);
     }
 
     #[test]
@@ -269,7 +303,7 @@ mod tests {
             b"<html>".to_vec(),
             br#"{"payload":"{}","signature":"zz"}"#.to_vec(),
         ] {
-            assert!(matches!(read(&bytes, &key, 1, true), UpdateOutcome::Failed(_)));
+            assert!(matches!(read(&bytes, &key, 1, Platform::Windows), UpdateOutcome::Failed(_)));
         }
     }
 

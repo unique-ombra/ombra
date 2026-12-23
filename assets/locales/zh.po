@@ -25803,3 +25803,9 @@ msgstr "你也可以在这里粘贴包含三项信息的整条消息。"
 #: src/ui/connect/mod.rs
 msgid "Your prices are connected"
 msgstr "你的价格已连接"
+
+msgid "Download {year} to start here"
+msgstr "下载 {year} 年的数据后才能从这里开始"
+
+msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
+msgstr "这里还没有 5 分钟 K 线。请先在“日期和时间”中下载该年份。"

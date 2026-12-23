@@ -169,7 +169,8 @@ fn history_of(
             .rev()
             .map(|year| HistoryYear {
                 year: year.year,
-                detail: Some(year.detail),
+                counted: true,
+                missing: year.missing.clone(),
                 state: state(year),
             })
             .collect(),
@@ -177,7 +178,8 @@ fn history_of(
             .rev()
             .map(|year| HistoryYear {
                 year,
-                detail: None,
+                counted: false,
+                missing: Vec::new(),
                 state: YearState::Held,
             })
             .collect(),
@@ -830,7 +832,9 @@ impl ChartWorkspace {
 
     fn start_replay_first(&mut self) {
         let (symbol, timeline) = self.focused_chart_data();
-        if let Some(first) = timeline.first().copied() {
+        let missing = self.missing_history();
+        let first = (timeline.iter().copied()).find(|bar| !date_sheet::is_within(&missing, *bar));
+        if let Some(first) = first {
             self.start_replay_on(self.resolved_focused_id(), first, &symbol, timeline);
         }
     }
@@ -846,8 +850,17 @@ impl ChartWorkspace {
             .unwrap_or(0);
         // Leave the final fifth available to play through, as the Swift replay picker does.
         let eligible = ((timeline.len() as f64) * 0.8).ceil().max(1.0) as usize;
-        let index = nanos % eligible;
-        let picked = timeline[index];
+        let missing = self.missing_history();
+        let bars: Vec<i64> = timeline[..eligible]
+            .iter()
+            .copied()
+            .filter(|bar| !date_sheet::is_within(&missing, *bar))
+            .collect();
+        if bars.is_empty() {
+            self.say_download_first();
+            return;
+        }
+        let picked = bars[nanos % bars.len()];
         self.start_replay_on(self.resolved_focused_id(), picked, &symbol, timeline);
     }
 
@@ -868,6 +881,33 @@ impl ChartWorkspace {
             }
             Some(ReplayDateSheetResult::Cancel) | None => {}
         }
+    }
+
+    /// Custom build: the stretches of the focused chart's series that have no 5-minute bars, when
+    /// MetaTrader sends it: a replay has every timeframe from M5 up or does not start. Empty until
+    /// they are counted, and for every other market.
+    fn missing_history(&self) -> Vec<(i64, i64)> {
+        self.focused_own_series()
+            .filter(|code| metatrader_bridge::status().sends(code))
+            .and_then(|code| metatrader_bridge::years(&code, FIRST_YEAR))
+            .map(|years| years.iter().flat_map(|year| year.missing.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Custom build: whether a replay may start at `ms` on the focused chart; says why when not.
+    pub(super) fn can_replay_from(&mut self, ms: i64) -> bool {
+        let can = !date_sheet::is_within(&self.missing_history(), ms);
+        if !can {
+            self.say_download_first();
+        }
+        can
+    }
+
+    fn say_download_first(&mut self) {
+        self.say(
+            tr!("There are no 5-minute bars here yet. Download the year in Date & Time first."),
+            false,
+        );
     }
 
     /// Custom build: the code of the user's own series on the focused chart.
@@ -1018,6 +1058,8 @@ impl ChartWorkspace {
     }
 
     pub(super) fn show_replay_bar(&mut self, ui: &mut egui::Ui) {
+        // Counted while the bar is up, so that it is known when a start is picked.
+        self.missing_history();
         let available = [ReplayInterval::Automatic, ReplayInterval::ChartBar];
         let input = ReplayBarInput {
             engine: &self.replay.engine,
@@ -1328,7 +1370,7 @@ mod tests {
         let now = 1_796_054_400_000; // 2026
         let counting = history_of(&status, "GOLD_PRO", None, &[], now);
         assert_eq!((counting.years[0].year, counting.years.len()), (2026, 12));
-        assert!(counting.years.iter().all(|year| year.detail.is_none()));
+        assert!(counting.years.iter().all(|year| !year.counted));
     }
 
     /// 5-minute bars downloaded where a chart held hourly ones: a date there starts on the new

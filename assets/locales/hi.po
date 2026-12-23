@@ -26117,3 +26117,9 @@ msgstr "आप यहाँ तीनों जानकारियों व�
 #: src/ui/connect/mod.rs
 msgid "Your prices are connected"
 msgstr "आपकी कीमतें कनेक्ट हो गई हैं"
+
+msgid "Download {year} to start here"
+msgstr "यहाँ से शुरू करने के लिए {year} डाउनलोड करें"
+
+msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
+msgstr "यहाँ अभी 5-मिनट की कैंडल नहीं हैं। पहले तारीख और समय में वह साल डाउनलोड करें।"

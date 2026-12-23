@@ -26027,3 +26027,9 @@ msgstr "También puedes pegar aquí el mensaje completo con los tres datos."
 #: src/ui/connect/mod.rs
 msgid "Your prices are connected"
 msgstr "Tus precios están conectados"
+
+msgid "Download {year} to start here"
+msgstr "Descarga {year} para empezar aquí"
+
+msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
+msgstr "Aquí aún no hay velas de 5 minutos. Descarga primero el año en Fecha y hora."

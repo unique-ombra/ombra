@@ -6842,6 +6842,10 @@ msgid "Download the bridge"
 msgstr ""
 
 #: src/ui/replay/date_sheet.rs
+msgid "Download {year} to start here"
+msgstr ""
+
+#: src/ui/replay/date_sheet.rs
 msgid "Downloaded"
 msgstr ""
 
@@ -21388,6 +21392,11 @@ msgstr ""
 
 #: src/ui/settings/pine_studio/theme_editor/mod.rs
 msgid "Themes"
+msgstr ""
+
+#: src/workspace/replay.rs
+msgid ""
+"There are no 5-minute bars here yet. Download the year in Date & Time first."
 msgstr ""
 
 #: src/model/session_stats/mod.rs

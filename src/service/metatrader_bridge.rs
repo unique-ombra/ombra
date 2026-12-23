@@ -28,7 +28,7 @@ const STATUS: &str = "ombra_storico.json";
 const ALIVE_MS: i64 = 45_000;
 const RECHECK: Duration = Duration::from_secs(1);
 /// How long a series' years are kept before they are counted again.
-const RECOUNT: Duration = Duration::from_secs(20);
+const RECOUNT: Duration = Duration::from_secs(5);
 
 const MINUTE_MS: i64 = 60_000;
 const DAY_MS: i64 = 86_400_000;
