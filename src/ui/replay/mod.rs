@@ -2,4 +2,5 @@
 
 pub mod bar;
 pub mod date_sheet;
+pub mod history_sheet;
 pub(in crate::ui) mod overlay;

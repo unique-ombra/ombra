@@ -280,6 +280,11 @@ msgstr ""
 msgid "5,000 bars"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid ""
+"5-minute bars from MetaTrader 5, for every timeframe from M5 up in the replay."
+msgstr ""
+
 #: src/pine_studio/preview/history.rs
 msgid "500 bars"
 msgstr ""
@@ -3318,6 +3323,7 @@ msgstr ""
 #: src/ui/portfolio/transaction_editor.rs
 #: src/ui/replay/bar.rs
 #: src/ui/replay/date_sheet.rs
+#: src/ui/replay/history_sheet.rs
 #: src/ui/settings/alpaca_sign_in.rs
 #: src/ui/settings/data_sources/push.rs
 #: src/ui/settings/data_sources/sheet/mod.rs
@@ -4029,6 +4035,10 @@ msgstr ""
 msgid "Choose at least one column of numbers."
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid "Choose at least one pair."
+msgstr ""
+
 #: src/ui/drawing/content/sheet.rs
 #: src/ui/settings/data_sources/sheet/database.rs
 #: src/ui/settings/data_sources/sheet/mod.rs
@@ -4049,6 +4059,10 @@ msgstr ""
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Choose how your Pine Script editor looks."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid "Choose pairs"
 msgstr ""
 
 #: src/ui/portfolio/tab/bar.rs
@@ -4311,6 +4325,7 @@ msgstr ""
 #: src/ui/kit/dialog/mod.rs
 #: src/ui/paper/tables.rs
 #: src/ui/pine/settings_popover.rs
+#: src/ui/replay/history_sheet.rs
 #: src/ui/settings/data_sources/words.rs
 #: src/ui/setup/mod.rs
 #: src/ui/snapshot_studio/window/mod.rs
@@ -6753,6 +6768,7 @@ msgstr ""
 #: src/ui/mcp/activity.rs
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/portfolio/sheets.rs
+#: src/ui/replay/history_sheet.rs
 #: src/ui/settings/data_sources/push.rs
 #: src/ui/settings/mcp/credentials.rs
 #: src/ui/settings/mcp/permissions_sheet.rs
@@ -6817,6 +6833,10 @@ msgstr ""
 msgid "Down wick"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid "Download"
+msgstr ""
+
 #: src/ui/snapshot_studio/window/footer.rs
 #: src/ui/snapshot_studio/window/tests.rs
 msgid "Download PNG"
@@ -6826,12 +6846,22 @@ msgstr ""
 msgid "Download and open the DegenView MT5 Bridge"
 msgstr ""
 
+#: src/ui/replay/bar.rs
+#: src/ui/replay/history_sheet.rs
+msgid "Download history"
+msgstr ""
+
 #: src/ui/settings/tiingo.rs
 msgid "Download history in the background"
 msgstr ""
 
 #: src/model/chart/snapshot/mod.rs
 msgid "Download image"
+msgstr ""
+
+#: src/ui/replay/bar.rs
+msgid ""
+"Download the 5-minute bars of many pairs, or of a watchlist, from a year on"
 msgstr ""
 
 #: src/ui/replay/date_sheet.rs
@@ -6858,6 +6888,10 @@ msgstr ""
 
 #: src/ui/replay/date_sheet.rs
 msgid "Downloading from MetaTrader 5…"
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid "Downloading from {year}: {percent}%"
 msgstr ""
 
 #: src/service/update/install/mod.rs
@@ -8774,6 +8808,10 @@ msgstr ""
 msgid "From the loaded bars only"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid "From the year"
+msgstr ""
+
 #: src/ui/mcp/activity.rs
 msgid "From: {peer}"
 msgstr ""
@@ -9376,6 +9414,10 @@ msgstr ""
 
 #: src/ui/portfolio/cards/value_chart.rs
 msgid "History builds from transaction dates and market candles."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid "History downloaded"
 msgstr ""
 
 #: src/ui/settings/tiingo.rs
@@ -13184,6 +13226,10 @@ msgstr ""
 msgid "Not found on any exchange"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid "Not from MetaTrader 5, left out: {others}."
+msgstr ""
+
 #: src/pine_studio/profiler/marks.rs
 msgid "Not in any line"
 msgstr ""
@@ -13992,11 +14038,16 @@ msgid "Open MetaTrader 5"
 msgstr ""
 
 #: src/ui/replay/date_sheet.rs
+#: src/ui/replay/history_sheet.rs
 msgid "Open MetaTrader 5 to download what is missing."
 msgstr ""
 
 #: src/ui/chart/symbol_picker/notice.rs
 msgid "Open MetaTrader 5, wait until it is connected and pick the symbol again."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid "Open MetaTrader 5: the download goes on from where it stopped."
 msgstr ""
 
 #: src/pine_studio/drawer/figures.rs
@@ -14426,6 +14477,11 @@ msgstr ""
 
 #: src/ui/mcp/activity.rs
 msgid "Page {page} of {pages}"
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid ""
+"Pairs: {pairs}. At most {time} and {size} GB; what is here already is skipped."
 msgstr ""
 
 #: src/ui/chart/settings/canvas.rs
@@ -17901,6 +17957,7 @@ msgstr ""
 msgid "Select Bar on Chart"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
 #: src/ui/tradingview/choose/cards.rs
 msgid "Select all"
 msgstr ""
@@ -17917,6 +17974,7 @@ msgstr ""
 msgid "Select bar on chart"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
 #: src/ui/tradingview/choose/cards.rs
 msgid "Select none"
 msgstr ""
@@ -19255,6 +19313,7 @@ msgstr ""
 #: src/ui/drawing/layer/forecast_shapes.rs
 #: src/ui/drawing/properties/coordinates.rs
 #: src/ui/drawing/properties/forecast_pages.rs
+#: src/ui/replay/history_sheet.rs
 msgid "Stop"
 msgstr ""
 
@@ -20848,6 +20907,10 @@ msgstr ""
 #: src/ui/chart/settings/canvas.rs
 msgid ""
 "The page the chart is drawn on. Colors you leave alone follow the app theme."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid "The pairs can be replayed from {year}."
 msgstr ""
 
 #: src/trading/paper/backend.rs
@@ -22684,6 +22747,7 @@ msgstr ""
 
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/replay/date_sheet.rs
+#: src/ui/replay/history_sheet.rs
 #: src/ui/settings/window.rs
 msgid "Unavailable"
 msgstr ""
@@ -24109,6 +24173,10 @@ msgstr ""
 
 #: src/ui/connect/mod.rs
 msgid "You can also paste the whole message with the three values here."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid "You can close this window: it goes on by itself."
 msgstr ""
 
 #: src/model/editor_theme/theme/mod.rs
@@ -26096,6 +26164,10 @@ msgstr ""
 msgid "{hours} New York time"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid "{hours} h"
+msgstr ""
+
 #: src/ui/settings/about.rs
 msgid "{hours} h ago"
 msgstr ""
@@ -26259,6 +26331,7 @@ msgid "{message} Review them in the Transactions tab."
 msgstr ""
 
 #: src/ui/market_flow/flow.rs
+#: src/ui/replay/history_sheet.rs
 msgid "{minutes} min"
 msgstr ""
 

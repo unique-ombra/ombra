@@ -1,5 +1,18 @@
 [
   {
+    "number": 202612231651,
+    "version": "2026.12.23-4",
+    "date": "2026-12-23",
+    "new": [
+      "Nuovo tasto Download history nella barra del replay: scegli i pair, uno per uno o da una watchlist, e l'anno di partenza. Ombra scarica tutto in M5, quindi hai ogni timeframe da M5 in su.",
+      "Puoi chiudere la finestra mentre scarica: continua da solo, salta quello che hai già e riprende se riavvii Ombra o MetaTrader.",
+      "Il download di un singolo anno dal calendario del replay funziona come prima."
+    ],
+    "fixed": [
+      "Durante i download lunghi i prezzi in diretta non si fermano più a scatti."
+    ]
+  },
+  {
     "number": 202612231634,
     "version": "2026.12.23-3",
     "date": "2026-12-23",

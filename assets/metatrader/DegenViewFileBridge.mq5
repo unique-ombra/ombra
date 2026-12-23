@@ -6,7 +6,7 @@
 //| Based on DegenViewBridge.mq5 (GPL-3.0-only).                     |
 //+------------------------------------------------------------------+
 #property copyright "DegenView (adapted)"
-#property version   "2.30"
+#property version   "2.40"
 #property description "Writes candles for DegenView into MQL5\\Files. Uses no trading functions."
 
 enum ENUM_DAYLIGHT
@@ -1177,6 +1177,12 @@ void ReadCommands()
 
 // Five-minute bars of one job, a month at a time. MetaTrader downloads what it does not have in
 // the background, so a stretch is asked for again until it is in.
+MqlRates g_job_bars[];      // the stretch being sent, a piece at a time: no price waits for a month
+int      g_job_total = 0;
+int      g_job_at = 0;
+datetime g_job_to = 0;
+string   g_job_code = "";
+
 void StepJobs()
   {
    static uint stepped = 0;
@@ -1211,13 +1217,41 @@ void StepJobs()
         }
    if(at < 0)
       return;
+   if(g_job_total > 0)
+     {
+      if(g_job_code != g_jobs[at].code || g_jobs[at].state != "working")
+         g_job_total = 0;   // the job it was for is gone
+      else
+        {
+         int next = SendOlder(g_series[idx], g_job_bars, g_job_total, g_job_at, g_job_to, 1);
+         if(next < 0)
+           {
+            wait = 2000;
+            return;
+           }
+         g_job_at = next;
+         if(next < g_job_total)
+           {
+            wait = 0;
+            return;
+           }
+         g_jobs[at].sent += g_job_total;
+         KeepFine(g_jobs[at].code, g_jobs[at].next, g_job_to);
+         SaveFine();
+         g_jobs[at].tries = 0;
+         g_jobs[at].next = g_job_to;
+         g_job_total = 0;
+         ArrayFree(g_job_bars);
+         g_status_changed = true;
+         return;
+        }
+     }
    if(g_jobs[at].state == "waiting")
      {
       g_jobs[at].state = "working";
       g_status_changed = true;
      }
-   long first = 0;
-   SeriesInfoInteger(g_series[idx].broker, PERIOD_M5, SERIES_SERVER_FIRSTDATE, first);
+   long first = g_series[idx].m5_first;
    if(first > 0 && (datetime)first > g_jobs[at].next)
       g_jobs[at].next = (datetime)MathMin((long)first, (long)g_jobs[at].to);
    if(g_jobs[at].next >= g_jobs[at].to)
@@ -1232,10 +1266,9 @@ void StepJobs()
       to = g_jobs[at].to;
    if(!IsFetched(g_series[idx].broker, PERIOD_M5, g_jobs[at].next, to - 1))
       return;
-   MqlRates bars[];
    int got = 0;
    bool accept = g_jobs[at].tries >= ((long)to - (long)g_jobs[at].next < 5 * 86400 ? 10 : JOB_TRIES);
-   if(!CopyStretch(g_series[idx], PERIOD_M5, g_jobs[at].next, to - 1, bars, got, accept))
+   if(!CopyStretch(g_series[idx], PERIOD_M5, g_jobs[at].next, to - 1, g_job_bars, got, accept))
      {
       g_jobs[at].tries++;
       wait = 1000;
@@ -1243,17 +1276,14 @@ void StepJobs()
      }
    if(got > 0)
      {
-      if(SendOlder(g_series[idx], bars, got, 0, to, 1000) < 0)
-        {
-         wait = 2000;
-         return;
-        }
-      g_jobs[at].sent += got;
-      KeepFine(g_jobs[at].code, g_jobs[at].next, to);
-      SaveFine();
+      g_job_total = got;
+      g_job_at = 0;
+      g_job_to = to;
+      g_job_code = g_jobs[at].code;
+      return;
      }
    // Nothing after all those tries: the broker has none, and the rest need not wait as long.
-   g_jobs[at].tries = (got == 0 && accept) ? JOB_TRIES - 5 : 0;
+   g_jobs[at].tries = accept ? JOB_TRIES - 5 : 0;
    g_jobs[at].next = to;
    g_status_changed = true;
   }

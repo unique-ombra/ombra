@@ -25968,6 +25968,51 @@ msgstr "下載 {year} 年的資料後才能從這裡開始"
 msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
 msgstr "這裡還沒有 5 分鐘 K 線。請先在「日期和時間」中下載該年份。"
 
+msgid "Download history"
+msgstr "下載歷史資料"
+
+msgid "Download the 5-minute bars of many pairs, or of a watchlist, from a year on"
+msgstr "下載多個商品或某個自選清單自某年起的 5 分鐘 K 線"
+
+msgid "5-minute bars from MetaTrader 5, for every timeframe from M5 up in the replay."
+msgstr "來自 MetaTrader 5 的 5 分鐘 K 線，回放中可使用 M5 及以上的所有週期。"
+
+msgid "Choose pairs"
+msgstr "選擇商品"
+
+msgid "From the year"
+msgstr "起始年份"
+
+msgid "Choose at least one pair."
+msgstr "請至少選擇一個商品。"
+
+msgid "{hours} h"
+msgstr "{hours} 小時"
+
+msgid "Pairs: {pairs}. At most {time} and {size} GB; what is here already is skipped."
+msgstr "商品：{pairs}。最多 {time}、{size} GB；已有的資料會略過。"
+
+msgid "Not from MetaTrader 5, left out: {others}."
+msgstr "非 MetaTrader 5 商品，已略過：{others}。"
+
+msgid "The pairs can be replayed from {year}."
+msgstr "這些商品可從 {year} 年開始回放。"
+
+msgid "You can close this window: it goes on by itself."
+msgstr "可以關閉此視窗，下載會自動繼續。"
+
+msgid "Open MetaTrader 5: the download goes on from where it stopped."
+msgstr "開啟 MetaTrader 5，下載會從中斷處繼續。"
+
+msgid "History downloaded"
+msgstr "歷史資料已下載"
+
+msgid "Downloading from {year}: {percent}%"
+msgstr "正在下載 {year} 年起的資料：{percent}%"
+
+msgid "Download"
+msgstr "下載"
+
 msgid "What's new in Ombra {version}"
 msgstr "Ombra {version} 的新功能"
 

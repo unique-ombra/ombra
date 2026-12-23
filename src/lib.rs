@@ -62,6 +62,8 @@ pub fn run_gui_with(
         service::custom::set_definitions(series.clone());
         service::custom::supervisor().apply(&store.data_sources(), &series);
     }
+    // Custom build: the history that was being downloaded when the app was closed.
+    service::history_plan::resume();
     // Custom build: on the Mac a program of its own takes MetaTrader's prices to the push API.
     #[cfg(windows)]
     {

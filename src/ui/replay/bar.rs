@@ -68,6 +68,8 @@ pub enum ReplayBarAction {
     ChooseDate,
     RandomBar,
     FirstBar,
+    /// Custom build: open the sheet that downloads the history of many pairs.
+    DownloadHistory,
     CancelSelection,
     ReturnToLive,
     ChangeStart,
@@ -1215,6 +1217,7 @@ enum StartIcon {
     Calendar,
     Dice,
     FirstBar,
+    Download,
 }
 
 struct StartChoice {
@@ -1224,7 +1227,7 @@ struct StartChoice {
     action: ReplayBarAction,
 }
 
-fn start_choices() -> [StartChoice; 3] {
+fn start_choices() -> [StartChoice; 4] {
     [
         StartChoice {
             title: tr!("Date & Time"),
@@ -1243,6 +1246,12 @@ fn start_choices() -> [StartChoice; 3] {
             tip: tr!("Start from the first bar the chart has loaded"),
             icon: StartIcon::FirstBar,
             action: ReplayBarAction::FirstBar,
+        },
+        StartChoice {
+            title: tr!("Download history"),
+            tip: tr!("Download the 5-minute bars of many pairs, or of a watchlist, from a year on"),
+            icon: StartIcon::Download,
+            action: ReplayBarAction::DownloadHistory,
         },
     ]
 }
@@ -1282,7 +1291,7 @@ fn start_options(ui: &mut egui::Ui, actions: &mut Vec<ReplayBarAction>, armed: b
         });
         return;
     }
-    let labels = room >= 650.0;
+    let labels = room >= 800.0;
     let label = match (armed, labels) {
         (true, true) => tr!("Click a candle"),
         (true, false) => tr!("Picking"),
@@ -1316,7 +1325,7 @@ fn start_options(ui: &mut egui::Ui, actions: &mut Vec<ReplayBarAction>, armed: b
     start_group(ui, labels, actions);
 }
 
-/// Date & Time, Random and First Bar as one capsule of three segments.
+/// Date & Time, Random, First Bar and Download history as one capsule.
 fn start_group(ui: &mut egui::Ui, labels: bool, actions: &mut Vec<ReplayBarAction>) {
     let choices = start_choices();
     let galleys: Vec<_> = choices
@@ -1401,6 +1410,7 @@ fn start_group(ui: &mut egui::Ui, labels: bool, actions: &mut Vec<ReplayBarActio
 
 fn paint_start_icon(painter: &egui::Painter, rect: Rect, icon: StartIcon, color: Color32) {
     match icon {
+        StartIcon::Download => icons::paint(painter, rect, Icon::Download, color),
         StartIcon::Calendar => icons::paint(painter, rect, Icon::Calendar, color),
         StartIcon::Dice => {
             painter.rect_stroke(

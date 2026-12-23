@@ -9,15 +9,20 @@ use crate::model::{
 };
 use crate::ui::ReplayGap;
 use crate::ui::replay::bar::{self, ReplayBarAction, ReplayBarInput};
+use crate::service::history_plan;
 use crate::service::metatrader_bridge::{self, Job, JobState, Status, Year};
 use crate::service::work_queue::{self, Pending};
 use crate::ui::replay::date_sheet::{
     self, History, HistoryYear, ReplayDateSheetResult, ReplayDateSheetState, YearState,
 };
+use crate::ui::replay::history_sheet::{self, HistorySheetState};
+use degenview_data_core::SeriesRef;
 use degenview_market::ports::series::SeriesLibrary;
 use degenview_market_core::market::bucket::Grid;
+use degenview_market_core::lock::lock;
 use degenview_market_core::{DataSource, Kline, Timeframe};
 use std::borrow::Cow;
+use std::collections::HashSet;
 use eframe::egui;
 use std::time::{Duration, Instant};
 
@@ -98,7 +103,7 @@ struct PendingStart {
 }
 
 /// Custom build: the first year the date sheet lists.
-const FIRST_YEAR: i64 = 2015;
+const FIRST_YEAR: i64 = crate::service::history_plan::FIRST_YEAR;
 /// How long a download just asked for may go without a word from the bridge.
 const ANSWER_WITHIN: Duration = Duration::from_secs(30);
 
@@ -209,6 +214,8 @@ pub(super) struct ReplayState {
     /// Custom build: see [`PendingStart`].
     pending: Option<PendingStart>,
     sheet_history: SheetHistory,
+    /// Custom build: the sheet that downloads the history of many pairs.
+    history_sheet: HistorySheetState,
     /// Custom build: older bars came in under the replay: those it steps through may have changed.
     rewritten: bool,
     /// Custom build: where the floating controls sit, read from the store once.
@@ -227,6 +234,7 @@ impl Default for ReplayState {
             date_sheet: ReplayDateSheetState::default(),
             pending: None,
             sheet_history: SheetHistory::default(),
+            history_sheet: HistorySheetState::default(),
             rewritten: false,
             controls: None,
         }
@@ -438,7 +446,7 @@ impl ReplayState {
 
     /// The date sheet that picks the start is up.
     pub(super) fn is_choosing_date(&self) -> bool {
-        self.date_sheet.is_open()
+        self.date_sheet.is_open() || self.history_sheet.is_open()
     }
 
     /// A timeframe changed, on `reloaded` alone or (`None`) on every chart. A replay that has a
@@ -883,6 +891,68 @@ impl ChartWorkspace {
         }
     }
 
+    /// Custom build: the sheet that downloads the history of many pairs, while it is open.
+    pub(super) fn show_history_sheet(&mut self, ctx: &egui::Context) {
+        if !self.replay.history_sheet.is_open() {
+            return;
+        }
+        let shown = self.offered_history();
+        match history_sheet::show(ctx, &mut self.replay.history_sheet, &shown) {
+            Some(history_sheet::Action::Start { codes, from_year }) => {
+                history_plan::start(codes, from_year);
+            }
+            Some(history_sheet::Action::Stop) => history_plan::stop(),
+            Some(history_sheet::Action::Close) | None => {}
+        }
+    }
+
+    /// Every pair MetaTrader sends or a watchlist holds, and the watchlists with any of them.
+    fn offered_history(&self) -> history_sheet::Shown {
+        let status = metatrader_bridge::status();
+        let symbols = metatrader_bridge::symbols();
+        let known: HashSet<&str> = symbols.iter().map(|symbol| symbol.code.as_str()).collect();
+        let mut codes: Vec<String> = status.series.iter().map(|series| series.code.clone()).collect();
+        let mut lists = Vec::new();
+        for list in lock(&self.watchlist).lists() {
+            let mut own = Vec::new();
+            let mut others = 0;
+            for item in list.instruments() {
+                let code = SeriesRef::parse(&item.instrument.symbol)
+                    .ok()
+                    .filter(|_| item.instrument.source == DataSource::Custom)
+                    .map(|series| series.code.to_string())
+                    .filter(|code| status.sends(code) || known.contains(code.as_str()));
+                match code {
+                    Some(code) => own.push(code),
+                    None => others += 1,
+                }
+            }
+            if !own.is_empty() {
+                codes.extend(own.iter().cloned());
+                lists.push(history_sheet::List {
+                    name: list.name.clone(),
+                    codes: own,
+                    others,
+                });
+            }
+        }
+        let mut seen = HashSet::new();
+        codes.retain(|code| seen.insert(code.clone()));
+        history_sheet::Shown {
+            pairs: codes
+                .into_iter()
+                .map(|code| history_sheet::Offered {
+                    name: degenview_market_core::market::custom::shown(&code),
+                    code,
+                })
+                .collect(),
+            lists,
+            ready: status.is_alive() && status.connected,
+            this_year: year_of(crate::clock::now_ms()),
+            plan: history_plan::view(),
+        }
+    }
+
     /// Custom build: the stretches of the focused chart's series that have no 5-minute bars, when
     /// MetaTrader sends it: a replay has every timeframe from M5 up or does not start. Empty until
     /// they are counted, and for every other market.
@@ -1109,6 +1179,10 @@ impl ChartWorkspace {
                         .map_or(0, |code| crate::service::custom::changes::version(&code).restated);
                     let start = self.focused_series_start();
                     self.replay.date_sheet.open(&timeline, start);
+                }
+                ReplayBarAction::DownloadHistory => {
+                    let code = self.focused_own_series();
+                    self.replay.history_sheet.open(code.as_deref());
                 }
                 ReplayBarAction::DismissNotice => {}
             }

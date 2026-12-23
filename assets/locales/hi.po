@@ -26124,6 +26124,51 @@ msgstr "यहाँ से शुरू करने के लिए {year} �
 msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
 msgstr "यहाँ अभी 5-मिनट की कैंडल नहीं हैं। पहले तारीख और समय में वह साल डाउनलोड करें।"
 
+msgid "Download history"
+msgstr "इतिहास डाउनलोड करें"
+
+msgid "Download the 5-minute bars of many pairs, or of a watchlist, from a year on"
+msgstr "किसी साल से कई पेयर या वॉचलिस्ट की 5-मिनट कैंडल डाउनलोड करें"
+
+msgid "5-minute bars from MetaTrader 5, for every timeframe from M5 up in the replay."
+msgstr "MetaTrader 5 की 5-मिनट कैंडल, रीप्ले में M5 और उससे ऊपर के हर टाइमफ्रेम के लिए।"
+
+msgid "Choose pairs"
+msgstr "पेयर चुनें"
+
+msgid "From the year"
+msgstr "इस साल से"
+
+msgid "Choose at least one pair."
+msgstr "कम से कम एक पेयर चुनें।"
+
+msgid "{hours} h"
+msgstr "{hours} घंटे"
+
+msgid "Pairs: {pairs}. At most {time} and {size} GB; what is here already is skipped."
+msgstr "पेयर: {pairs}। ज़्यादा से ज़्यादा {time} और {size} GB; जो पहले से है उसे छोड़ दिया जाता है।"
+
+msgid "Not from MetaTrader 5, left out: {others}."
+msgstr "MetaTrader 5 से नहीं, छोड़े गए: {others}।"
+
+msgid "The pairs can be replayed from {year}."
+msgstr "पेयर {year} से रीप्ले किए जा सकते हैं।"
+
+msgid "You can close this window: it goes on by itself."
+msgstr "आप यह विंडो बंद कर सकते हैं: यह अपने आप चलता रहेगा।"
+
+msgid "Open MetaTrader 5: the download goes on from where it stopped."
+msgstr "MetaTrader 5 खोलें: डाउनलोड वहीं से आगे चलेगा जहाँ रुका था।"
+
+msgid "History downloaded"
+msgstr "इतिहास डाउनलोड हो गया"
+
+msgid "Downloading from {year}: {percent}%"
+msgstr "{year} से डाउनलोड हो रहा है: {percent}%"
+
+msgid "Download"
+msgstr "डाउनलोड करें"
+
 msgid "What's new in Ombra {version}"
 msgstr "Ombra {version} में नया क्या है"
 

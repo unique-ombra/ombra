@@ -25810,6 +25810,51 @@ msgstr "下载 {year} 年的数据后才能从这里开始"
 msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
 msgstr "这里还没有 5 分钟 K 线。请先在“日期和时间”中下载该年份。"
 
+msgid "Download history"
+msgstr "下载历史数据"
+
+msgid "Download the 5-minute bars of many pairs, or of a watchlist, from a year on"
+msgstr "下载多个品种或某个自选列表自某年起的 5 分钟 K 线"
+
+msgid "5-minute bars from MetaTrader 5, for every timeframe from M5 up in the replay."
+msgstr "来自 MetaTrader 5 的 5 分钟 K 线，回放中可使用 M5 及以上的所有周期。"
+
+msgid "Choose pairs"
+msgstr "选择品种"
+
+msgid "From the year"
+msgstr "起始年份"
+
+msgid "Choose at least one pair."
+msgstr "请至少选择一个品种。"
+
+msgid "{hours} h"
+msgstr "{hours} 小时"
+
+msgid "Pairs: {pairs}. At most {time} and {size} GB; what is here already is skipped."
+msgstr "品种：{pairs}。最多 {time}、{size} GB；已有的数据会跳过。"
+
+msgid "Not from MetaTrader 5, left out: {others}."
+msgstr "非 MetaTrader 5 品种，已略过：{others}。"
+
+msgid "The pairs can be replayed from {year}."
+msgstr "这些品种可从 {year} 年开始回放。"
+
+msgid "You can close this window: it goes on by itself."
+msgstr "可以关闭此窗口，下载会自动继续。"
+
+msgid "Open MetaTrader 5: the download goes on from where it stopped."
+msgstr "打开 MetaTrader 5，下载会从中断处继续。"
+
+msgid "History downloaded"
+msgstr "历史数据已下载"
+
+msgid "Downloading from {year}: {percent}%"
+msgstr "正在下载 {year} 年起的数据：{percent}%"
+
+msgid "Download"
+msgstr "下载"
+
 msgid "What's new in Ombra {version}"
 msgstr "Ombra {version} 的新功能"
 

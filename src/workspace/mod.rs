@@ -833,6 +833,7 @@ impl ChartWorkspace {
         }
         self.show_interval_entry(&ctx);
         self.show_replay_date_sheet(&ctx);
+        self.show_history_sheet(&ctx);
         self.show_backtest_overlays(&ctx);
         ui::kit::focus::note_typing(&ctx, self.typing_id());
         self.note_over_charts(&ctx);

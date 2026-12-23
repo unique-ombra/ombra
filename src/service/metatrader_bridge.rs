@@ -305,6 +305,16 @@ pub fn years(code: &str, from_year: i64) -> Option<Arc<Vec<Year>>> {
     known.map(|(_, years)| years)
 }
 
+/// [`years`], counted now, for a thread that may wait: it takes a tenth of a second. What it finds
+/// is kept for the frames too.
+pub fn count_years(code: &str, from_year: i64) -> Option<Arc<Vec<Year>>> {
+    let found = Arc::new(count(code, from_year, now_ms())?);
+    lock(&CACHE)
+        .years
+        .insert(code.to_owned(), (Instant::now(), Arc::clone(&found)));
+    Some(found)
+}
+
 fn count(code: &str, from_year: i64, now: i64) -> Option<Vec<Year>> {
     let code = SymbolCode::parse(code).ok()?;
     let store = crate::service::custom::library().observations().ok()?;

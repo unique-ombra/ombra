@@ -28667,6 +28667,51 @@ msgstr "Pobierz {year}, aby zacząć tutaj"
 msgid "There are no 5-minute bars here yet. Download the year in Date & Time first."
 msgstr "Nie ma tu jeszcze świec 5-minutowych. Najpierw pobierz ten rok w oknie Data i godzina."
 
+msgid "Download history"
+msgstr "Pobierz historię"
+
+msgid "Download the 5-minute bars of many pairs, or of a watchlist, from a year on"
+msgstr "Pobierz świece 5-minutowe wielu par lub listy obserwowanych od wybranego roku"
+
+msgid "5-minute bars from MetaTrader 5, for every timeframe from M5 up in the replay."
+msgstr "Świece 5-minutowe z MetaTrader 5, dla każdego interwału od M5 w górę w powtórce."
+
+msgid "Choose pairs"
+msgstr "Wybierz pary"
+
+msgid "From the year"
+msgstr "Od roku"
+
+msgid "Choose at least one pair."
+msgstr "Wybierz co najmniej jedną parę."
+
+msgid "{hours} h"
+msgstr "{hours} godz."
+
+msgid "Pairs: {pairs}. At most {time} and {size} GB; what is here already is skipped."
+msgstr "Pary: {pairs}. Najwyżej {time} i {size} GB; to, co już jest, zostanie pominięte."
+
+msgid "Not from MetaTrader 5, left out: {others}."
+msgstr "Spoza MetaTrader 5, pominięte: {others}."
+
+msgid "The pairs can be replayed from {year}."
+msgstr "Pary można odtwarzać od {year}."
+
+msgid "You can close this window: it goes on by itself."
+msgstr "Możesz zamknąć to okno: pobieranie trwa dalej samo."
+
+msgid "Open MetaTrader 5: the download goes on from where it stopped."
+msgstr "Otwórz MetaTrader 5: pobieranie ruszy od miejsca, w którym stanęło."
+
+msgid "History downloaded"
+msgstr "Historia pobrana"
+
+msgid "Downloading from {year}: {percent}%"
+msgstr "Pobieranie od {year}: {percent}%"
+
+msgid "Download"
+msgstr "Pobierz"
+
 msgid "What's new in Ombra {version}"
 msgstr "Co nowego w Ombra {version}"
 
