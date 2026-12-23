@@ -10,7 +10,6 @@ use eframe::egui::{
     Ui, Vec2, pos2, vec2,
 };
 
-pub const GAP: f32 = 10.0;
 pub const RADIUS: f32 = 8.0;
 
 pub fn up() -> Color32 {
@@ -71,6 +70,20 @@ pub fn money_text(value: f64, signed: bool) -> String {
     format!("{sign}{grouped} $")
 }
 
+/// A price to the places a quote of its size is written in: gold and indices to 2, JPY pairs to
+/// 3, other forex to 5.
+pub fn trim(price: f64) -> String {
+    let magnitude = price.abs();
+    let places = if magnitude >= 500.0 {
+        2
+    } else if magnitude >= 20.0 {
+        3
+    } else {
+        5
+    };
+    format!("{price:.places$}")
+}
+
 pub fn percent_text(fraction: Option<f64>) -> String {
     fraction.map_or("—".to_owned(), |f| format!("{:.0}%", f * 100.0))
 }
@@ -111,10 +124,6 @@ pub fn duration_text(ms: i64) -> String {
 }
 
 // MARK: Text
-
-pub fn heading(ui: &mut Ui, title: &str) {
-    ui.label(kit::text(title, size::HEADLINE, SEMIBOLD, theme::text_primary()));
-}
 
 pub fn caption(ui: &mut Ui, value: &str) {
     wrapped(ui, kit::text(value, size::CAPTION + 1.0, REGULAR, theme::text_secondary()));
@@ -157,28 +166,6 @@ pub fn paint_text_within(
     let rect = align.anchor_size(at, galley.size());
     ui.painter().galley(rect.min, galley, color);
     rect
-}
-
-// MARK: Surfaces
-
-/// A flat card the width of `width`, its body laid out top-down.
-///
-/// The body gets its own top-down layout: a frame inherits its parent's layout, so a card placed
-/// in a row (`ui.horizontal_top`) would otherwise lay its lines side by side, and the sheet's
-/// sizing pass would stretch to the sum of them.
-pub fn card<R>(ui: &mut Ui, width: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
-    egui::Frame::new()
-        .fill(theme::card_fill(false))
-        .stroke(Stroke::new(1.0, theme::card_border(false)))
-        .corner_radius(kit::CARD_RADIUS)
-        .inner_margin(egui::Margin::symmetric(14, 12))
-        .show(ui, |ui| {
-            let inner = (width - 28.0 - 2.0).max(40.0);
-            ui.set_width(inner);
-            ui.set_max_width(inner);
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), body).inner
-        })
-        .inner
 }
 
 // MARK: Controls

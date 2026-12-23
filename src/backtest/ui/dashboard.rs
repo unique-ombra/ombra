@@ -73,12 +73,6 @@ impl DashboardState {
         self.open = true;
         self.tab = [Tab::Overview, Tab::Analysis, Tab::Trades, Tab::Calendar, Tab::Coach][index.min(4)];
     }
-
-    /// Opens the dashboard on the coach's findings.
-    pub fn open_coach(&mut self) {
-        self.open = true;
-        self.tab = Tab::Coach;
-    }
 }
 
 /// The dashboard's body, inside the bottom panel the workspace gives it.
@@ -1036,8 +1030,8 @@ fn trade_list(ui: &mut Ui, trades: &[&TradeRecord], width: f32) -> (Option<u64>,
                 Cell::plain(format!("{} {}", custom::shown(&trade.symbol), trade.timeframe)),
                 Cell::colored(side, side_color),
                 Cell::dim(trade.session.short()),
-                Cell::dim(super::panel::trim(trade.entry)),
-                Cell::dim(super::panel::trim(trade.exit)),
+                Cell::dim(widgets::trim(trade.entry)),
+                Cell::dim(widgets::trim(trade.exit)),
                 Cell::plain(format!(
                     "{}{}",
                     trade.kind.label(),
@@ -1100,10 +1094,10 @@ fn trade_list(ui: &mut Ui, trades: &[&TradeRecord], width: f32) -> (Option<u64>,
         row.on_hover_text(format!(
             "{} · Entry {} · Uscita {}\nStop {} · Target {} · R:R {:.2} · MFE {:.2}R · MAE {:.2}R · uscita {}{}",
             trade.session.label(),
-            super::panel::trim(trade.entry),
-            super::panel::trim(trade.exit),
-            super::panel::trim(trade.stop),
-            super::panel::trim(trade.target),
+            widgets::trim(trade.entry),
+            widgets::trim(trade.exit),
+            widgets::trim(trade.stop),
+            widgets::trim(trade.target),
             trade.planned_rr,
             trade.mfe_r,
             trade.mae_r,

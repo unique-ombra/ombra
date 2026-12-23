@@ -37,7 +37,6 @@ pub enum Entered {
 /// The timeframe `typed` says: `15` is minutes, `4h`, `1D`, `1W`, and `1M` a month (`1m` a
 /// minute), as in the timeframe picker's field.
 fn read_typed(typed: &str) -> Result<Timeframe, TimeframeParseError> {
-    // TODO(human): let a unit alone (`D`, `W`, `M`, `h`) stand for one of it, as on TradingView.
     Timeframe::parse(typed)
 }
 

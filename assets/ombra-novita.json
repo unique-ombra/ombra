@@ -1,5 +1,19 @@
 [
   {
+    "number": 202612231726,
+    "version": "2026.12.23-5",
+    "date": "2026-12-23",
+    "new": [
+      "Nel replay il pannello a destra non c'è più: vedi il grafico, e sotto una barra con saldo, risultato in %, trade in corso, numero di trade e winrate.",
+      "La gestione è tutta manuale: per andare a break-even trascina lo stop sul prezzo di entrata. La scritta BE compare subito.",
+      "Con un trade aperto, nella barra trovi Parziale e Chiudi. Statistiche apre la dashboard con il Coach; Conto cambia saldo iniziale, rischio e checklist."
+    ],
+    "fixed": [
+      "Uno stop portato all'entrata mentre il trade è in perdita conta come stop loss, non più come break-even.",
+      "La finestra che si apre alla chiusura di un trade scrive il pair senza PRO."
+    ]
+  },
+  {
     "number": 202612231651,
     "version": "2026.12.23-4",
     "date": "2026-12-23",

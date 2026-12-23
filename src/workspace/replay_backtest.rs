@@ -1,5 +1,5 @@
 //! Custom build: what joins the backtest ([`crate::backtest`]) to the workspace: it hands it the
-//! position drawings and bars of the charts each frame while a replay runs, draws its panel, the
+//! position drawings and bars of the charts each frame while a replay runs, draws the balance bar and the
 //! dashboard under the charts, the checklist sheet of a trade that closed (pausing the replay and
 //! saving a picture of the chart) and the "keep this backtest?" dialog, and carries out its jumps
 //! to a session on the replay clock.
@@ -8,10 +8,8 @@ use super::ChartWorkspace;
 use crate::backtest::session::{self, Session};
 use crate::backtest::trade::{Levels, pip_size};
 use crate::backtest::journal::Journal;
-use crate::backtest::news;
-use crate::service::calendar_news;
 use crate::backtest::ui::controls::{self, ControlsAction, ControlsInput};
-use crate::backtest::ui::{checklist, close, dashboard, panel, review};
+use crate::backtest::ui::{balance, checklist, close, dashboard, review};
 use crate::backtest::{Observed, Request};
 use crate::model::{ClockCommand, Geometry};
 use crate::ui;
@@ -135,33 +133,21 @@ impl ChartWorkspace {
         }
     }
 
-    /// The backtest panel at the right of the charts, while the replay bar is up.
-    pub(super) fn show_backtest_panel(&mut self, ui: &mut egui::Ui) {
+    /// The account's balance under the charts, while the replay bar is up.
+    pub(super) fn show_backtest_balance(&mut self, ui: &mut egui::Ui) {
         if !self.replay.is_bar_visible() {
             return;
         }
-        let moment_ms = self.replay.end_ms();
-        let news = match (self.replay_view().symbol.as_deref(), moment_ms) {
-            (Some(symbol), Some(moment)) => {
-                news::around_moment(&calendar_news::all(), symbol, moment)
-            }
-            _ => Vec::new(),
-        };
-        let input = panel::PanelInput {
-            cursor_ms: self.replay.shown_ms(),
-            moment_ms,
-            news,
-        };
         let backtest = &mut self.backtest;
-        let requests = egui::Panel::right(egui::Id::unique(("backtest_panel", self.id)))
-            .exact_size(panel::WIDTH)
+        let requests = egui::Panel::bottom(egui::Id::unique(("backtest_balance", self.id)))
+            .exact_size(balance::HEIGHT)
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(ui::theme::chrome())
                     .inner_margin(egui::Margin::ZERO),
             )
-            .show(ui, |ui| panel::show(ui, backtest, &input))
+            .show(ui, |ui| balance::show(ui, backtest))
             .inner;
         // What a button asked for is played on the next frame's bars: that frame comes at
         // once, not with the next mouse move or the quarter-second tick.
@@ -170,7 +156,6 @@ impl ChartWorkspace {
         }
         for request in requests {
             match request {
-                Request::BreakEven(uid) => self.backtest.break_even(uid),
                 Request::Close(uid) => self.backtest.close(uid),
                 Request::Partial(uid, share) => self.backtest.partial(uid, share),
             }
@@ -275,7 +260,7 @@ impl ChartWorkspace {
             .map(|chart| chart.id);
         match chart {
             Some(chart_id) => self.scroll_chart_to(chart_id, entry_ms),
-            None => self.say(format!("Apri un grafico di {symbol} per vedere questo trade."), false),
+            None => self.say(format!("Apri un grafico di {} per vedere questo trade.", degenview_market_core::market::custom::shown(symbol)), false),
         }
     }
 

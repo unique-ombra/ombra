@@ -5,7 +5,7 @@
 use degenview_market_core::market::custom;
 use super::session::Session;
 use super::strategy::{ChecklistMark, Strategy};
-use super::trade::{AutoPartial, ExitKind};
+use super::trade::ExitKind;
 use crate::model::forecast::position::Side;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -98,12 +98,8 @@ pub const DEFAULT_BALANCE: f64 = 10_000.0;
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Move the stop to the entry once the trade is this many R in profit.
-    pub break_even_r: Option<f64>,
     /// Account percentage risked per trade, for the results in %.
     pub risk_percent: f64,
-    /// Close part of every trade once it is this many R in profit.
-    pub auto_partial: Option<AutoPartial>,
     /// Custom build: the simulated account's starting balance, for the results in money.
     pub balance: f64,
 }
@@ -111,9 +107,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            break_even_r: None,
             risk_percent: 1.0,
-            auto_partial: None,
             balance: DEFAULT_BALANCE,
         }
     }

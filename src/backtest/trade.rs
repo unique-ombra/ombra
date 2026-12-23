@@ -1,11 +1,12 @@
 //! Custom build: how a backtest trade plays out on the replayed bars, the way the position alerts
-//! (ENTRY, then SL or TP) judge it live, plus break-even.
+//! (ENTRY, then SL or TP) judge it live. Everything else is by hand: break-even is the stop dragged
+//! onto the entry.
 //!
 //! A trade is a long or short position drawn during a replay. Only bars the replay reveals after
 //! the drawing appeared are read: what was already on screen when it was drawn cannot fill it.
 //! The levels are the drawing's as they stood when each bar was revealed, so a stop moved by hand
 //! counts from then on, as an alert moved with its position does. Part of a trade can be closed
-//! before the rest (a partial), by hand or at a set R; its result is then the share-weighted sum.
+//! before the rest (a partial), by hand; its result is then the share-weighted sum.
 //! Pure: no egui, no workspace.
 
 use crate::model::forecast::position::Side;
@@ -26,12 +27,6 @@ impl Levels {
             && close(self.stop, other.stop)
             && close(self.target, other.target)
     }
-
-    /// Reward over risk as drawn: 2.0 for a target twice as far as the stop.
-    pub fn planned_rr(&self) -> Option<f64> {
-        let risk = (self.entry - self.stop).abs();
-        (risk > 0.0).then(|| (self.target - self.entry).abs() / risk)
-    }
 }
 
 /// How the trade left the market.
@@ -39,7 +34,7 @@ impl Levels {
 pub enum ExitKind {
     Target,
     Stop,
-    /// The stop, moved to the entry (by hand or automatically), was reached.
+    /// The stop, dragged to the entry, was reached.
     BreakEven,
     /// The stop, moved past the entry into profit, was reached.
     ProfitStop,
@@ -77,8 +72,6 @@ pub struct PartialFill {
     pub price: f64,
     /// The share of the whole position, 0..1.
     pub fraction: f64,
-    /// Taken by the automatic rule, not by hand.
-    pub automatic: bool,
 }
 
 /// What the trade did up to the replay's position.
@@ -92,7 +85,7 @@ pub struct Evaluation {
     /// The stop when the entry filled: one R is the distance to it.
     pub initial_stop: f64,
     pub target: f64,
-    /// The stop has been moved to the entry (automatically or by hand).
+    /// The stop has been dragged to the entry.
     pub at_break_even: bool,
     /// The furthest the price went for and against the trade while it was open, in R.
     pub mfe_r: f64,
@@ -104,8 +97,6 @@ pub struct Evaluation {
     /// One R in price: entry to stop as drawn when it filled. A gap that fills it elsewhere does
     /// not change it, since the size was chosen on the levels drawn.
     risk: f64,
-    /// The stop is held at the entry from the next bar on.
-    be_armed: bool,
 }
 
 impl Evaluation {
@@ -124,20 +115,11 @@ impl Evaluation {
             last_close: levels.entry,
             partials: Vec::new(),
             risk: (levels.entry - levels.stop).abs(),
-            be_armed: false,
         }
     }
 
     pub fn risk(&self) -> f64 {
         self.risk
-    }
-
-    /// Open, and worth more than its entry at the last close: the stop can go to the entry
-    /// without the price being past it already.
-    pub fn can_break_even(&self, side: Side) -> bool {
-        self.status == Status::Open
-            && !self.at_break_even
-            && (self.last_close - self.fill_price) * side.sign() > 0.0
     }
 
     /// The share of the position still open (or closed at the final exit).
@@ -184,38 +166,10 @@ impl Evaluation {
     }
 }
 
-/// The rules the backtest plays every trade by.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Rules {
-    /// Move the stop to the entry once the price has gone this many R in favour.
-    pub break_even_r: Option<f64>,
-    /// Close part of the trade once the price has gone this many R in favour.
-    pub partial: Option<AutoPartial>,
-}
-
-impl Rules {
-    #[cfg(test)]
-    pub fn break_even(break_even_r: Option<f64>) -> Self {
-        Self {
-            break_even_r,
-            partial: None,
-        }
-    }
-}
-
-/// Close `fraction` of the trade with a limit `at_r` R from the entry.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
-pub struct AutoPartial {
-    pub at_r: f64,
-    pub fraction: f64,
-}
-
 /// What the person did to the trade by hand up to the replay's moment, with when: a bar opening
 /// after that time is the first it counts for.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManualActions {
-    /// Stop moved to the entry for bars revealed after this time.
-    pub break_even_after: Option<i64>,
     /// Closed at this price, before any bar after this time.
     pub close: Option<(i64, f64)>,
     /// Parts closed by hand: `(time, price, share of the whole position)`, before any bar after
@@ -265,7 +219,6 @@ pub fn evaluate(
     changes: &[(i64, Levels)],
     bars: &[Kline],
     cut_ms: i64,
-    rules: &Rules,
     manual: &ManualActions,
 ) -> Evaluation {
     let (since, levels) = changes[0];
@@ -274,15 +227,12 @@ pub fn evaluate(
         state: Evaluation::waiting(levels),
         seen: Vec::new(),
     };
-    play(&from, side, changes, bars, cut_ms, rules, manual)
+    play(&from, side, changes, bars, cut_ms, manual)
 }
 
 /// Plays the trade on from `from` over `bars` (the chart's, oldest first). `changes` are the levels
 /// by the time they took effect: `(t, levels)` holds for bars opening after `t`; the first is when
-/// the drawing appeared. Bars opening after `cut_ms` are the replay's future and are not read. The `rules`'
-/// break-even moves the stop to the entry once the price has gone that many R in favour (from the
-/// next bar); their partial closes a share with a limit at its R, after the stop and before the
-/// target on a bar that reaches them all.
+/// the drawing appeared. Bars opening after `cut_ms` are the replay's future and are not read.
 ///
 /// A bar does not say in what order it made its high and low, so the cautious reading is taken,
 /// as the position drawing does: a bar that reaches both stop and target is the stop, and the
@@ -295,10 +245,8 @@ pub fn play(
     changes: &[(i64, Levels)],
     bars: &[Kline],
     cut_ms: i64,
-    rules: &Rules,
     manual: &ManualActions,
 ) -> Evaluation {
-    let break_even_r = rules.break_even_r;
     let mut evaluation = from.state.clone();
     let Some(&(_, first)) = changes.first() else {
         return evaluation;
@@ -323,7 +271,7 @@ pub fn play(
         .and_then(|bar| rest_of_bar(bar, &from.seen, from.moment_ms));
     let mut before = rest.as_ref().map(|bar| bar.open).or(previous.map(|bar| bar.close));
     // Those taken before the checkpoint are in its state already.
-    let taken = evaluation.partials.iter().filter(|fill| !fill.automatic).count();
+    let taken = evaluation.partials.len();
     let mut manual_partials = manual.partials.iter().skip(taken).peekable();
     for bar in rest.iter().chain(bars.get(start..end).unwrap_or(&[])) {
         let before = before.replace(bar.close);
@@ -364,28 +312,10 @@ pub fn play(
             evaluation.risk = (levels.entry - levels.stop).abs();
         }
         let risk = evaluation.risk;
-        if manual
-            .break_even_after
-            .is_some_and(|after| after < bar.open_time)
-        {
-            evaluation.be_armed = true;
-        }
-        let be_armed = evaluation.be_armed;
         let fill = evaluation.fill_price;
-        let stop = if be_armed {
-            // Never loosen a stop the person already moved past the entry.
-            match side {
-                Side::Long => levels.stop.max(fill),
-                Side::Short => levels.stop.min(fill),
-            }
-        } else {
-            levels.stop
-        };
-        // A stop dragged onto the entry by hand is break-even too: close enough (a twentieth
-        // of the risk) counts, since a drag rarely lands on the exact price.
-        let at_entry = risk > 0.0 && (stop - fill).abs() <= risk * BREAK_EVEN_SNAP;
-        let stop = if at_entry { fill } else { stop };
-        evaluation.at_break_even = be_armed || at_entry;
+        let at_entry = is_at_entry(levels.stop, fill, risk);
+        let stop = if at_entry { fill } else { levels.stop };
+        evaluation.at_break_even = at_entry;
         let (worst, best) = match side {
             Side::Long => (bar.low, bar.high),
             Side::Short => (bar.high, bar.low),
@@ -399,7 +329,8 @@ pub fn play(
             } else {
                 stop
             };
-            let kind = if at_entry {
+            // Dragged to the entry with the price already past it, it closes at a loss: a stop.
+            let kind = if at_entry && is_at_entry(price, fill, risk) {
                 ExitKind::BreakEven
             } else if (price - fill) * sign > 0.0 {
                 ExitKind::ProfitStop
@@ -413,30 +344,6 @@ pub fn play(
                 price,
             };
             return evaluation;
-        }
-        // The automatic partial's limit, passed before the target on the way up.
-        if let Some(rule) = rules.partial
-            && risk > 0.0
-            && !evaluation.partials.iter().any(|fill| fill.automatic)
-        {
-            let level = fill + rule.at_r * risk * sign;
-            let reached = (best - level) * sign >= 0.0;
-            if reached && (!filled_here || traded_after_entry(bar, fill, level)) {
-                let price = if !filled_here && (bar.open - level) * sign > 0.0 {
-                    bar.open
-                } else {
-                    level
-                };
-                let fraction = rule.fraction.min(evaluation.remaining());
-                if fraction > 1e-9 {
-                    evaluation.partials.push(PartialFill {
-                        at_ms: bar.open_time,
-                        price,
-                        fraction,
-                        automatic: true,
-                    });
-                }
-            }
         }
         if targeted && (!filled_here || traded_after_entry(bar, fill, levels.target)) {
             // A target the price already stands beyond (moved there by hand, or a gap) fills
@@ -456,22 +363,13 @@ pub fn play(
         }
         note_excursion(&mut evaluation, sign, risk, best, worst);
         evaluation.last_close = bar.close;
-        // Break-even arms on this bar's excursion and holds from the next bar.
-        if let Some(trigger) = break_even_r
-            && !be_armed
-            && risk > 0.0
-            && (best - fill) * sign >= trigger * risk
-        {
-            evaluation.be_armed = true;
-        }
     }
     if evaluation.status == Status::Open {
         take_manual_partials(&mut evaluation, &mut manual_partials, i64::MAX);
-        // The stop is at the entry from the next bar on: said now, the moment it was asked for
-        // by hand or the automatic rule armed on the last bar, not only once that bar is played.
-        if evaluation.be_armed || manual.break_even_after.is_some() {
-            evaluation.at_break_even = true;
-        }
+        // Where the stop stands now, dragged there since the last bar: said at once, not only
+        // when the next bar is played.
+        evaluation.at_break_even =
+            is_at_entry(levels_at(i64::MAX).stop, evaluation.fill_price, evaluation.risk);
     }
     if let Some((closed_at, price)) = manual.close
         && evaluation.status == Status::Open
@@ -506,7 +404,6 @@ fn take_manual_partials<'a>(
                 at_ms,
                 price,
                 fraction,
-                automatic: false,
             });
         }
     }
@@ -523,6 +420,12 @@ fn note_excursion(evaluation: &mut Evaluation, sign: f64, risk: f64, best: f64, 
 
 /// How near the entry, as a share of the risk, a stop moved by hand counts as break-even.
 const BREAK_EVEN_SNAP: f64 = 0.05;
+
+/// Whether a stop dragged to `stop` is on the entry. A drag rarely lands on the exact price, and
+/// the drawing holds the stop a tick short of the entry.
+fn is_at_entry(stop: f64, fill: f64, risk: f64) -> bool {
+    risk > 0.0 && (stop - fill).abs() <= risk * BREAK_EVEN_SNAP
+}
 
 /// Whether the bar that traded `entry` shows that `level`, which it also reached, traded after it
 /// (the same reading as the position drawing's).
@@ -567,15 +470,15 @@ mod tests {
         target: 110.0,
     };
 
-    fn run(bars: &[Kline], be: Option<f64>, manual: ManualActions) -> Evaluation {
-        evaluate(Side::Long, &[(0, LONG)], bars, i64::MAX, &Rules::break_even(be), &manual)
+    fn run(bars: &[Kline], manual: ManualActions) -> Evaluation {
+        evaluate(Side::Long, &[(0, LONG)], bars, i64::MAX, &manual)
     }
 
     #[test]
     fn bars_shown_when_the_trade_was_drawn_do_not_count() {
         // Bar 0 was on screen: it touched entry and target, yet the trade starts after it.
         let bars = [bar(0, 99.0, 111.0, 99.0, 105.0), bar(1, 105.0, 106.0, 104.0, 105.0)];
-        let evaluation = run(&bars, None, ManualActions::default());
+        let evaluation = run(&bars, ManualActions::default());
         assert_eq!(evaluation.status, Status::Waiting);
     }
 
@@ -587,7 +490,7 @@ mod tests {
             bar(2, 101.0, 107.0, 100.5, 106.0),
             bar(3, 106.0, 111.0, 105.0, 110.5),
         ];
-        let evaluation = run(&bars, None, ManualActions::default());
+        let evaluation = run(&bars, ManualActions::default());
         assert!(matches!(
             evaluation.status,
             Status::Closed {
@@ -608,55 +511,44 @@ mod tests {
             bar(1, 103.0, 103.0, 99.0, 101.0),
             bar(2, 101.0, 112.0, 94.0, 100.0),
         ];
-        let evaluation = run(&bars, None, ManualActions::default());
+        let evaluation = run(&bars, ManualActions::default());
         assert_eq!(evaluation.r(Side::Long), Some(-1.0));
     }
 
+    /// The stop dragged to the entry after the last bar shown says "BE" at once, before the next
+    /// bar is played; dragged back, it no longer does.
     #[test]
-    fn break_even_arms_at_one_r_and_ends_flat() {
-        let bars = [
-            bar(0, 104.0, 104.0, 103.0, 103.0),
-            bar(1, 103.0, 103.0, 99.5, 101.0),
-            bar(2, 101.0, 105.5, 101.0, 105.0), // +1.1R: break-even arms
-            bar(3, 105.0, 105.0, 99.0, 99.5),   // back through the entry
-        ];
-        let evaluation = run(&bars, Some(1.0), ManualActions::default());
-        assert!(matches!(
-            evaluation.status,
-            Status::Closed {
-                kind: ExitKind::BreakEven,
-                ..
-            }
-        ));
-        assert_eq!(evaluation.r(Side::Long), Some(0.0));
-        // Without it the same bars are still open.
-        let evaluation = run(&bars, None, ManualActions::default());
-        assert_eq!(evaluation.status, Status::Open);
-    }
-
-    /// The Break-even button, or the automatic rule armed on the last bar shown, says "BE" at
-    /// once: the stop is at the entry from the next bar, which has not been played yet.
-    #[test]
-    fn break_even_shows_as_soon_as_it_is_set() {
+    fn a_stop_dragged_to_the_entry_shows_break_even_at_once() {
         let bars = [
             bar(0, 104.0, 104.0, 103.0, 103.0),
             bar(1, 103.0, 103.0, 99.5, 101.0),
             bar(2, 101.0, 105.5, 101.0, 105.0),
         ];
-        let by_hand = ManualActions {
-            break_even_after: Some(120),
-            ..ManualActions::default()
+        let stopped_at = |stop: f64| {
+            let moved = Levels { stop, ..LONG };
+            evaluate(Side::Long, &[(0, LONG), (179, moved)], &bars, 120, &ManualActions::default())
         };
+        assert_eq!(stopped_at(99.99).status, Status::Open);
+        assert!(stopped_at(99.99).at_break_even);
+        assert!(!stopped_at(97.0).at_break_even);
+        // Nothing moves the stop by itself, however far the trade has gone.
+        assert!(!run(&bars, ManualActions::default()).at_break_even);
+    }
+
+    /// Dragged to the entry while losing, the stop is past the price already: the trade closes at
+    /// the next open, a loss and not a break-even.
+    #[test]
+    fn a_stop_dragged_to_the_entry_while_losing_is_a_loss() {
+        let bars = [
+            bar(0, 104.0, 104.0, 103.0, 103.0),
+            bar(1, 103.0, 103.0, 97.0, 98.0),
+            bar(2, 98.0, 99.0, 97.5, 98.5),
+        ];
+        let moved = Levels { stop: 100.0, ..LONG };
         let evaluation =
-            evaluate(Side::Long, &[(0, LONG)], &bars, 120, &Rules::default(), &by_hand);
-        assert_eq!(evaluation.status, Status::Open);
-        assert!(evaluation.at_break_even);
-        // Armed by +1.1R on the last bar shown.
-        let evaluation = run(&bars, Some(1.0), ManualActions::default());
-        assert_eq!(evaluation.status, Status::Open);
-        assert!(evaluation.at_break_even);
-        let evaluation = run(&bars, None, ManualActions::default());
-        assert!(!evaluation.at_break_even);
+            evaluate(Side::Long, &[(0, LONG), (119, moved)], &bars, i64::MAX, &ManualActions::default());
+        assert!(matches!(evaluation.status, Status::Closed { kind: ExitKind::Stop, price: 98.0, .. }));
+        assert_eq!(evaluation.r(Side::Long), Some(-0.4));
     }
 
     #[test]
@@ -673,7 +565,6 @@ mod tests {
             &[(0, LONG), (120, moved)],
             &bars,
             i64::MAX,
-            &Rules::default(),
             &ManualActions::default(),
         );
         assert!(matches!(
@@ -704,7 +595,6 @@ mod tests {
             &[(0, LONG), (120, to_entry)],
             &bars,
             i64::MAX,
-            &Rules::default(),
             &ManualActions::default(),
         );
         assert!(matches!(
@@ -725,7 +615,6 @@ mod tests {
             &[(0, LONG), (120, nearer)],
             &bars,
             i64::MAX,
-            &Rules::default(),
             &ManualActions::default(),
         );
         assert!(matches!(
@@ -744,7 +633,6 @@ mod tests {
             &[(0, LONG), (120, trailed)],
             &bars,
             i64::MAX,
-            &Rules::default(),
             &ManualActions::default(),
         );
         assert!(matches!(
@@ -765,7 +653,7 @@ mod tests {
             bar(1, 103.0, 103.0, 99.5, 101.0),
             bar(2, 101.0, 111.0, 100.5, 110.0),
         ];
-        let at = |cut| evaluate(Side::Long, &[(0, LONG)], &bars, cut, &Rules::default(), &ManualActions::default());
+        let at = |cut| evaluate(Side::Long, &[(0, LONG)], &bars, cut, &ManualActions::default());
         assert_eq!(at(0).status, Status::Waiting);
         assert_eq!(at(60).status, Status::Open);
         assert!(matches!(at(120).status, Status::Closed { .. }));
@@ -789,7 +677,7 @@ mod tests {
             ..ManualActions::default()
         };
         let evaluation =
-            evaluate(Side::Short, &[(0, short)], &bars, i64::MAX, &Rules::default(), &manual);
+            evaluate(Side::Short, &[(0, short)], &bars, i64::MAX, &manual);
         assert!(matches!(
             evaluation.status,
             Status::Closed {
@@ -808,59 +696,8 @@ mod tests {
             target: 110.0,
         };
         let bars = [bar(0, 99.0, 99.0, 99.0, 99.0), bar(1, 99.0, 100.5, 99.0, 100.0)];
-        let evaluation = evaluate(Side::Long, &[(0, bad)], &bars, i64::MAX, &Rules::default(), &ManualActions::default());
+        let evaluation = evaluate(Side::Long, &[(0, bad)], &bars, i64::MAX, &ManualActions::default());
         assert_eq!(evaluation.status, Status::Invalid);
-    }
-
-    /// Half closed at 1R on the way up, the rest at the 2R target: 0.5 × 1 + 0.5 × 2 = 1.5R.
-    /// With the stop instead, the half already taken makes it flat: 0.5 × 1 − 0.5 × 1 = 0.
-    #[test]
-    fn an_automatic_partial_is_taken_on_the_way_and_weighs_the_result() {
-        let rules = Rules {
-            break_even_r: None,
-            partial: Some(AutoPartial {
-                at_r: 1.0,
-                fraction: 0.5,
-            }),
-        };
-        let to_target = [
-            bar(0, 104.0, 104.0, 103.0, 103.0),
-            bar(1, 103.0, 103.0, 99.5, 101.0),
-            bar(2, 101.0, 106.0, 100.5, 104.0), // 105 is 1R: half closed there
-            bar(3, 104.0, 111.0, 103.0, 110.5),
-        ];
-        let evaluation = evaluate(Side::Long, &[(0, LONG)], &to_target, i64::MAX, &rules, &ManualActions::default());
-        assert_eq!(
-            evaluation.partials,
-            vec![PartialFill {
-                at_ms: 120,
-                price: 105.0,
-                fraction: 0.5,
-                automatic: true
-            }]
-        );
-        assert_eq!(evaluation.r(Side::Long), Some(1.5));
-        assert_eq!(evaluation.move_in_price(Side::Long), Some(7.5));
-
-        let to_stop = [
-            bar(0, 104.0, 104.0, 103.0, 103.0),
-            bar(1, 103.0, 103.0, 99.5, 101.0),
-            bar(2, 101.0, 106.0, 100.5, 104.0),
-            bar(3, 104.0, 104.0, 94.0, 95.0),
-        ];
-        let evaluation = evaluate(Side::Long, &[(0, LONG)], &to_stop, i64::MAX, &rules, &ManualActions::default());
-        assert!(matches!(evaluation.status, Status::Closed { kind: ExitKind::Stop, .. }));
-        assert_eq!(evaluation.r(Side::Long), Some(0.0));
-
-        // A bar that reaches the partial's level and the stop is the stop: nothing taken.
-        let both = [
-            bar(0, 104.0, 104.0, 103.0, 103.0),
-            bar(1, 103.0, 103.0, 99.5, 101.0),
-            bar(2, 101.0, 106.0, 94.0, 96.0),
-        ];
-        let evaluation = evaluate(Side::Long, &[(0, LONG)], &both, i64::MAX, &rules, &ManualActions::default());
-        assert!(evaluation.partials.is_empty());
-        assert_eq!(evaluation.r(Side::Long), Some(-1.0));
     }
 
     /// A quarter closed by hand at 102.5 (0.5R) while open, then the stop: 0.25 × 0.5 − 0.75.
@@ -877,12 +714,12 @@ mod tests {
             partials: vec![(120, 102.5, 0.25)],
             ..ManualActions::default()
         };
-        let evaluation = evaluate(Side::Long, &[(0, LONG)], &bars, i64::MAX, &Rules::default(), &manual);
+        let evaluation = evaluate(Side::Long, &[(0, LONG)], &bars, i64::MAX, &manual);
         assert_eq!(evaluation.remaining(), 0.75);
         assert!((evaluation.r(Side::Long).unwrap() - (0.25 * 0.5 - 0.75)).abs() < 1e-9);
 
         // While still open at bar 2, the part taken shows at once.
-        let open = evaluate(Side::Long, &[(0, LONG)], &bars, 120, &Rules::default(), &manual);
+        let open = evaluate(Side::Long, &[(0, LONG)], &bars, 120, &manual);
         assert_eq!(open.status, Status::Open);
         assert_eq!(open.partials.len(), 1);
     }
@@ -896,7 +733,7 @@ mod tests {
             bar(1, 99.0, 99.5, 97.0, 98.0),
             bar(2, 98.0, 98.0, 94.0, 95.0),
         ];
-        let evaluation = run(&limit, None, ManualActions::default());
+        let evaluation = run(&limit, ManualActions::default());
         assert_eq!((evaluation.fill_ms, evaluation.fill_price), (Some(60), 99.0));
         assert_eq!(evaluation.r(Side::Long), Some(-0.8));
 
@@ -905,7 +742,7 @@ mod tests {
             bar(1, 102.0, 103.0, 101.0, 102.0),
             bar(2, 102.0, 102.0, 94.0, 95.0),
         ];
-        let evaluation = run(&stop_order, None, ManualActions::default());
+        let evaluation = run(&stop_order, ManualActions::default());
         assert_eq!(evaluation.fill_price, 102.0);
         assert_eq!(evaluation.r(Side::Long), Some(-1.4));
     }

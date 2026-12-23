@@ -725,7 +725,6 @@ impl ChartWorkspace {
         self.show_market_flow_panel(ui, &ctx);
 
         actions.extend(self.show_trade_panels(ui, paper));
-        self.show_backtest_panel(ui);
 
         self.show_broker_dialogs(&ctx);
         self.sync_context_panels();
@@ -768,6 +767,8 @@ impl ChartWorkspace {
                 )
                 .show(ui, |ui| self.show_logs_panel(ui));
         }
+        // First, so it stays the lowest strip and the dashboard rises over it.
+        self.show_backtest_balance(ui);
         self.show_backtest_dashboard(ui);
         self.show_script_dock(ui);
         if self.context.table_chart.is_some() {

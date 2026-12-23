@@ -1,5 +1,4 @@
-//! Custom build: the economic calendar seen from the backtest. The panel lists the news around
-//! the replay's moment (just out, and still to come that day), and every trade notes the
+//! Custom build: the economic calendar seen from the backtest. Every trade notes the
 //! high-impact news of its market close to its entry, so the coach can tell how the trades taken
 //! into news went.
 
@@ -11,14 +10,6 @@ const MINUTE: i64 = 60_000;
 /// lasts the more news it meets, and winners last longer than stops, so counting those made the news
 /// look good by the trades' own results.
 pub const NEAR_ENTRY_MS: i64 = 30 * MINUTE;
-/// How far back the panel shows news that came out.
-const JUST_OUT_MS: i64 = 60 * MINUTE;
-/// How far ahead the panel looks.
-const AHEAD_MS: i64 = 24 * 60 * MINUTE;
-/// The most news the panel lists.
-const LISTED: usize = 6;
-/// A high-impact news this close ahead is a warning.
-pub const SOON_MS: i64 = 30 * MINUTE;
 
 /// The high-impact news of `symbol` within [`NEAR_ENTRY_MS`] of the entry, as
 /// `USD · Nonfarm Payrolls`. The entry is known to its bar, from `entry_ms` to `bar_end_ms`,
@@ -40,28 +31,6 @@ pub fn around(news: &[News], symbol: &str, entry_ms: i64, bar_end_ms: i64) -> Op
         .map(|item| format!("{} · {}", item.cur, item.name))
         .collect(),
     )
-}
-
-/// What the panel lists at `moment_ms`: the news of `symbol` out in the last hour and the ones
-/// of the next day, oldest first.
-pub fn around_moment(news: &[News], symbol: &str, moment_ms: i64) -> Vec<News> {
-    let mut listed: Vec<News> = calendar_news::of_symbol_between(
-        news,
-        symbol,
-        moment_ms - JUST_OUT_MS,
-        moment_ms + AHEAD_MS,
-    )
-    .cloned()
-    .collect();
-    // The ones still to come matter most: past the limit, the oldest that are out go first.
-    while listed.len() > LISTED {
-        if listed.first().is_some_and(|item| item.t <= moment_ms) {
-            listed.remove(0);
-        } else {
-            listed.truncate(LISTED);
-        }
-    }
-    listed
 }
 
 #[cfg(test)]
@@ -98,18 +67,5 @@ mod tests {
         let noted = around(&news, "CUSTOM:GBPUSD_PRO", entry, entry + 15 * MINUTE);
         assert_eq!(noted, Some(vec!["USD · news 2".to_owned(), "GBP · news 5".to_owned()]));
         assert_eq!(around(&[], "GBPUSD", entry, entry), None);
-    }
-
-    #[test]
-    fn the_panel_keeps_the_news_to_come_first() {
-        let moment = 1_000 * MINUTE;
-        let mut news: Vec<News> = (0..4)
-            .map(|i| item(i, moment - (50 - i as i64 * 10) * MINUTE, "USD", 2))
-            .collect();
-        news.extend((10..15).map(|i| item(i, moment + i as i64 * MINUTE, "USD", 3)));
-        news.push(item(99, moment + AHEAD_MS + MINUTE, "USD", 3));
-        let listed = around_moment(&news, "XAUUSD", moment);
-        let ids: Vec<u64> = listed.iter().map(|news| news.id).collect();
-        assert_eq!(ids, vec![3, 10, 11, 12, 13, 14]);
     }
 }

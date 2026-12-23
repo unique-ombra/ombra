@@ -9,7 +9,6 @@ use crate::backtest::strategy::ChecklistMark;
 use crate::backtest::session::session_at;
 use crate::backtest::trade::ExitKind;
 use crate::model::forecast::position::Side;
-use crate::service::calendar_news::News;
 use crate::ui::render_tests::Screen;
 use crate::ui::theme;
 use eframe::egui::{self, Vec2};
@@ -93,52 +92,15 @@ pub fn sample_journal() -> Journal {
     journal
 }
 
-/// Tuesday 14 January 2025, 13:15 UTC: the panel's replay moment.
-const MOMENT: i64 = 1_736_860_500_000;
-
-/// The news around [`MOMENT`]: one out with its result, a high-impact one in 15 minutes, more
-/// later in the day.
-fn sample_news() -> Vec<News> {
-    let news = |minutes: i64, cur: &str, name: &str, imp: u8, actual: Option<&str>| News {
-        id: minutes.unsigned_abs(),
-        t: MOMENT + minutes * 60_000,
-        cur: cur.to_owned(),
-        cc: String::new(),
-        name: name.to_owned(),
-        imp,
-        mode: 0,
-        impact: 0,
-        a: actual.map(str::to_owned),
-        f: Some("0.3%".to_owned()),
-        p: Some("0.2%".to_owned()),
-    };
-    vec![
-        news(-45, "GBP", "Inflazione dei prezzi al consumo m/m", 2, Some("0.4%")),
-        news(15, "USD", "Indice dei prezzi alla produzione (PPI) m/m", 3, None),
-        news(135, "USD", "Discorso del membro del FOMC", 2, None),
-        news(375, "USD", "Asta di titoli a 10 anni", 2, None),
-    ]
-}
-
-/// The window as the workspace lays it out: the backtest panel at the right, the dashboard under
-/// the charts, the checklist over them.
+/// The window as the workspace lays it out: the balance bar under the charts, the dashboard
+/// over it, the checklist over them.
 fn window(ui: &mut egui::Ui, state: &mut BacktestState, dashboard: bool) {
     theme::sync(ui.ctx());
     ui.painter().rect_filled(ui.max_rect(), 0.0, theme::background());
-    egui::Panel::right(egui::Id::unique("panel"))
-        .exact_size(super::panel::WIDTH)
+    egui::Panel::bottom(egui::Id::unique("balance"))
+        .exact_size(super::balance::HEIGHT)
         .frame(egui::Frame::new().fill(theme::chrome()))
-        .show(ui, |ui| {
-            super::panel::show(
-                ui,
-                state,
-                &super::panel::PanelInput {
-                    cursor_ms: Some(MOMENT - 15 * 60_000),
-                    moment_ms: Some(MOMENT),
-                    news: sample_news(),
-                },
-            )
-        });
+        .show(ui, |ui| super::balance::show(ui, state));
     if dashboard {
         egui::Panel::bottom(egui::Id::unique("dashboard"))
             .exact_size(super::dashboard::DEFAULT_HEIGHT)
@@ -214,6 +176,68 @@ fn gallery_of_the_backtest() {
     }
 }
 
+/// The bar with an open trade after two that closed, wide and narrow, winning and losing.
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_the_balance_bar() {
+    use crate::backtest::Observed;
+    use crate::backtest::trade::Levels;
+    use degenview_market_core::Kline;
+    let _restore = theme::RestoreDefaultTheme;
+    let bar = |i: i64, [open, high, low, close]: [f64; 4]| Kline {
+        open_time: i * 60,
+        close_time: i * 60 + 59,
+        open,
+        high,
+        low,
+        close,
+        volume: 0.0,
+    };
+    for (name, light, width, last) in [
+        ("balance-win-light", true, 1300.0, 104.0),
+        ("balance-loss-dark", false, 1300.0, 97.0),
+        ("balance-narrow-light", true, 700.0, 104.0),
+    ] {
+        let bars = [bar(0, [103.0, 103.0, 99.5, 101.0]), bar(1, [101.0, 104.5, 96.5, last])];
+        let mut journal = sample_journal();
+        journal.settings.balance = 50_000.0;
+        let mut state = BacktestState::with_journal(journal);
+        state.follow(Some(("GOLD_PRO", 0)));
+        let run = state.run_id().unwrap();
+        for index in 0..3 {
+            let mut trade = state.journal.trades[index].clone();
+            trade.uid += 1_000_000;
+            trade.run_id = run;
+            trade.r = if last > 100.0 { [2.0, -1.0, 2.31][index] } else { [-1.0, -1.0, 0.4][index] };
+            state.journal.trades.push(trade);
+        }
+        let seen = |cut_ms: i64| Observed {
+            chart_id: 1,
+            drawing_id: 9,
+            symbol: "GOLD_PRO".into(),
+            timeframe: "1m".into(),
+            bar_ms: 60_000,
+            side: Side::Long,
+            levels: Levels { entry: 100.0, stop: 95.0, target: 110.0 },
+            cut_ms,
+            pip: 0.1,
+            frozen: false,
+        };
+        let present = [(1, "GOLD_PRO".to_owned())];
+        state.observe(Vec::new(), 0, &present, |_| Some(&bars[..]));
+        state.observe(vec![seen(-60)], 0, &present, |_| Some(&bars[..]));
+        state.observe(vec![seen(60)], 120, &present, |_| Some(&bars[..]));
+        assert!(state.account().open.is_some());
+        let mut screen = Screen::new(Vec2::new(width, 240.0));
+        screen.ctx.set_theme(if light { egui::ThemePreference::Light } else { egui::ThemePreference::Dark });
+        let mut last = None;
+        for _ in 0..3 {
+            last = Some(screen.run(vec![], |ui| window(ui, &mut state, false)));
+        }
+        screen.save(name, last.unwrap());
+    }
+}
+
 #[test]
 fn a_finding_wraps_inside_a_narrow_column() {
     use crate::backtest::insights::{Insight, Tone};
@@ -248,9 +272,9 @@ fn the_dashboard_header_fits_a_narrow_window() {
     }
     let output = output.unwrap();
     let tab = Screen::rect_of(&output, "Panoramica").expect("the tabs are drawn");
-    assert!(tab.right() <= size.x - super::panel::WIDTH, "tabs run under the panel: {tab:?}");
+    assert!(tab.right() <= size.x, "tabs run out of the window: {tab:?}");
     let span = Screen::rect_of(&output, "50 operazioni · dal 13/01/25 01:30 al 14/02/25 11:00");
     if let Some(span) = span {
-        assert!(span.right() <= size.x - super::panel::WIDTH, "{span:?}");
+        assert!(span.right() <= size.x, "{span:?}");
     }
 }

@@ -1,7 +1,7 @@
 //! Custom build: the backtest, a system of its own beside the replay.
 //!
 //! While a replay runs, every long or short position drawn on its charts is a trade: it fills,
-//! hits its stop or target, or goes to break-even by itself as the bars are revealed, the way the
+//! and hits its stop or target by itself as the bars are revealed, the way the
 //! position alerts (ENTRY, then SL or TP) do live ([`trade`]). Closed trades go to the backtest's
 //! own journal ([`journal`], a file apart from the app's database), and the dashboard
 //! ([`ui::dashboard`]) works its statistics from them ([`stats`]), by session among others
@@ -26,7 +26,7 @@ use degenview_market_core::Kline;
 use journal::{Journal, PartialRecord, Run, TradeRecord};
 use std::collections::{HashSet, VecDeque};
 use strategy::{ChecklistMark, Ticks};
-use trade::{Checkpoint, Evaluation, Levels, ManualActions, Rules, Status};
+use trade::{Checkpoint, Evaluation, Levels, ManualActions, Status};
 
 /// A position drawing as the workspace sees it this frame.
 #[derive(Clone, Debug)]
@@ -67,9 +67,6 @@ pub struct Tracked {
     /// Its chart does not show the bars up to the moment (see [`Observed::frozen`]): played
     /// again, and its buttons back, once it does.
     pub frozen: bool,
-    /// The management (break-even, partial) it plays by: the settings as they were when it was
-    /// drawn, so changing them mid-replay does not rewrite the trades already played.
-    pub rules: Rules,
     pub evaluation: Evaluation,
     /// Where it stood when it was drawn and each time its bars changed, oldest first: it is
     /// played on from the last.
@@ -92,7 +89,7 @@ pub struct Tracked {
 const RECENT_MS: i64 = 9 * 86_400_000;
 
 impl Tracked {
-    fn new(seen: &Observed, moment_ms: i64, rules: Rules) -> Self {
+    fn new(seen: &Observed, moment_ms: i64) -> Self {
         Self {
             uid: new_uid(),
             chart_id: seen.chart_id,
@@ -107,7 +104,6 @@ impl Tracked {
             cut_ms: seen.cut_ms,
             moment_ms,
             frozen: seen.frozen,
-            rules,
             evaluation: Evaluation::waiting(seen.levels),
             checkpoints: Vec::new(),
             played: None,
@@ -154,7 +150,7 @@ impl Tracked {
             return;
         };
         let evaluation =
-            trade::play(from, self.side, &self.changes, bars, self.cut_ms, &self.rules, &self.manual);
+            trade::play(from, self.side, &self.changes, bars, self.cut_ms, &self.manual);
         // Without a step back a trade never goes back (closed to open, open to waiting): bars
         // that are missing for a moment, while their history is read again, do not undo it.
         if stepped_back || progress(&evaluation.status) >= progress(&self.evaluation.status) {
@@ -243,23 +239,27 @@ fn progress(status: &Status) -> u8 {
     }
 }
 
-/// The management a trade plays by after the settings (break-even, automatic partial) were
-/// changed during the replay: `own` is what it played by so far, `current` the new settings and
-/// `status` where it stands.
-fn rules_for(status: Status, own: Rules, current: Rules) -> Rules {
-    // Chosen: every trade keeps the rules it was drawn with, so a change never rewrites a trade
-    // already played; the new settings take effect on the positions drawn after it.
-    let _ = (status, current);
-    own
-}
-
-/// What the panel or the dashboard asks of the workspace.
+/// What the balance bar asks of a trade.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Request {
-    BreakEven(u64),
     Close(u64),
     /// Close this share of the whole position now.
     Partial(u64, f64),
+}
+
+/// The simulated account in the replay running now ([`BacktestState::account`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Account {
+    /// The balance it started with.
+    pub start: f64,
+    /// The balance now, from the closed trades.
+    pub balance: f64,
+    /// How far the closed trades have taken it from its start, in %.
+    pub closed_percent: f64,
+    /// What the open trades are worth now, in money, partials included; `None` with none open.
+    pub open: Option<f64>,
+    pub trades: usize,
+    pub win_rate: Option<f64>,
 }
 
 /// A replay that ended with trades: keep them under a name, or throw them away.
@@ -295,7 +295,6 @@ pub struct BacktestState {
     fresh: bool,
     ignored: HashSet<(u64, u64)>,
     pub tracked: Vec<Tracked>,
-    pub panel: ui::panel::PanelState,
     pub dashboard: ui::dashboard::DashboardState,
     /// The checklist's ticks in this window.
     pub ticks: Ticks,
@@ -333,20 +332,12 @@ impl BacktestState {
             fresh: false,
             ignored: HashSet::new(),
             tracked: Vec::new(),
-            panel: ui::panel::PanelState::default(),
             dashboard: ui::dashboard::DashboardState::default(),
             ticks,
             editing_strategy: false,
             review: None,
             closing: VecDeque::new(),
             just_closed: Vec::new(),
-        }
-    }
-
-    fn rules(&self) -> Rules {
-        Rules {
-            break_even_r: self.journal.settings.break_even_r,
-            partial: self.journal.settings.auto_partial,
         }
     }
 
@@ -511,7 +502,6 @@ impl BacktestState {
             }
         }
         self.tracked.retain(|trade| !gone.contains(&trade.uid));
-        let current = self.rules();
         let calendar = calendar_news::all();
         let stamp = moment_ms - 1;
         for seen in kept {
@@ -519,7 +509,7 @@ impl BacktestState {
                 Some(index) => index,
                 None => {
                     // A new position: its checklist is asked for when it closes.
-                    self.tracked.push(Tracked::new(&seen, moment_ms, current));
+                    self.tracked.push(Tracked::new(&seen, moment_ms));
                     self.tracked.len() - 1
                 }
             };
@@ -530,7 +520,6 @@ impl BacktestState {
             } else {
                 trade.changes.retain(|(at, _)| *at < moment_ms);
             }
-            trade.manual.break_even_after = trade.manual.break_even_after.filter(|at| *at < moment_ms);
             trade.manual.close = trade.manual.close.filter(|(at, _)| *at < moment_ms);
             trade.manual.partials.retain(|(at, _, _)| *at < moment_ms);
             if !trade.levels().same_as(&seen.levels) {
@@ -545,7 +534,6 @@ impl BacktestState {
             trade.pip = seen.pip;
             trade.moment_ms = moment_ms;
             trade.frozen = seen.frozen;
-            trade.rules = rules_for(trade.evaluation.status, trade.rules, current);
             if seen.frozen {
                 // Played again once its chart shows the moment.
                 continue;
@@ -612,13 +600,15 @@ impl BacktestState {
 
     /// How the trades stand, for the positions drawn on chart `chart_id` showing `symbol`.
     pub fn marks_on(&self, chart_id: u64, symbol: &str) -> Vec<TradeMark> {
-        let settings = &self.journal.settings;
+        // On the balance the bar shows, so the trade's money and the bar's agree.
+        let balance = self.account().balance;
+        let risk = self.journal.settings.risk_percent;
         self.tracked
             .iter()
             .filter(|trade| {
                 trade.symbol == symbol && (trade.chart_id == chart_id || trade.drawing_id >= FIRST_ID)
             })
-            .filter_map(|trade| ui::mark::mark(trade, settings.balance, settings.risk_percent))
+            .filter_map(|trade| ui::mark::mark(trade, balance, risk))
             .collect()
     }
 
@@ -680,13 +670,29 @@ impl BacktestState {
         }
     }
 
-    /// Moves a trade's stop to its entry from the replay's moment on. Not one that is losing: a
-    /// stop at the entry would be past the price already, and close it at a loss.
-    pub fn break_even(&mut self, uid: u64) {
-        if let Some(trade) = self.tracked.iter_mut().find(|trade| trade.uid == uid && !trade.frozen)
-            && trade.evaluation.can_break_even(trade.side)
-        {
-            trade.manual.break_even_after = Some(trade.moment_ms - 1);
+    /// The simulated account in the replay running now: what the closed trades made of the starting
+    /// balance, and what the open ones are worth at the last close.
+    pub fn account(&self) -> Account {
+        let settings = &self.journal.settings;
+        let mut closed: Vec<&TradeRecord> =
+            self.run_id().map(|id| self.journal.trades_of(id).collect()).unwrap_or_default();
+        closed.sort_by_key(|trade| (trade.exit_ms, trade.uid));
+        let summary = stats::summary(&closed, settings.risk_percent);
+        let open: Vec<f64> = self
+            .tracked
+            .iter()
+            .filter(|trade| trade.evaluation.status == Status::Open)
+            .filter_map(|trade| trade.evaluation.r(trade.side))
+            .collect();
+        let balance = settings.balance * (1.0 + summary.net_percent / 100.0);
+        Account {
+            start: settings.balance,
+            balance,
+            closed_percent: summary.net_percent,
+            open: (!open.is_empty())
+                .then(|| stats::money(open.iter().sum(), balance, settings.risk_percent)),
+            trades: summary.trades,
+            win_rate: summary.win_rate,
         }
     }
 
@@ -904,8 +910,7 @@ mod tests {
     }
 
     /// A trip to a coarser timeframe shows the chart cut at an earlier open time, but the
-    /// replay's moment stays: the trade is not set back (closed to open, the person's break-even
-    /// dropped) and nothing is asked again when the replay comes back.
+    /// replay's moment stays: the trade is not set back (closed to open) and nothing is asked again when the replay comes back.
     #[test]
     fn a_coarser_timeframe_does_not_set_the_trades_back() {
         let bars = four_bars();
@@ -915,7 +920,6 @@ mod tests {
         play(&mut state, 0, vec![seen(0)], &bars);
         play(&mut state, 60, vec![seen(60)], &bars);
         let uid = state.tracked[0].uid;
-        state.break_even(uid);
         play(&mut state, 180, vec![seen(180)], &bars);
         assert_eq!(state.take_just_closed().len(), 1);
         let closed = state.tracked[0].evaluation.clone();
@@ -926,7 +930,6 @@ mod tests {
         coarse.frozen = true;
         state.observe(vec![coarse], 240, &[(1, "GOLD_PRO".to_owned())], |_| Some(&bars[..]));
         assert_eq!(state.tracked[0].evaluation, closed, "kept as it was");
-        assert!(state.tracked[0].manual.break_even_after.is_some(), "the break-even stays");
         assert!(state.journal.trades.iter().any(|trade| trade.uid == uid));
 
         // Back on the replay's bars: the same trade, closed once.
@@ -995,22 +998,6 @@ mod tests {
         assert!(state.closing_now().is_none());
     }
 
-    /// Changing the break-even setting mid-replay does not rewrite a trade already played.
-    #[test]
-    fn new_settings_do_not_rewrite_a_closed_trade() {
-        let bars = four_bars();
-        let mut state = BacktestState::with_journal(Journal::default());
-        state.follow(Some(("GOLD_PRO", 0)));
-        play(&mut state, 0, Vec::new(), &bars);
-        play(&mut state, 0, vec![seen(0)], &bars);
-        play(&mut state, 180, vec![seen(180)], &bars);
-        let before = state.journal.trades[0].clone();
-        assert_eq!(before.kind, ExitKind::Target);
-        state.journal.settings.break_even_r = Some(0.1);
-        play(&mut state, 180, vec![seen(180)], &bars);
-        assert_eq!(state.journal.trades[0], before);
-    }
-
     const MIN: i64 = 60_000;
     /// 2025-01-14 12:00 UTC.
     const NOON: i64 = 1_736_856_000_000;
@@ -1039,6 +1026,12 @@ mod tests {
             frozen,
             ..seen(0)
         }
+    }
+
+    /// [`shown`] with its stop dragged to the entry, a tick short of it as the drawing holds it.
+    fn at_entry(mut observed: Observed) -> Observed {
+        observed.levels.stop = observed.levels.entry - 0.01;
+        observed
     }
 
     fn at(state: &mut BacktestState, moment: i64, observed: Vec<Observed>, bars: &[Kline]) {
@@ -1110,7 +1103,7 @@ mod tests {
         }
     }
 
-    /// Break-even asked for at 14:00 on hourly bars: the dip of 13:10 that finer bars show was
+    /// The stop dragged to the entry at 14:00 on hourly bars: the dip of 13:10 that finer bars show was
     /// before it.
     #[test]
     fn a_break_even_by_hand_counts_from_its_moment_on_finer_bars() {
@@ -1127,26 +1120,13 @@ mod tests {
         let mut state = running();
         at(&mut state, 0, vec![shown(1, 9, 60, -60, false)], &hours);
         at(&mut state, 120, vec![shown(1, 9, 60, 60, false)], &hours);
-        let uid = state.tracked[0].uid;
-        state.break_even(uid);
-        at(&mut state, 120, vec![shown(1, 9, 60, 60, false)], &hours);
-        at(&mut state, 120, vec![shown(1, 9, 5, 115, false)], &fine);
+        at(&mut state, 120, vec![at_entry(shown(1, 9, 60, 60, false))], &hours);
+        assert!(state.tracked[0].evaluation.at_break_even, "said at once");
+        at(&mut state, 120, vec![at_entry(shown(1, 9, 5, 115, false))], &fine);
         assert_eq!(state.tracked[0].evaluation.status, Status::Open);
         assert!(state.tracked[0].evaluation.at_break_even);
-        at(&mut state, 125, vec![shown(1, 9, 5, 120, false)], &fine);
+        at(&mut state, 125, vec![at_entry(shown(1, 9, 5, 120, false))], &fine);
         assert_eq!(state.journal.trades[0].kind, ExitKind::BreakEven);
-    }
-
-    /// A losing trade has no break-even to go to: its stop would be past the price already.
-    #[test]
-    fn a_losing_trade_does_not_go_to_break_even() {
-        let hours = [timed(0, 60, [103., 103., 97., 97.])];
-        let mut state = running();
-        at(&mut state, 0, vec![shown(1, 9, 60, -60, false)], &hours);
-        at(&mut state, 60, vec![shown(1, 9, 60, 0, false)], &hours);
-        let uid = state.tracked[0].uid;
-        state.break_even(uid);
-        assert_eq!(state.tracked[0].manual.break_even_after, None);
     }
 
     /// A position shared between two charts stays one trade when the finer chart goes to a
@@ -1192,13 +1172,36 @@ mod tests {
         assert_eq!(mark(&state).text, "+1.00R  +100 $");
         assert_eq!(mark(&state).standing, Standing::Gain);
         let uid = state.tracked[0].uid;
-        state.break_even(uid);
         state.partial(uid, 0.5);
-        at(&mut state, 10, vec![shown(1, 9, 5, 5, false)], &bars);
+        at(&mut state, 10, vec![at_entry(shown(1, 9, 5, 5, false))], &bars);
         assert_eq!(mark(&state).text, "+0.50R  +50 $\nBE · chiuso 50% +50 $");
-        at(&mut state, 15, vec![shown(1, 9, 5, 10, false)], &bars);
+        at(&mut state, 15, vec![at_entry(shown(1, 9, 5, 10, false))], &bars);
         assert_eq!(mark(&state).standing, Standing::Closed);
         assert!(state.marks_on(2, "GOLD_PRO").is_empty(), "another chart's drawing 9 is not it");
+    }
+
+    /// The bar's figures: the open trade apart from the balance, which moves when it closes.
+    #[test]
+    fn the_account_moves_when_a_trade_closes() {
+        let bars = [
+            timed(0, 5, [103., 103., 99.5, 101.]),
+            timed(5, 5, [101., 105., 101., 105.]),
+            timed(10, 5, [105., 111., 105., 110.]),
+        ];
+        let mut state = running();
+        at(&mut state, 0, vec![shown(1, 9, 5, -5, false)], &bars);
+        let account = state.account();
+        assert_eq!((account.balance, account.closed_percent, account.open), (10_000.0, 0.0, None));
+        at(&mut state, 10, vec![shown(1, 9, 5, 5, false)], &bars);
+        let account = state.account();
+        assert_eq!((account.balance, account.open, account.trades), (10_000.0, Some(100.0), 0));
+        at(&mut state, 15, vec![shown(1, 9, 5, 10, false)], &bars);
+        let account = state.account();
+        assert!((account.balance - 10_200.0).abs() < 1e-6 && (account.closed_percent - 2.0).abs() < 1e-9);
+        assert_eq!((account.open, account.trades, account.win_rate), (None, 1, Some(1.0)));
+        // Another replay starts from the starting balance again.
+        state.follow(Some(("GOLD_PRO", NOON + MIN)));
+        assert_eq!(state.account().balance, 10_000.0);
     }
 
     /// The news near the bar a trade was entered on are the trade's; one that comes out later, while

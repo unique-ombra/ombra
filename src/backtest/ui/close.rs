@@ -10,6 +10,7 @@ use crate::model::forecast::position::Side;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, REGULAR, dialog, size};
 use crate::ui::theme;
+use degenview_market_core::market::custom;
 use eframe::egui::{self, Id};
 
 /// What the sheet's title says of the way `trade` closed.
@@ -35,7 +36,7 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
     };
     let mut message = format!(
         "{} {} · {} · {}",
-        trade.symbol,
+        custom::shown(&trade.symbol),
         trade.timeframe,
         side,
         super::widgets::r_text(trade.r)

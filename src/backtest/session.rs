@@ -108,21 +108,6 @@ pub fn local_hour_and_weekday(ms: i64) -> (usize, usize) {
     (local.hour() as usize, weekday)
 }
 
-/// `ms` on this Mac's clock as `09:15`, with the weekday in front (`Gio 09:15`) when it is not on
-/// the day of `today_ms`.
-pub fn local_clock(ms: i64, today_ms: i64) -> String {
-    let (Some(local), Some(today)) = (local_datetime(ms), local_datetime(today_ms)) else {
-        return String::new();
-    };
-    let time = format!("{:02}:{:02}", local.hour(), local.minute());
-    if local.date() == today.date() {
-        time
-    } else {
-        let (_, weekday) = local_hour_and_weekday(ms);
-        format!("{} {time}", WEEKDAYS[weekday])
-    }
-}
-
 /// `ms` on this Mac's clock, as `14/01/25 09:15`.
 pub fn local_text(ms: i64) -> String {
     let Some(local) = local_datetime(ms) else {
