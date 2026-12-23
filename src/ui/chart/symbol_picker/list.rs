@@ -37,6 +37,8 @@ pub struct RowState {
     /// How far the artwork is pushed in, so a lone prediction choice lines up with the artwork of
     /// the events around it.
     pub indent: f32,
+    /// Custom build: a symbol of the broker's, added from MetaTrader 5 when it is picked.
+    pub added_on_pick: bool,
 }
 
 impl RowState {
@@ -115,12 +117,15 @@ pub fn row(
         hovered: response.hovered(),
         ..RowOutput::default()
     };
-    let label = format!(
-        "{}, {}, {}",
-        result.symbol,
-        result.source.name_beside(&result.full_symbol),
-        hit_kind(result)
-    );
+    let (venue, kind) = if state.added_on_pick {
+        (tr!("MetaTrader 5"), tr!("Added on pick"))
+    } else {
+        (
+            result.source.name_beside(&result.full_symbol),
+            hit_kind(result),
+        )
+    };
+    let label = format!("{}, {venue}, {kind}", result.symbol);
     let response = crate::ui::accessibility::label(response, label);
     out.opened_menu = response.secondary_clicked();
     context_menu(ui, &response, replacing, state, &mut out);
@@ -139,8 +144,7 @@ pub fn row(
         Vec2::splat(ICON),
     );
     result_icon(ui, icon, result);
-    let venue = result.source.name_beside(&result.full_symbol);
-    venue_block(ui, rect, columns, (result.source, venue), hit_kind(result));
+    venue_block(ui, rect, columns, (result.source, venue), kind);
 
     // A prediction market's name is a sentence and a formula's is as long as its markets: each
     // takes the description's column too, and a chance stands before the exchange.

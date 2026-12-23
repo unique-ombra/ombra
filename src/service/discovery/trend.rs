@@ -20,6 +20,8 @@ const DAY_CANDLE: Timeframe = Timeframe::MINUTE_15;
 const DAY_CANDLES: u32 = 96;
 /// How long a market that gave no closes is left alone.
 const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
+/// How long a series that is on its way is left alone.
+const AWAITED_RETRY: Duration = Duration::from_secs(3);
 /// Calendar days of the watchlist's month.
 pub const MONTH_DAYS: u32 = 30;
 
@@ -182,6 +184,12 @@ impl TrendLoader {
             let due = match &slot.trend {
                 None => true,
                 Some(Trend::Ready(_)) => now.duration_since(slot.at) >= self.fresh_for(),
+                // Custom build: a series asked of MetaTrader 5 a moment ago is about to have some.
+                Some(Trend::Unavailable)
+                    if super::broker::awaited(instrument.source, &instrument.symbol).is_some() =>
+                {
+                    now.duration_since(slot.at) >= AWAITED_RETRY
+                }
                 Some(Trend::Unavailable) => now.duration_since(slot.at) >= RETRY_AFTER,
             };
             if due && !slot.reading {

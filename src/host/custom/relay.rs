@@ -27,7 +27,8 @@ const TOKEN_FILE: &str = "mt5-relay-token";
 const IDLE: Duration = Duration::from_millis(100);
 const LOOK_FOR_TERMINALS: Duration = Duration::from_secs(5);
 
-/// Asks the bridge, beside its outbox, to forget what it has sent and start again.
+/// Asks the bridge, beside its outbox, to forget what it has sent of a symbol, one code a line, or of
+/// all of them (`*`), and send it again.
 const RESYNC: &str = "degenview_resync";
 /// How soon the bridge may be asked again: sending everything takes it minutes.
 const RESYNC_AGAIN: Duration = Duration::from_secs(600);
@@ -117,8 +118,8 @@ fn run(store: &SharedStore, file: &Path, mut access: Access) {
     let mut agent = agent(port);
     let mut outboxes: Vec<PathBuf> = Vec::new();
     let mut looked: Option<Instant> = None;
-    // Per outbox: when the bridge was last asked to send everything again.
-    let mut asked: HashMap<PathBuf, Instant> = HashMap::new();
+    // Per outbox and symbol: when the bridge was last asked to send it again.
+    let mut asked: HashMap<(PathBuf, String), Instant> = HashMap::new();
     let mut noted = false;
     loop {
         if looked.is_none_or(|at| at.elapsed() >= LOOK_FOR_TERMINALS) {
@@ -131,9 +132,12 @@ fn run(store: &SharedStore, file: &Path, mut access: Access) {
         }
         let mut pause = IDLE;
         for outbox in &outboxes {
-            if access.is_new && !asked.contains_key(outbox) {
-                ask_again(outbox);
-                asked.insert(outbox.clone(), Instant::now());
+            if access.is_new {
+                let all = (outbox.clone(), "*".to_owned());
+                asked.entry(all).or_insert_with(|| {
+                    ask_again(outbox, &["*".to_owned()]);
+                    Instant::now()
+                });
             }
             let drained = drain(outbox, &|request| {
                 post(&agent, &access.token, port, request)
@@ -147,13 +151,22 @@ fn run(store: &SharedStore, file: &Path, mut access: Access) {
             match drained.then {
                 Then::Look => {}
                 Then::Wait(wait) => pause = pause.max(wait),
-                Then::Resync => {
-                    if asked
-                        .get(outbox)
-                        .is_none_or(|at| at.elapsed() >= RESYNC_AGAIN)
-                    {
-                        ask_again(outbox);
-                        asked.insert(outbox.clone(), Instant::now());
+                Then::Resync(mut codes) => {
+                    codes.retain(|code| {
+                        let known = (outbox.clone(), code.clone());
+                        let all = (outbox.clone(), "*".to_owned());
+                        let is_recent = |key| {
+                            asked
+                                .get(key)
+                                .is_some_and(|at: &Instant| at.elapsed() < RESYNC_AGAIN)
+                        };
+                        !is_recent(&known) && !is_recent(&all)
+                    });
+                    if !codes.is_empty() {
+                        ask_again(outbox, &codes);
+                        for code in codes {
+                            asked.insert((outbox.clone(), code), Instant::now());
+                        }
                     }
                 }
                 Then::Token => {
@@ -176,9 +189,9 @@ fn run(store: &SharedStore, file: &Path, mut access: Access) {
     }
 }
 
-fn ask_again(outbox: &Path) {
+fn ask_again(outbox: &Path, codes: &[String]) {
     if let Some(files) = outbox.parent() {
-        let _ = std::fs::write(files.join(RESYNC), "1");
+        let _ = std::fs::write(files.join(RESYNC), codes.join("\r\n") + "\r\n");
     }
 }
 
@@ -217,8 +230,8 @@ enum Then {
     /// Everything that waited is gone, or can be tried again at once.
     Look,
     Wait(Duration),
-    /// The app did not know a symbol.
-    Resync,
+    /// The app did not know these symbols.
+    Resync(Vec<String>),
     /// The token was refused.
     Token,
     /// Nobody answered.
@@ -266,7 +279,16 @@ fn drain(outbox: &Path, send: &dyn Fn(&Request) -> Result<u16, String>) -> Drain
                 200 | 201 => files.iter().try_for_each(std::fs::remove_file),
                 // Of no use later: the bridge sends the symbol whole when it is asked to.
                 404 => {
-                    drained.then = Then::Resync;
+                    let code = request
+                        .as_ref()
+                        .and_then(|request| request.body.get("symbol")?.as_str())
+                        .unwrap_or("*")
+                        .to_owned();
+                    match &mut drained.then {
+                        Then::Resync(codes) if codes.contains(&code) => {}
+                        Then::Resync(codes) => codes.push(code),
+                        then => *then = Then::Resync(vec![code]),
+                    }
                     files.iter().try_for_each(std::fs::remove_file)
                 }
                 429 => {
@@ -496,7 +518,7 @@ mod tests {
                 r#"POST {"observations":[{"close":4.0,"time":120},{"close":5.0,"time":180}],"symbol":"GOLD"}"#,
             ]
         );
-        assert_eq!(drained.then, Then::Resync);
+        assert_eq!(drained.then, Then::Resync(vec!["EURUSD".to_owned()]));
         assert_eq!(std::fs::read_dir(&outbox).unwrap().count(), 0);
         std::fs::remove_dir_all(outbox).unwrap();
     }

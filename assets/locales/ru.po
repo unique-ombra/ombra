@@ -16159,6 +16159,34 @@ msgid "Start"
 msgstr "Старт"
 
 #: src/ui/replay/date_sheet.rs
+msgid "Available data"
+msgstr "Доступные данные"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Open MetaTrader 5 to download what is missing."
+msgstr "Откройте MetaTrader 5, чтобы загрузить недостающие данные."
+
+#: src/ui/replay/date_sheet.rs
+msgid "Download the 5-minute bars of {year} from MetaTrader 5"
+msgstr "Загрузить 5-минутные бары за {year} год из MetaTrader 5"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Downloading from MetaTrader 5…"
+msgstr "Загрузка из MetaTrader 5…"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Downloaded"
+msgstr "Загружено"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Your broker has no 5-minute bars of {year}."
+msgstr "У вашего брокера нет 5-минутных баров за {year} год."
+
+#: src/workspace/replay.rs
+msgid "MetaTrader 5 could not be asked for the data: {error}"
+msgstr "Не удалось запросить данные у MetaTrader 5: {error}"
+
+#: src/ui/replay/date_sheet.rs
 msgid "Start Replay"
 msgstr "Начать воспроизведение"
 
@@ -27559,3 +27587,175 @@ msgstr "{name}: {offset} пипсов"
 
 msgid "No release was found."
 msgstr "Выпуск не найден."
+
+#: src/ui/chart/symbol_picker/list.rs
+msgid "Added on pick"
+msgstr "Добавится при выборе"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Your broker has more symbols that match. Open MetaTrader 5 and connect it to add them."
+msgstr "У вашего брокера есть и другие подходящие инструменты. Откройте MetaTrader 5 и подключите его, чтобы их добавить."
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "MetaTrader 5 did not answer"
+msgstr "MetaTrader 5 не ответил"
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "Open MetaTrader 5, wait until it is connected and pick the symbol again."
+msgstr "Откройте MetaTrader 5, дождитесь подключения и выберите инструмент снова."
+
+#: src/ui/chart/symbol_picker/detail/mod.rs
+msgid "Pick it and it is added from MetaTrader 5 with its history. It takes a few seconds."
+msgstr "Выберите его, и он добавится из MetaTrader 5 вместе с историей. Это займёт несколько секунд."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "MetaTrader 5 was not found: install it and log in once."
+msgstr "MetaTrader 5 не найден: установите его и один раз войдите в счёт."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "Prices come from there. Ombra connects to it by itself."
+msgstr "Цены поступают оттуда. Ombra подключается к нему сама."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "Close MetaTrader 5: Ombra opens it again with its bridge."
+msgstr "Закройте MetaTrader 5: Ombra снова откроет его со своим мостом."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "If it asks for your account, log in first and then close it."
+msgstr "Если он запрашивает счёт, сначала войдите, а затем закройте его."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "MetaTrader 5 sends no prices: check that it is logged in."
+msgstr "MetaTrader 5 не передаёт цены: проверьте, выполнен ли вход в счёт."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "If it is, drag DegenViewFileBridge from its Navigator onto a chart."
+msgstr "Если да, перетащите DegenViewFileBridge из его Навигатора на график."
+
+#: src/ui/connect/mod.rs
+msgid "Account number"
+msgstr "Номер счёта"
+
+#: src/ui/connect/mod.rs
+msgid "Close MetaTrader 5: Ombra opens it again by itself."
+msgstr "Закройте MetaTrader 5: Ombra сама откроет его снова."
+
+#: src/ui/connect/mod.rs
+msgid "Connect your prices"
+msgstr "Подключите цены"
+
+#: src/ui/connect/mod.rs
+msgid "Connecting your prices"
+msgstr "Подключение цен"
+
+#: src/ui/connect/mod.rs
+msgid "Downloading: {percent}%"
+msgstr "Загрузка: {percent}%"
+
+#: src/ui/connect/mod.rs
+msgid "Install MetaTrader 5"
+msgstr "Установка MetaTrader 5"
+
+#: src/ui/connect/mod.rs
+msgid "It can take a minute."
+msgstr "Это может занять минуту."
+
+#: src/ui/connect/mod.rs
+msgid "It goes only to MetaTrader 5, on this computer. Ombra does not keep it."
+msgstr "Он передаётся только в MetaTrader 5 на этом компьютере. Ombra его не хранит."
+
+#: src/ui/connect/mod.rs
+msgid "Leave Ombra open: it goes on by itself."
+msgstr "Не закрывайте Ombra: дальше всё произойдёт само."
+
+#: src/ui/connect/mod.rs
+msgid "Log in to your account"
+msgstr "Вход в счёт"
+
+#: src/ui/connect/mod.rs
+msgid "Look for a symbol and open it. The older candles arrive in a few minutes."
+msgstr "Найдите инструмент и откройте его. Более старые свечи появятся через несколько минут."
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 could not be downloaded. Check the internet connection and try again."
+msgstr "Не удалось загрузить MetaTrader 5. Проверьте подключение к интернету и повторите попытку."
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 could not reach the server. Check the internet connection and try again."
+msgstr "MetaTrader 5 не смог связаться с сервером. Проверьте подключение к интернету и повторите попытку."
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 did not start. Try again, or install it from your broker's website."
+msgstr "MetaTrader 5 не запустился. Повторите попытку или установите его с сайта вашего брокера."
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 is still open. Close it and try again."
+msgstr "MetaTrader 5 всё ещё открыт. Закройте его и повторите попытку."
+
+#: src/ui/connect/mod.rs
+msgid "Ombra could not write in the folder of MetaTrader 5. Restart the computer and try again."
+msgstr "Ombra не удалось записать данные в папку MetaTrader 5. Перезагрузите компьютер и повторите попытку."
+
+#: src/ui/connect/mod.rs
+msgid "Open MetaTrader 5"
+msgstr "Запуск MetaTrader 5"
+
+#: src/ui/connect/mod.rs
+msgid "Prices come from MetaTrader 5. Type the three values of your demo account and Ombra does the rest."
+msgstr "Цены поступают из MetaTrader 5. Введите три значения своего демо-счёта, остальное сделает Ombra."
+
+#: src/ui/connect/mod.rs
+msgid "Receive the prices"
+msgstr "Получение цен"
+
+#: src/ui/connect/mod.rs
+msgid "The account number has only digits."
+msgstr "Номер счёта состоит только из цифр."
+
+#: src/ui/connect/mod.rs
+msgid "The downloaded file is not signed by the makers of MetaTrader 5, so it was not opened. Try again later."
+msgstr "Загруженный файл не подписан разработчиками MetaTrader 5, поэтому он не был открыт. Повторите попытку позже."
+
+#: src/ui/connect/mod.rs
+msgid "The first ones can take a few minutes."
+msgstr "Первые могут появиться через несколько минут."
+
+#: src/ui/connect/mod.rs
+msgid "The login worked, but no prices came. Check that MetaTrader 5 is open, then try again."
+msgstr "Вход выполнен, но цены не поступили. Проверьте, что MetaTrader 5 открыт, и повторите попытку."
+
+#: src/ui/connect/mod.rs
+msgid "The login worked. Close this window and look for a symbol in the search to get its prices."
+msgstr "Вход выполнен. Закройте это окно и найдите инструмент в поиске, чтобы получить его цены."
+
+#: src/ui/connect/mod.rs
+msgid "The number or the password is not right. Check them and try again."
+msgstr "Номер или пароль неверны. Проверьте их и повторите попытку."
+
+#: src/ui/connect/mod.rs
+msgid "The server did not answer. Check that its name is right and try again."
+msgstr "Сервер не ответил. Проверьте, правильно ли указано его имя, и повторите попытку."
+
+#: src/ui/connect/mod.rs
+msgid "Type the password on one line."
+msgstr "Введите пароль одной строкой."
+
+#: src/ui/connect/mod.rs
+msgid "Type the server as your broker writes it."
+msgstr "Введите сервер так, как его указывает брокер."
+
+#: src/ui/connect/mod.rs
+msgid "When Windows asks for permission, press Yes. It takes a few minutes."
+msgstr "Когда Windows запросит разрешение, нажмите «Да». Это займёт несколько минут."
+
+#: src/ui/connect/mod.rs
+msgid "Windows did not get the permission to install MetaTrader 5. Try again and press Yes when it asks."
+msgstr "Windows не получила разрешения на установку MetaTrader 5. Повторите попытку и нажмите «Да» в ответ на запрос."
+
+#: src/ui/connect/mod.rs
+msgid "You can also paste the whole message with the three values here."
+msgstr "Сюда можно вставить и целое сообщение с тремя значениями."
+
+#: src/ui/connect/mod.rs
+msgid "Your prices are connected"
+msgstr "Цены подключены"

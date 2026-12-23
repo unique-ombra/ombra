@@ -13,6 +13,7 @@ use crate::host::paper::PaperHost;
 use crate::host::portfolio::PortfolioHost;
 use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::host::settings::{SettingsHost, SettingsHostAction};
+use crate::host::connect_prices::ConnectPrices;
 use crate::host::setup::{Outcome, SetupAssistant};
 use crate::host::snapshot::SnapshotHost;
 use crate::host::tab::window::TabWindowHost;
@@ -76,6 +77,7 @@ pub(super) struct WindowEnv {
     pub(super) session_save_error: SessionSaveError,
     pub(super) updates: UpdateHost,
     pub(super) setup: SetupAssistant,
+    pub(super) connect: ConnectPrices,
     pub(super) snapshots: SnapshotHost,
     pub(super) liquidations: crate::host::liquidation::LiquidationHost,
     pub(super) fundamentals: Option<crate::host::fundamentals::FundamentalsHost>,
@@ -227,7 +229,9 @@ fn show_window(
     if focused {
         // First, so what the app has to say (a restart, a failed save, a question from a client)
         // is drawn above it.
-        if env.setup.show(&ctx) == Some(Outcome::ImportTradingView)
+        // Custom build: the prices come before what the Setup Assistant asks, which waits.
+        if !env.connect.show(&ctx)
+            && env.setup.show(&ctx) == Some(Outcome::ImportTradingView)
             && let Ok(mut pending) = env.app_actions.lock()
         {
             pending.push(AppAction::ChooseTradingViewImport);
@@ -386,6 +390,7 @@ impl DegenViewApp {
             session_save_error: self.session.error().clone(),
             updates: self.updates.clone(),
             setup: self.setup.clone(),
+            connect: self.connect.clone(),
             snapshots: self.snapshots.clone(),
             liquidations: self.liquidations.clone(),
             fundamentals: self.fundamentals.clone(),
@@ -581,6 +586,12 @@ impl DegenViewApp {
                             }
                             ui.ctx().request_repaint();
                         }
+                        SettingsHostAction::ConnectMetaTrader => {
+                            if let Ok(mut pending) = app_actions.lock() {
+                                pending.push(AppAction::ConnectMetaTrader);
+                            }
+                            ui.ctx().request_repaint();
+                        }
                         SettingsHostAction::Restart => {
                             if let Ok(mut pending) = app_actions.lock() {
                                 pending.push(AppAction::Restart);
@@ -659,6 +670,17 @@ impl DegenViewApp {
     /// a new tab opens one for it.
     pub(super) fn open_setup_assistant(&mut self, ctx: &egui::Context) {
         self.setup.open(ctx);
+        self.raise_a_window(ctx);
+    }
+
+    /// Custom build: the sheet that connects MetaTrader 5, over a tab window.
+    pub(super) fn open_connect(&mut self, ctx: &egui::Context) {
+        self.connect.open(ctx);
+        self.raise_a_window(ctx);
+    }
+
+    /// Brings a tab window to the front, for a sheet that only the focused one draws.
+    fn raise_a_window(&mut self, ctx: &egui::Context) {
         if self.tabs.windows().focused_window().is_none() {
             self.add_tab(None);
             ctx.request_repaint();

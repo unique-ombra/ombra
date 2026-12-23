@@ -45,15 +45,43 @@ pub fn get_within(
     timeout: Duration,
     progress: &dyn Fn(u64),
 ) -> Result<Vec<u8>, DownloadError> {
-    let agent = crate::service::net::agent::for_url(url, |config| {
+    fetch(
+        &agent_for(url, timeout),
+        url,
+        max_bytes,
+        &allowed_url,
+        progress,
+    )
+}
+
+fn agent_for(url: &str, timeout: Duration) -> ureq::Agent {
+    crate::service::net::agent::for_url(url, |config| {
         config
             .timeout_global(Some(timeout))
             .http_status_as_error(false)
             .max_redirects(0)
             .max_redirects_will_error(false)
             .https_only(true)
-    });
-    fetch(&agent, url, max_bytes, &allowed_url, progress)
+    })
+}
+
+/// Custom build: a file of another publisher, over HTTPS and from `host` only, on every hop. Its
+/// size is not known beforehand: `progress` also gets what the server says it is. Who made the file
+/// is the caller's to check.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn get_from(
+    host: &str,
+    url: &str,
+    max_bytes: u64,
+    progress: &dyn Fn(u64, Option<u64>),
+) -> Result<Vec<u8>, DownloadError> {
+    fetch_sized(
+        &agent_for(url, TIMEOUT),
+        url,
+        max_bytes,
+        &|url| https_host(url).is_some_and(|found| found == host),
+        progress,
+    )
 }
 
 fn fetch(
@@ -62,6 +90,18 @@ fn fetch(
     max_bytes: u64,
     allowed: &dyn Fn(&str) -> bool,
     progress: &dyn Fn(u64),
+) -> Result<Vec<u8>, DownloadError> {
+    fetch_sized(agent, url, max_bytes, allowed, &|received, _| {
+        progress(received);
+    })
+}
+
+fn fetch_sized(
+    agent: &ureq::Agent,
+    url: &str,
+    max_bytes: u64,
+    allowed: &dyn Fn(&str) -> bool,
+    progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<Vec<u8>, DownloadError> {
     let mut url = url.to_owned();
     for _ in 0..=MAX_HOPS {
@@ -78,12 +118,13 @@ fn fetch(
             .map_err(|error| DownloadError::Network(error.to_string()))?;
         match response.status().as_u16() {
             200 => {
+                let total = response.body().content_length();
                 let reader = response
                     .body_mut()
                     .with_config()
                     .limit(max_bytes + 1)
                     .reader();
-                return read_counting(reader, progress);
+                return read_counting(reader, &|received| progress(received, total));
             }
             301 | 302 | 303 | 307 | 308 => {
                 let location = response
@@ -133,15 +174,18 @@ fn resolve(base: &str, location: &str) -> Option<String> {
 
 /// `https://github.com/…` or `https://*.githubusercontent.com/…`, no credentials, default port.
 fn allowed_url(url: &str) -> bool {
-    let Ok(uri) = url.parse::<Uri>() else {
-        return false;
-    };
+    https_host(url)
+        .is_some_and(|host| host == "github.com" || host.ends_with(".githubusercontent.com"))
+}
+
+/// The host of an `https` address without credentials, on the default port, in lower case.
+fn https_host(url: &str) -> Option<String> {
+    let uri = url.parse::<Uri>().ok()?;
     let (Some("https"), Some(authority)) = (uri.scheme_str(), uri.authority()) else {
-        return false;
+        return None;
     };
-    let host = authority.host().to_ascii_lowercase();
-    let known_host = host == "github.com" || host.ends_with(".githubusercontent.com");
-    known_host && !authority.as_str().contains('@') && authority.port_u16().is_none_or(|p| p == 443)
+    let plain = !authority.as_str().contains('@') && authority.port_u16().is_none_or(|p| p == 443);
+    plain.then(|| authority.host().to_ascii_lowercase())
 }
 
 #[cfg(test)]

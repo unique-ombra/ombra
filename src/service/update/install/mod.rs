@@ -55,6 +55,10 @@ pub fn wait_for_predecessor() -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn sync_installed_version() {}
 
+/// Passed to the relaunched binary, followed by the pid of the process it replaces.
+#[cfg(any(windows, target_os = "linux", test))]
+pub(crate) const RELAUNCH_FLAG: &str = "--relaunch-after";
+
 /// The folder next to the app where an update is downloaded, unpacked and kept until the new
 /// version has started.
 const STAGING_NAME: &str = ".DegenView-update";

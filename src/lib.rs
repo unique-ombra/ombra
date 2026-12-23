@@ -28,6 +28,7 @@ use app::DegenViewApp;
 use eframe::egui;
 
 pub use crash_report::{install_panic_hook, note as note_startup};
+pub use service::system::install_self::moved_home;
 pub use sync::transport::native::{CloudKitFactory, NativeApi};
 pub use sync::transport::{EventSink, TransportFactory};
 
@@ -67,7 +68,9 @@ pub fn run_gui_with(
         if let Err(error) = host::custom::relay::start(&store) {
             crash_report::note(&format!("MetaTrader relay not started: {error}"));
         }
-        service::metatrader::open_quietly();
+        // First: while there is an account to ask for, nothing else opens MetaTrader.
+        service::metatrader_setup::begin(host::connect_prices::is_put_off(&store));
+        service::metatrader::look_after();
     }
     // Register the system time-zone offset provider and load the saved chart time zone.
     model::timezone::set_system_offset_provider(service::system::timezone::local_utc_offset_secs);

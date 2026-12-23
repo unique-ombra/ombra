@@ -31,6 +31,7 @@ use crate::host::portfolio::PortfolioHost;
 use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::host::settings::SettingsHost;
 use crate::host::settings::forms::SharedForms;
+use crate::host::connect_prices::ConnectPrices;
 use crate::host::setup::SetupAssistant;
 use crate::host::snapshot::SnapshotHost;
 use crate::host::tab::link::TabLinkHost;
@@ -55,7 +56,7 @@ use degenview_market_core::Timeframe;
 use degenview_market_core::lock::lock;
 use eframe::egui;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn open_system_settings(pane: &str) {
     let _ = std::process::Command::new("/usr/bin/open")
@@ -83,6 +84,8 @@ enum AppAction {
     ChooseTradingViewImport,
     /// Open the Setup Assistant (Settings ▸ About), in the window the person last worked in.
     OpenSetupAssistant,
+    /// Custom build: open the sheet that connects MetaTrader 5 (Settings ▸ Data Sources).
+    ConnectMetaTrader,
     /// Open Settings on the Alpaca page.
     OpenAlpacaSettings,
     OpenSecSettings,
@@ -181,6 +184,8 @@ pub struct DegenViewApp {
     updates: UpdateHost,
     /// The Setup Assistant: asks about keys and accounts the first time, and when a step is new.
     setup: SetupAssistant,
+    /// Custom build: the sheet that connects MetaTrader 5, by itself the first time.
+    connect: ConnectPrices,
     /// Set by Settings' Restart: open the app again when it exits, so a choice that applies at
     /// startup takes effect. Cleared when the quit is called off.
     reopen_on_exit: bool,
@@ -193,6 +198,8 @@ pub struct DegenViewApp {
     session: SessionState,
     /// Present / backend prefs from Settings ▸ Graphics; applied to the surface each logic frame.
     graphics_prefs: crate::graphics::prefs::GraphicsPrefs,
+    /// Custom build: what was last said about MetaTrader 5, and when.
+    metatrader_said: Option<(crate::service::metatrader::Trouble, Instant)>,
 }
 
 impl DegenViewApp {
@@ -345,6 +352,7 @@ impl DegenViewApp {
                 }),
             )
         };
+        let connect = ConnectPrices::new(store.clone());
         let setup = SetupAssistant::new(store.clone(), forms, sync.clone(), &creation.egui_ctx);
         let actions = Arc::new(Mutex::new(Vec::new()));
         let notifier = macos_notifications::default_notifier();
@@ -487,6 +495,7 @@ impl DegenViewApp {
             check_legacy_alerts: true,
             updates,
             setup,
+            connect,
             reopen_on_exit: false,
             sync,
             script_signature: 0,
@@ -494,6 +503,7 @@ impl DegenViewApp {
             actions,
             session: SessionState::new(kept),
             graphics_prefs,
+            metatrader_said: None,
         }
     }
 }
@@ -546,6 +556,7 @@ impl eframe::App for DegenViewApp {
             self.broker_host.revision(),
         );
         self.tick_broker_notices();
+        self.tick_metatrader();
         self.tick_paper_sound();
         self.broker_host.tick_quotes();
         self.tabs.tick_links(ctx);

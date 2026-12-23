@@ -2,6 +2,7 @@
 
 use crate::i18n::tr;
 use crate::model::custom::{AuthKind, FormProblem, PageKind, Problem, Role};
+use crate::service::metatrader::Trouble;
 use crate::ui::kit::Tone;
 use degenview_data::database::DatabaseError;
 use degenview_data::decode::Format;
@@ -12,6 +13,24 @@ use degenview_data_core::{
     Classification, ConnectionState, DataKind, DefinitionError, ObservationError, SessionCalendar,
     SourceStatus,
 };
+
+/// Custom build: what to do when MetaTrader 5 sends no prices, in a line, and what goes with it.
+pub fn metatrader(trouble: Trouble) -> (&'static str, &'static str) {
+    match trouble {
+        Trouble::Missing => (
+            tr!("MetaTrader 5 was not found: install it and log in once."),
+            tr!("Prices come from there. Ombra connects to it by itself."),
+        ),
+        Trouble::WithoutBridge => (
+            tr!("Close MetaTrader 5: Ombra opens it again with its bridge."),
+            tr!("If it asks for your account, log in first and then close it."),
+        ),
+        Trouble::Silent => (
+            tr!("MetaTrader 5 sends no prices: check that it is logged in."),
+            tr!("If it is, drag DegenViewFileBridge from its Navigator onto a chart."),
+        ),
+    }
+}
 
 pub fn auth(kind: AuthKind) -> &'static str {
     match kind {

@@ -873,6 +873,10 @@ msgstr ""
 msgid "Account name"
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "Account number"
+msgstr ""
+
 #: src/ui/settings/broker_words.rs
 msgid "Account region"
 msgstr ""
@@ -1345,6 +1349,10 @@ msgstr ""
 
 #: src/pine_studio/editor/diff_view.rs
 msgid "Added lines {first}–{last}"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/list.rs
+msgid "Added on pick"
 msgstr ""
 
 #: src/ui/tradingview/done.rs
@@ -2460,6 +2468,10 @@ msgstr ""
 msgid "Available"
 msgstr ""
 
+#: src/ui/replay/date_sheet.rs
+msgid "Available data"
+msgstr ""
+
 #: src/trading/paper/stats.rs
 msgid "Available funds as a share of equity"
 msgstr ""
@@ -3288,6 +3300,7 @@ msgstr ""
 #: src/ui/broker/panel.rs
 #: src/ui/chart/settings/compare.rs
 #: src/ui/chart/settings/templates/mod.rs
+#: src/ui/connect/mod.rs
 #: src/ui/drawing/content/sheet.rs
 #: src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/templates.rs
@@ -4314,6 +4327,14 @@ msgstr ""
 msgid "Close All"
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "Close MetaTrader 5: Ombra opens it again by itself."
+msgstr ""
+
+#: src/ui/settings/data_sources/words.rs
+msgid "Close MetaTrader 5: Ombra opens it again with its bridge."
+msgstr ""
+
 #: src/ui/window/tab_bar/menu.rs
 msgid "Close Other Tabs"
 msgstr ""
@@ -4735,6 +4756,7 @@ msgstr ""
 msgid "Confirmed"
 msgstr ""
 
+#: src/ui/connect/mod.rs
 #: src/ui/settings/brokers.rs
 #: src/ui/trade/connect_list.rs
 msgid "Connect"
@@ -4752,6 +4774,7 @@ msgstr ""
 msgid "Connect Alpaca to chart US stocks and ETFs in Ombra."
 msgstr ""
 
+#: src/ui/settings/data_sources/mod.rs
 #: src/ui/settings/data_sources/push.rs
 msgid "Connect MetaTrader 5"
 msgstr ""
@@ -4786,6 +4809,10 @@ msgstr ""
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "Connect with Alpaca"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "Connect your prices"
 msgstr ""
 
 #: src/ui/fundamentals/message.rs
@@ -4831,6 +4858,10 @@ msgstr ""
 
 #: src/ui/settings/brokers.rs
 msgid "Connecting with the saved key…"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "Connecting your prices"
 msgstr ""
 
 #: src/ui/broker/panel.rs
@@ -6715,6 +6746,7 @@ msgstr ""
 
 #: src/ui/chart/settings/mod.rs
 #: src/ui/chart/settings/templates/mod.rs
+#: src/ui/connect/mod.rs
 #: src/ui/indicator_picker/footer.rs
 #: src/ui/kit/timeframe_picker/header.rs
 #: src/ui/mcp/activity.rs
@@ -6801,8 +6833,16 @@ msgstr ""
 msgid "Download image"
 msgstr ""
 
+#: src/ui/replay/date_sheet.rs
+msgid "Download the 5-minute bars of {year} from MetaTrader 5"
+msgstr ""
+
 #: src/ui/settings/data_sources/push.rs
 msgid "Download the bridge"
+msgstr ""
+
+#: src/ui/replay/date_sheet.rs
+msgid "Downloaded"
 msgstr ""
 
 #: src/ui/settings/storage.rs
@@ -6811,8 +6851,16 @@ msgid ""
 "Your charts, watchlists, portfolios, alerts and scripts are not affected."
 msgstr ""
 
+#: src/ui/replay/date_sheet.rs
+msgid "Downloading from MetaTrader 5…"
+msgstr ""
+
 #: src/service/update/install/mod.rs
 msgid "Downloading the new version…"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "Downloading: {percent}%"
 msgstr ""
 
 #: src/service/update/install/app_bundle.rs
@@ -9591,6 +9639,14 @@ msgid ""
 "bearish, inside is indecision. The lagging span is not drawn."
 msgstr ""
 
+#: src/ui/settings/data_sources/words.rs
+msgid "If it asks for your account, log in first and then close it."
+msgstr ""
+
+#: src/ui/settings/data_sources/words.rs
+msgid "If it is, drag DegenViewFileBridge from its Navigator onto a chart."
+msgstr ""
+
 #: src/ui/settings/window.rs
 msgid ""
 "If the background item is disabled or unavailable, alerts keep evaluating "
@@ -9963,6 +10019,10 @@ msgstr ""
 msgid "Inside pitchfork"
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "Install MetaTrader 5"
+msgstr ""
+
 #: src/service/tradingview/mod.rs
 msgid ""
 "Install the TradingView desktop app, sign in, and open the layouts and "
@@ -10028,8 +10088,16 @@ msgstr ""
 msgid "It appears here as a control, grouped as you set."
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "It can take a minute."
+msgstr ""
+
 #: src/trading/broker/backend.rs
 msgid "It filled before the cancel arrived."
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "It goes only to MetaTrader 5, on this computer. Ombra does not keep it."
 msgstr ""
 
 #: src/pine_studio/ai/agent.rs
@@ -10496,6 +10564,7 @@ msgid "Last {price}"
 msgstr ""
 
 #: src/app/window.rs
+#: src/ui/connect/mod.rs
 #: src/ui/settings/window.rs
 msgid "Later"
 msgstr ""
@@ -10555,6 +10624,10 @@ msgstr ""
 #: src/ui/tradingview/welcome/mod.rs
 msgid ""
 "Layouts, drawings, watchlists and scripts the TradingView app has loaded."
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "Leave Ombra open: it goes on by itself."
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/mod.rs
@@ -11200,6 +11273,10 @@ msgstr ""
 msgid "Log a message instead of stopping"
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "Log in to your account"
+msgstr ""
+
 #: src/ui/settings/data_sources/push.rs
 msgid "Log in to your account in MetaTrader 5"
 msgstr ""
@@ -11271,6 +11348,11 @@ msgstr ""
 
 #: src/ui/settings/about.rs
 msgid "Look for a newer version"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid ""
+"Look for a symbol and open it. The older candles arrive in a few minutes."
 msgstr ""
 
 #: src/ui/trade/tables.rs
@@ -11711,14 +11793,54 @@ msgstr ""
 msgid "Messages to send once connected, one a line"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/list.rs
+#: src/ui/chart/symbol_picker/mod.rs
 #: src/ui/settings/data_sources/kinds.rs
 msgid "MetaTrader 5"
+msgstr ""
+
+#: src/workspace/replay.rs
+msgid "MetaTrader 5 could not be asked for the data: {error}"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid ""
+"MetaTrader 5 could not be downloaded. Check the internet connection and try "
+"again."
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid ""
+"MetaTrader 5 could not reach the server. Check the internet connection and try"
+" again."
+msgstr ""
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "MetaTrader 5 did not answer"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid ""
+"MetaTrader 5 did not start. Try again, or install it from your broker's "
+"website."
 msgstr ""
 
 #: src/host/custom/mod.rs
 msgid ""
 "MetaTrader 5 is already set up. To connect it again, use More ▸ New token…"
 " on its card."
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 is still open. Close it and try again."
+msgstr ""
+
+#: src/ui/settings/data_sources/words.rs
+msgid "MetaTrader 5 sends no prices: check that it is logged in."
+msgstr ""
+
+#: src/ui/settings/data_sources/words.rs
+msgid "MetaTrader 5 was not found: install it and log in once."
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/request.rs
@@ -13533,6 +13655,12 @@ msgid ""
 "launches."
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid ""
+"Ombra could not write in the folder of MetaTrader 5. Restart the computer and "
+"try again."
+msgstr ""
+
 #: src/app/window.rs
 msgid ""
 "Ombra couldn’t save which tabs are open, so they may not reopen after a "
@@ -13852,6 +13980,18 @@ msgstr ""
 
 #: src/ui/tradingview/done.rs
 msgid "Open Layout"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "Open MetaTrader 5"
+msgstr ""
+
+#: src/ui/replay/date_sheet.rs
+msgid "Open MetaTrader 5 to download what is missing."
+msgstr ""
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "Open MetaTrader 5, wait until it is connected and pick the symbol again."
 msgstr ""
 
 #: src/pine_studio/drawer/figures.rs
@@ -14385,6 +14525,7 @@ msgstr ""
 msgid "Passphrase"
 msgstr ""
 
+#: src/ui/connect/mod.rs
 #: src/ui/settings/data_sources/sheet/database.rs
 #: src/ui/settings/data_sources/sheet/request.rs
 #: src/ui/settings/network/mod.rs
@@ -14663,6 +14804,12 @@ msgstr ""
 
 #: src/ui/replay/bar.rs
 msgid "Pick a start"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/detail/mod.rs
+msgid ""
+"Pick it and it is added from MetaTrader 5 with its history. It takes a few "
+"seconds."
 msgstr ""
 
 #: src/model/mcp/mod.rs
@@ -15290,6 +15437,16 @@ msgstr ""
 msgid "Prices and fees in {currency}"
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid ""
+"Prices come from MetaTrader 5. Type the three values of your demo account and "
+"Ombra does the rest."
+msgstr ""
+
+#: src/ui/settings/data_sources/words.rs
+msgid "Prices come from there. Ombra connects to it by itself."
+msgstr ""
+
 #: src/ui/portfolio/history_notice.rs
 msgid ""
 "Prices for {assets} could not be loaded, so this history leaves it out. Ombra "
@@ -15874,6 +16031,10 @@ msgstr ""
 
 #: src/ui/fundamentals/labels.rs
 msgid "Receivables"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "Receive the prices"
 msgstr ""
 
 #: src/ui/settings/data_sources/push.rs
@@ -17967,6 +18128,7 @@ msgid ""
 " hosts that skip the proxy are already looked up by your system."
 msgstr ""
 
+#: src/ui/connect/mod.rs
 #: src/ui/settings/data_sources/sheet/database.rs
 #: src/ui/settings/network/mod.rs
 msgid "Server"
@@ -19979,6 +20141,10 @@ msgid ""
 "order again."
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "The account number has only digits."
+msgstr ""
+
 #: src/ui/broker/panel.rs
 msgid "The account orders go to"
 msgstr ""
@@ -20341,6 +20507,12 @@ msgstr ""
 msgid "The download uses an unsupported zip format."
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid ""
+"The downloaded file is not signed by the makers of MetaTrader 5, so it was not"
+" opened. Try again later."
+msgstr ""
+
 #: src/ui/drawing/properties/visibility.rs
 msgid "The drawing is kept when you switch to a timeframe it is not shown on."
 msgstr ""
@@ -20373,6 +20545,10 @@ msgstr ""
 
 #: src/ui/chart/settings/appearance.rs
 msgid "The first bar shown reads 100; the rest are 100 plus their change."
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "The first ones can take a few minutes."
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -20524,6 +20700,18 @@ msgstr ""
 msgid "The literals true, false and na."
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid ""
+"The login worked, but no prices came. Check that MetaTrader 5 is open, then "
+"try again."
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid ""
+"The login worked. Close this window and look for a symbol in the search to get"
+" its prices."
+msgstr ""
+
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "The longest bar, in percent of the range's width."
 msgstr ""
@@ -20597,6 +20785,10 @@ msgstr ""
 
 #: src/model/editor_theme/roles.rs
 msgid "The number of the line the caret is on."
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "The number or the password is not right. Check them and try again."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -20976,6 +21168,10 @@ msgstr ""
 
 #: src/host/custom/mod.rs
 msgid "The server closed the connection: {reason}"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "The server did not answer. Check that its name is right and try again."
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -22240,6 +22436,7 @@ msgstr ""
 msgid "Trump"
 msgstr ""
 
+#: src/ui/connect/mod.rs
 #: src/ui/settings/about.rs
 #: src/ui/tradingview/result.rs
 msgid "Try Again"
@@ -22399,8 +22596,16 @@ msgstr ""
 msgid "Type the name of the header or parameter, or the user name."
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "Type the password on one line."
+msgstr ""
+
 #: src/ui/settings/data_sources/words.rs
 msgid "Type the seconds of silence as a whole number."
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "Type the server as your broker writes it."
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -22464,6 +22669,7 @@ msgid "Umbrella"
 msgstr ""
 
 #: src/ui/portfolio/asset_detail.rs
+#: src/ui/replay/date_sheet.rs
 #: src/ui/settings/window.rs
 msgid "Unavailable"
 msgstr ""
@@ -23555,6 +23761,10 @@ msgstr ""
 msgid "When (n = {days}): half by {median} · 90% by {p90}"
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "When Windows asks for permission, press Yes. It takes a few minutes."
+msgstr ""
+
 #: src/ui/chart/settings/templates/mod.rs
 msgid "When applying"
 msgstr ""
@@ -23694,6 +23904,12 @@ msgstr ""
 
 #: src/mcp/transport/tls_protect.rs
 msgid "Windows could not protect the TLS key (error {code})"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid ""
+"Windows did not get the permission to install MetaTrader 5. Try again and "
+"press Yes when it asks."
 msgstr ""
 
 #: src/ui/settings/network/dns.rs
@@ -23873,6 +24089,10 @@ msgstr ""
 msgid "You agreed to upload to {hosts}. Ombra asks again for any other host."
 msgstr ""
 
+#: src/ui/connect/mod.rs
+msgid "You can also paste the whole message with the three values here."
+msgstr ""
+
 #: src/model/editor_theme/theme/mod.rs
 msgid "You can keep at most {max} custom themes."
 msgstr ""
@@ -23909,6 +24129,16 @@ msgstr ""
 
 #: src/service/provider_message.rs
 msgid "Your Alpaca plan does not include this data"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid ""
+"Your broker has more symbols that match. Open MetaTrader 5 and connect it to "
+"add them."
+msgstr ""
+
+#: src/ui/replay/date_sheet.rs
+msgid "Your broker has no 5-minute bars of {year}."
 msgstr ""
 
 #: src/pine_studio/library/unsaved.rs
@@ -23972,6 +24202,10 @@ msgstr ""
 
 #: src/ui/portfolio/empty.rs
 msgid "Your portfolio at a glance"
+msgstr ""
+
+#: src/ui/connect/mod.rs
+msgid "Your prices are connected"
 msgstr ""
 
 #: src/ui/settings/alpaca_sign_in.rs

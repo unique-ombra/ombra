@@ -75,6 +75,10 @@ pub(super) fn rationed_poll(
 
 /// A replay that leaves a chart fewer bars than this has it fetch older ones.
 const REPLAY_CONTEXT: usize = 200;
+/// Custom build: more candles than a month of 5-minute bars, what one step of a download adds.
+const REWRITE_ROOM: u32 = 10_000;
+/// Custom build: how long a replay years back goes without a refresh ([`Chart::rests_in_replay`]).
+const REPLAY_REST: Duration = Duration::from_secs(60);
 
 /// One chart's runtime state: market data, fetch result, and view.
 pub(super) struct Chart {
@@ -424,6 +428,13 @@ impl Chart {
     /// however often it is asked again. Each request begins a wait of its own, so a change of
     /// market or timeframe starts afresh.
     pub(super) fn awaited_for(&self) -> Option<Duration> {
+        // Custom build: a series just asked of MetaTrader 5 is waited for until it is here.
+        if self.is_market()
+            && self.last_data_ms.is_none()
+            && let Some(waited) = service::discovery::broker::awaited(self.source, &self.symbol)
+        {
+            return Some(waited);
+        }
         (self.loading && self.last_data_ms.is_none()).then(|| self.last_fetch.elapsed())
     }
 
@@ -509,8 +520,13 @@ impl Chart {
         self.show_session_of(timeframe);
         let market = self.venue_symbol();
         self.publish_series(timeframe, Instant::now());
-        let count =
+        let mut count =
             market::history::refresh_count(source, &symbol, self.candles.len(), CANDLE_LIMIT);
+        // Custom build: a download puts more bars where there were fewer, and as many as were held
+        // would no longer reach back to where a replay stands.
+        if self.deep_history && self.is_behind_rewrite() {
+            count = count.saturating_add(REWRITE_ROOM);
+        }
         // Noted before the read, so that what arrives during it is read again.
         self.data_version = crate::service::custom::changes::version_of(source, &symbol);
         self.chart.set_market(source, &symbol, timeframe);
@@ -706,6 +722,31 @@ impl Chart {
                 != self.data_version.any
     }
 
+    /// Custom build: whether the past of the user's series on the chart was rewritten (older bars
+    /// downloaded, say) and the candles held are still those from before.
+    pub(super) fn is_behind_rewrite(&self) -> bool {
+        self.error.is_none()
+            && self.source.restates_history(&self.symbol)
+            && crate::service::custom::changes::version_of(self.source, &self.symbol).restated
+                != self.candles_restated
+    }
+
+    /// Custom build: whether a replay of the user's own series can go without the newest bars for
+    /// now: it does not show them, and each refresh reads every candle held, years of them. Not
+    /// where an alert reads this chart's candles, nor when the past was rewritten.
+    pub(super) fn rests_in_replay(&self, cut: Option<i64>) -> bool {
+        cut.is_some()
+            && self.deep_history
+            && self.source == DataSource::Custom
+            && self.error.is_none()
+            && !self.is_behind_rewrite()
+            && self.last_fetch.elapsed() < REPLAY_REST
+            && !self
+                .series_publisher
+                .as_ref()
+                .is_some_and(service::chart_series::ChartPublisher::has_readers)
+    }
+
     /// Forgets what was learnt of the history behind the candles: they are another market's or
     /// timeframe's now.
     pub(super) fn reset_history(&mut self) {
@@ -722,7 +763,7 @@ impl Chart {
         // free, and its old years are thinner than the clock says (hourly bars on a 15-minute
         // chart): the estimate below would give up on history that is there.
         if self.source == DataSource::Custom {
-            return self.candles.len() < market::history::FULL_CANDLES;
+            return self.candles.len() < market::history::OWN_CANDLES;
         }
         let gap = (oldest - cut).max(0) / timeframe.nominal_ms();
         // A market with closing hours trades a part of the clock, so it needs that much less:
@@ -824,7 +865,14 @@ impl Chart {
         // Near the oldest candle, ahead of the user once, while the scripts on the chart have
         // fewer candles than they are meant to run over, or for a replay that starts further back.
         let short_for_replay = self.replay_wants_older(timeframe, replay_cut);
-        let wanted = self.older.should_request(
+        // Custom build: a replay on the user's own series may stand further back than scrolling goes.
+        let most = if short_for_replay && self.source == DataSource::Custom {
+            market::history::OWN_CANDLES
+        } else {
+            market::history::FULL_CANDLES
+        };
+        let wanted = self.older.should_request_up_to(
+            most,
             crate::service::pages_back(self.source, timeframe),
             self.chart.near_oldest_bar()
                 || self.older.untouched()
@@ -902,18 +950,20 @@ impl Chart {
         }
     }
 
-    pub(super) fn receive_fetch(&mut self, timeframe: Timeframe) {
+    /// Takes a finished fetch. Custom build: says whether it brought a rewritten past.
+    pub(super) fn receive_fetch(&mut self, timeframe: Timeframe) -> bool {
         let Some(receiver) = &self.inbox else {
-            return;
+            return false;
         };
         let result = match receiver.try_recv() {
             Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Empty) => return false,
             Err(mpsc::TryRecvError::Disconnected) => Err(ProviderError::interrupted(self.source)),
         };
 
         self.loading = false;
         self.inbox = None;
+        let mut rewritten = false;
         match result {
             Ok(fetched) => {
                 let fetched_len = fetched.candles.len();
@@ -933,10 +983,12 @@ impl Chart {
                         CANDLE_LIMIT,
                     ) as usize,
                 );
-                let rewritten = self.data_version.restated != self.candles_restated;
+                rewritten = self.data_version.restated != self.candles_restated;
                 let refreshed =
                     market::history::refreshed(self.source, &self.candles, fresh, rewritten);
-                if refreshed.restarted {
+                // Custom build: a rewritten past may begin earlier than before, and a page asked
+                // for before it was rewritten no longer fits in front of the candles.
+                if refreshed.restarted || rewritten {
                     self.reset_history();
                 }
                 self.candles = refreshed.candles;
@@ -958,6 +1010,18 @@ impl Chart {
                 self.data_as_of_ms = self.data_as_of_ms.max(Some(self.fetch_began_ms));
                 self.note_arrival(timeframe, crate::clock::now_ms());
             }
+            // Custom build: asked of MetaTrader 5 a moment ago. Its arrival is news of the series
+            // (`has_news`), which reads it at once.
+            Err(error)
+                if self.candles.is_empty()
+                    && service::discovery::broker::is_on_its_way(
+                        self.source,
+                        &self.symbol,
+                        &error,
+                    ) =>
+            {
+                self.error = None;
+            }
             Err(error) => {
                 // The user's data was cleared or replaced by nothing: what was drawn is gone.
                 if self.source.restates_history(&self.symbol) && error.kind == ErrorKind::NoData {
@@ -967,6 +1031,7 @@ impl Chart {
                 self.error = Some(error);
             }
         }
+        rewritten
     }
 }
 
@@ -997,7 +1062,7 @@ fn replay_page(end: i64, cut: i64, timeframe: Timeframe, held: usize) -> usize {
     usize::try_from(by_clock)
         .unwrap_or(usize::MAX)
         .saturating_add(market::history::SCRIPT_DEPTH)
-        .min(market::history::FULL_CANDLES.saturating_sub(held))
+        .min(market::history::OWN_CANDLES.saturating_sub(held))
         .max(market::history::PAGE)
 }
 
@@ -1279,6 +1344,13 @@ mod tests {
         noted(&mut chart);
         refresh(&mut chart, vec![candle(2, 2.0), candle(3, 2.0)]);
         assert_eq!(open_times(&chart), vec![2, 3]);
+        // Older bars came in: a chart that had reached the start of the series asks again.
+        chart.older.arrived(0);
+        crate::service::custom::changes::note_for_test(&code, true);
+        assert!(chart.is_behind_rewrite());
+        noted(&mut chart);
+        refresh(&mut chart, vec![candle(2, 2.0), candle(3, 2.0)]);
+        assert!(!chart.is_behind_rewrite() && !chart.older.is_exhausted());
         // One that only grew keeps it, so a script on it goes on instead of starting over.
         crate::service::custom::changes::note_for_test(&code, false);
         noted(&mut chart);
@@ -1489,6 +1561,46 @@ mod tests {
     }
 
     #[test]
+    fn a_series_asked_of_metatrader_is_waited_for_and_read_when_it_arrives() {
+        use degenview_data_core::{DataKind, SymbolCode, SymbolDefinition};
+        let unknown = || ProviderError::new(DataSource::Custom, ErrorKind::UnknownSymbol);
+        let mut chart = Chart::blank(1, "CHART_ASKED", DataSource::Custom);
+        // Nobody asked for it: there is no such series, and the chart says so.
+        answer_fetch(&mut chart, Err(unknown()));
+        assert!(chart.is_unlisted() && chart.awaited_for().is_none());
+
+        chart.forget_candles();
+        crate::service::discovery::broker::expect("CHART_ASKED");
+        for error in [
+            unknown(),
+            ProviderError::new(DataSource::Custom, ErrorKind::NoData),
+        ] {
+            answer_fetch(&mut chart, Err(error));
+            assert_eq!(chart.error, None);
+            assert!(chart.awaited_for().is_some(), "it says it is loading");
+        }
+        // Another failure is one.
+        let refused = ProviderError::refused(DataSource::Custom, "no");
+        answer_fetch(&mut chart, Err(refused));
+        assert!(chart.error.is_some());
+
+        // The series is registered, and its bars come: each is news that is read at once.
+        chart.error = None;
+        chart.last_fetch = Instant::now();
+        assert!(!chart.refresh_due());
+        let code = SymbolCode::parse("CHART_ASKED").unwrap();
+        crate::service::custom::add_for_test(SymbolDefinition::new(
+            code.clone(),
+            "Asked",
+            DataKind::Candles,
+        ));
+        crate::service::custom::changes::note_for_test(&code, true);
+        assert!(chart.refresh_due());
+        answer_fetch(&mut chart, Ok(vec![candle(1, 1.0)]));
+        assert!(chart.awaited_for().is_none() && !chart.candles.is_empty());
+    }
+
+    #[test]
     fn a_chart_awaits_its_first_answer_once_for_each_series_it_is_put_on() {
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Kraken);
         assert!(chart.awaited_for().is_none(), "nothing is asked yet");
@@ -1681,7 +1793,11 @@ mod tests {
         // Never past what a chart keeps, never less than a page.
         assert_eq!(
             replay_page(end, 0, Timeframe::MINUTE_15, 500),
-            market::history::FULL_CANDLES - 500
+            200_000 + market::history::SCRIPT_DEPTH
+        );
+        assert_eq!(
+            replay_page(end, end - 2_000_000 * QUARTER, Timeframe::MINUTE_15, 500),
+            market::history::OWN_CANDLES - 500
         );
         assert_eq!(replay_page(end, end, Timeframe::MINUTE_15, 500), 5_000);
     }

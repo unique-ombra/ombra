@@ -9,6 +9,7 @@ use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 use crate::backtest::session::{Session, session_at};
 use crate::backtest::ui::widgets::{flat_button, session_color};
 use crate::clock::now_ms;
+use crate::service::metatrader_bridge::Detail;
 use crate::service::system::timezone::local_utc_offset_secs;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, sheet, size};
@@ -50,46 +51,115 @@ impl ReplayDateSheetState {
         };
         (self.display_year, self.display_month, ..) = local_fields(self.draft_ms);
     }
+
+    /// Custom build: the series begins at `earliest` now: older bars came in under the open sheet.
+    pub fn set_earliest(&mut self, earliest: Option<i64>) {
+        self.earliest = earliest.or(self.earliest);
+    }
+}
+
+/// Custom build: what is held of each year of a series MetaTrader 5 sends, and what can be
+/// downloaded of it, shown beside the calendar.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct History {
+    /// Newest first.
+    pub years: Vec<HistoryYear>,
+    /// MetaTrader 5 is open and connected: it can be asked.
+    pub ready: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HistoryYear {
+    pub year: i64,
+    /// `None` until it has been counted.
+    pub detail: Option<Detail>,
+    pub state: YearState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum YearState {
+    /// All its 5-minute bars, or not counted yet: nothing to offer.
+    Held,
+    /// Some of its 5-minute bars can be asked for.
+    Missing,
+    /// Downloading, from 0 to 1.
+    Running(f32),
+    Done,
+    /// The broker has none.
+    Unavailable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ReplayDateSheetResult {
     /// Commit: the requested start instant, UTC, in epoch milliseconds.
     Start(i64),
+    /// Custom build: ask MetaTrader 5 for the 5-minute bars of this year. The sheet stays open.
+    Download(i64),
     Cancel,
 }
 
 /// Render the sheet when `state.is_open()`. `timeline` is the loaded chart's bar open
 /// times, sorted ascending; with the series' start it bounds the picker, and it drives the snap
-/// preview.
+/// preview. With `history` a list of the years stands beside the calendar.
 pub fn show(
     ctx: &egui::Context,
     state: &mut ReplayDateSheetState,
     timeline: &[i64],
+    history: Option<&History>,
 ) -> Option<ReplayDateSheetResult> {
     if !state.open {
         return None;
     }
     let range = reachable(timeline, state.earliest);
     let mut result = None;
-    sheet::show(ctx, egui::Id::unique("start-replay"), WIDTH + 2.0 * MARGIN, |ui| {
+    let history = history.filter(|_| range.is_some());
+    let width = WIDTH + history.map_or(0.0, |_| HISTORY_GAP + HISTORY_WIDTH);
+    sheet::show(ctx, egui::Id::unique("start-replay"), width + 2.0 * MARGIN, |ui| {
         egui::Frame::new()
             .inner_margin(egui::Margin::same(MARGIN as i8))
             .show(ui, |ui| {
-                ui.set_width(WIDTH);
+                ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 header(ui, state.draft_ms, timeline);
                 ui.add_space(16.0);
                 kit::divider(ui);
                 ui.add_space(14.0);
                 if let Some((lo, hi)) = range {
-                    calendar_header(ui, state, lo, hi);
-                    ui.add_space(10.0);
-                    calendar_grid(ui, state, timeline, lo, hi);
-                    ui.add_space(12.0);
-                    kit::divider(ui);
-                    ui.add_space(12.0);
-                    time_row(ui, state, timeline, lo, hi);
+                    let day = |ui: &mut egui::Ui, state: &mut ReplayDateSheetState| {
+                        calendar_header(ui, state, lo, hi);
+                        ui.add_space(10.0);
+                        calendar_grid(ui, state, timeline, lo, hi);
+                        ui.add_space(12.0);
+                        kit::divider(ui);
+                        ui.add_space(12.0);
+                        time_row(ui, state, timeline, lo, hi);
+                    };
+                    match history {
+                        None => day(ui, state),
+                        Some(history) => {
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = HISTORY_GAP;
+                                let left = ui.vertical(|ui| {
+                                    ui.set_width(WIDTH);
+                                    day(ui, state);
+                                });
+                                // As tall as the calendar, however many years there are.
+                                let size = Vec2::new(HISTORY_WIDTH, left.response.rect.height());
+                                ui.allocate_ui_with_layout(
+                                    size,
+                                    egui::Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        ui.set_min_size(size);
+                                        if let Some(year) =
+                                            history_list(ui, state, history, (lo, hi), size.y)
+                                        {
+                                            result = Some(ReplayDateSheetResult::Download(year));
+                                        }
+                                    },
+                                );
+                            });
+                        }
+                    }
                 } else {
                     ui.label(kit::text(
                         tr!("Load a chart with data first."),
@@ -102,10 +172,19 @@ pub fn show(
                 buttons(ui, &mut result, state, timeline, range);
             });
     });
+    if history.is_some_and(|history| {
+        (history.years.iter())
+            .any(|year| year.detail.is_none() || matches!(year.state, YearState::Running(_)))
+    }) {
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+    } else if history.is_some() {
+        // What a download brought is counted, and drawn, without waiting for the pointer to move.
+        ctx.request_repaint_after(std::time::Duration::from_secs(2));
+    }
     if result.is_none() && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
         result = Some(ReplayDateSheetResult::Cancel);
     }
-    state.open = result.is_none();
+    state.open = matches!(result, None | Some(ReplayDateSheetResult::Download(_)));
     result
 }
 
@@ -114,6 +193,10 @@ pub fn show(
 /// The sheet's content, and the margin around it.
 const WIDTH: f32 = 340.0;
 const MARGIN: f32 = 20.0;
+/// Custom build: the list of years beside the calendar, and one row of it.
+const HISTORY_WIDTH: f32 = 184.0;
+const HISTORY_GAP: f32 = 20.0;
+const YEAR_ROW: f32 = 30.0;
 /// A day of the calendar.
 const CELL: Vec2 = Vec2::new(WIDTH / 7.0, 34.0);
 
@@ -185,6 +268,169 @@ fn calendar_header(ui: &mut egui::Ui, state: &mut ReplayDateSheetState, lo: i64,
         });
     });
     shift_month(state, next.clamp(first, last) - shown);
+}
+
+/// Custom build: the years, newest first, with what is held of each and a button to download what
+/// is missing. A year pressed is shown in the calendar. Returns the year to download.
+fn history_list(
+    ui: &mut egui::Ui,
+    state: &mut ReplayDateSheetState,
+    history: &History,
+    (lo, hi): (i64, i64),
+    height: f32,
+) -> Option<i64> {
+    let top = ui.cursor().top();
+    ui.label(kit::text(
+        tr!("Available data"),
+        size::SUBHEADLINE,
+        REGULAR,
+        theme::text_tertiary(),
+    ));
+    ui.add_space(6.0);
+    if !history.ready && history.years.iter().any(|year| year.state == YearState::Missing) {
+        ui.add(
+            egui::Label::new(kit::text(
+                tr!("Open MetaTrader 5 to download what is missing."),
+                size::SUBHEADLINE,
+                REGULAR,
+                theme::text_secondary(),
+            ))
+            .wrap(),
+        );
+        ui.add_space(6.0);
+    }
+    let mut asked = None;
+    let (first, last) = (local_fields(lo).0, local_fields(hi).0);
+    kit::scroll::keep_bars_visible(ui);
+    egui::ScrollArea::vertical()
+        .id_salt("replay-history")
+        .max_height((height - (ui.cursor().top() - top)).max(YEAR_ROW))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for year in &history.years {
+                let reached = (first..=last).contains(&year.year);
+                let (open, download) =
+                    year_row(ui, year, history.ready, reached, state.display_year == year.year);
+                if open {
+                    let to = month_index(year.year, state.display_month).clamp(
+                        month_index(first, local_fields(lo).1),
+                        month_index(last, local_fields(hi).1),
+                    );
+                    let shown = month_index(state.display_year, state.display_month);
+                    shift_month(state, to - shown);
+                }
+                if download {
+                    asked = Some(year.year);
+                }
+            }
+        });
+    asked
+}
+
+/// One year: whether it was pressed, and whether its download was.
+fn year_row(
+    ui: &mut egui::Ui,
+    year: &HistoryYear,
+    ready: bool,
+    reached: bool,
+    shown: bool,
+) -> (bool, bool) {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, YEAR_ROW), Sense::hover());
+    let id = ui.scope_id().with(("replay-year", year.year));
+    let sense = if reached { Sense::click() } else { Sense::hover() };
+    let row = ui.interact(rect, id, sense);
+    let row = crate::ui::accessibility::label(row, year.year.to_string());
+    if shown || (reached && row.hovered()) {
+        let strength = if shown { 0.09 } else { 0.05 };
+        ui.painter()
+            .rect_filled(rect.shrink2(Vec2::new(0.0, 1.0)), 6.0, kit::primary(strength));
+    }
+    let ink = if reached { theme::text_primary() } else { theme::text_secondary() };
+    let name = kit::galley(ui, &year.year.to_string(), size::BODY, MEDIUM, ink, width);
+    let slot = egui::Rect::from_center_size(
+        egui::pos2(rect.right() - 15.0, rect.center().y),
+        Vec2::splat(26.0),
+    );
+    let unavailable = year.state == YearState::Unavailable;
+    let none = matches!(year.detail, Some(Detail::Nothing));
+    let detail = match year.detail {
+        None => "",
+        Some(Detail::Nothing) if unavailable => tr!("Unavailable"),
+        Some(Detail::Nothing) => "\u{2014}",
+        Some(Detail::Hours) => "H1",
+        Some(Detail::Quarters) => "M15",
+        Some(Detail::Minutes) => "M5",
+    };
+    // The word takes the place of the icon, so a long translation fits.
+    let icon = !(unavailable && none);
+    // One column of them, whatever the digits of the year.
+    let left = rect.left() + 50.0;
+    let right = if icon { slot.left() } else { rect.right() - 6.0 };
+    let detail = kit::galley(
+        ui,
+        detail,
+        size::SUBHEADLINE,
+        REGULAR,
+        theme::text_tertiary(),
+        right - left,
+    );
+    let middle = rect.center().y;
+    for (galley, x) in [(name, rect.left() + 8.0), (detail, left)] {
+        let at = egui::pos2(x, middle - galley.size().y / 2.0);
+        ui.painter().galley(at, galley, ink);
+    }
+    let mut download = false;
+    let id = id.with("download");
+    match year.state {
+        YearState::Held => {}
+        YearState::Missing => {
+            let hint = if ready {
+                tr!(
+                    "Download the 5-minute bars of {year} from MetaTrader 5",
+                    year = year.year
+                )
+            } else {
+                tr!("Open MetaTrader 5 to download what is missing.").to_owned()
+            };
+            download = kit::hover_button(ui, slot, id, Icon::Download, &hint, true, ready).clicked();
+        }
+        YearState::Running(share) => {
+            let share = share.clamp(0.0, 1.0);
+            let label = kit::galley(
+                ui,
+                &format!("{}%", (share * 100.0) as u32),
+                size::SUBHEADLINE,
+                MEDIUM,
+                theme::text_secondary(),
+                f32::INFINITY,
+            );
+            let at = egui::pos2(rect.right() - 6.0 - label.size().x, middle - label.size().y / 2.0);
+            ui.painter().galley(at, label, theme::text_secondary());
+            let track = egui::Rect::from_min_max(
+                egui::pos2(rect.left() + 8.0, rect.bottom() - 4.0),
+                egui::pos2(rect.right() - 6.0, rect.bottom() - 2.0),
+            );
+            let mut done = track;
+            done.set_width(track.width() * share);
+            ui.painter().rect_filled(track, 1.0, kit::primary(0.10));
+            ui.painter().rect_filled(done, 1.0, theme::text_secondary());
+            ui.interact(slot, id, Sense::hover())
+                .on_hover_text(tr!("Downloading from MetaTrader 5…"));
+        }
+        YearState::Done => {
+            kit::hover_button(ui, slot, id, Icon::Check, tr!("Downloaded"), true, false);
+        }
+        YearState::Unavailable => {
+            let hint = tr!("Your broker has no 5-minute bars of {year}.", year = year.year);
+            if icon {
+                kit::hover_button(ui, slot, id, Icon::Minus, &hint, true, false);
+            } else {
+                row.clone().on_hover_text(hint);
+            }
+        }
+    }
+    (reached && row.clicked() && !download, download)
 }
 
 /// The days of the month. Those the market was shut on are faint: picked, they start on the bar
@@ -536,7 +782,7 @@ mod tests {
         let mut last = None;
         for _ in 0..3 {
             last = Some(screen.run(vec![], |ui| {
-                show(ui.ctx(), &mut state, &timeline);
+                show(ui.ctx(), &mut state, &timeline, None);
             }));
         }
         let rect = screen
@@ -570,7 +816,7 @@ mod tests {
             let mut last = None;
             for _ in 0..4 {
                 last = Some(screen.run(Vec::new(), |ui| {
-                    show(ui.ctx(), &mut state, &timeline);
+                    show(ui.ctx(), &mut state, &timeline, None);
                 }));
             }
             screen.save(&format!("replay-date-{name}"), last.expect("a frame"));
@@ -598,7 +844,7 @@ mod tests {
                 let mut last = None;
                 for _ in 0..4 {
                     last = Some(screen.run(Vec::new(), |ui| {
-                        show(ui.ctx(), &mut state, &timeline);
+                        show(ui.ctx(), &mut state, &timeline, None);
                     }));
                 }
                 let last = last.expect("a frame");
@@ -637,5 +883,157 @@ mod tests {
         let loaded = [from_utc(2026, 1, 5, 0, 0)];
         assert!(session_opening(&loaded, (2022, 3, 2), Session::London).is_some());
         assert!(session_opening(&loaded, (2022, 3, 5), Session::London).is_none());
+    }
+
+    fn history(ready: bool) -> History {
+        let states = [
+            (Some(Detail::Minutes), YearState::Held),
+            (Some(Detail::Quarters), YearState::Missing),
+            (Some(Detail::Hours), YearState::Running(0.43)),
+            (Some(Detail::Minutes), YearState::Done),
+            (Some(Detail::Hours), YearState::Unavailable),
+            (Some(Detail::Nothing), YearState::Unavailable),
+            (Some(Detail::Nothing), YearState::Missing),
+            (None, YearState::Held),
+        ];
+        History {
+            years: (0..12)
+                .map(|back| {
+                    let (detail, state) = states[back % states.len()];
+                    HistoryYear {
+                        year: 2023 - back as i64,
+                        detail,
+                        state,
+                    }
+                })
+                .collect(),
+            ready,
+        }
+    }
+
+    /// The years stand beside the calendar without making the sheet taller, whatever they say and
+    /// however long the words are, and their buttons do what they say.
+    #[test]
+    fn the_years_fit_beside_the_calendar_and_ask_for_what_is_missing() {
+        use crate::i18n::{Locale, with_locale};
+        use crate::ui::render_tests::{Screen, gallery_dir};
+        use crate::ui::theme::{AppTheme, RestoreDefaultTheme};
+        let _theme = RestoreDefaultTheme;
+        let timeline: Vec<i64> = (0..400)
+            .map(|bar| 1_700_000_000_000 + bar * 3_600_000)
+            .collect();
+        let height = |screen: &Screen| {
+            screen
+                .ctx
+                .memory(|memory| memory.area_rect(egui::Id::unique("start-replay")))
+                .expect("the sheet is on screen")
+                .height()
+        };
+        for (name, locale) in [("en", Locale::ENGLISH), ("pseudo", Locale::PSEUDO)] {
+            with_locale(locale, || {
+                let mut plain = None;
+                for history in [None, Some(history(true)), Some(history(false))] {
+                    for (theme_name, app_theme) in
+                        [("dark", AppTheme::Dark), ("light", AppTheme::Light)]
+                    {
+                        let mut screen = Screen::new(egui::vec2(720.0, 700.0));
+                        theme::apply(&screen.ctx, app_theme);
+                        let mut state = ReplayDateSheetState::default();
+                        state.open(&timeline, Some(1_600_000_000_000));
+                        let mut last = None;
+                        for _ in 0..4 {
+                            last = Some(screen.run(Vec::new(), |ui| {
+                                show(ui.ctx(), &mut state, &timeline, history.as_ref());
+                            }));
+                        }
+                        let last = last.expect("a frame");
+                        assert_eq!(Screen::truncated_text(&last), Vec::<String>::new(), "{name}");
+                        let tall = height(&screen);
+                        assert!(
+                            (tall - *plain.get_or_insert(tall)).abs() < 1.0,
+                            "{name}: the list makes the sheet {tall} tall, not {plain:?}"
+                        );
+                        if gallery_dir().is_some() {
+                            let ready = history.as_ref().map(|history| history.ready);
+                            screen.save(
+                                &format!("replay-years-{name}-{theme_name}-{ready:?}"),
+                                last,
+                            );
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn a_year_moves_the_calendar_and_its_icon_asks_for_the_download() {
+        use crate::ui::render_tests::Screen;
+        let timeline: Vec<i64> = (0..400)
+            .map(|bar| 1_700_000_000_000 + bar * 3_600_000)
+            .collect();
+        let click = |ready: bool, what: &str, right: bool| {
+            let mut screen = Screen::new(egui::vec2(720.0, 700.0));
+            let mut state = ReplayDateSheetState::default();
+            state.open(&timeline, Some(1_600_000_000_000));
+            let history = history(ready);
+            let mut at = None;
+            let mut last = None;
+            for _ in 0..4 {
+                last = Some(screen.run(Vec::new(), |ui| {
+                    show(ui.ctx(), &mut state, &timeline, Some(&history));
+                }));
+            }
+            for shape in &last.expect("a frame").shapes {
+                if let egui::Shape::Text(text) = &shape.shape
+                    && text.galley.text() == what
+                {
+                    at = Some(text.visual_bounding_rect().center());
+                }
+            }
+            let mut at = at.expect("the year is listed");
+            if right {
+                // The icon ends the row.
+                at.x += HISTORY_WIDTH - 60.0;
+            }
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let mut answer = None;
+            for events in [
+                vec![egui::Event::PointerMoved(at)],
+                vec![button(true)],
+                vec![button(false)],
+            ] {
+                let _ = screen.run(events, |ui| {
+                    answer = answer.or(show(ui.ctx(), &mut state, &timeline, Some(&history)));
+                });
+            }
+            assert!(state.is_open(), "neither closes the sheet");
+            (answer, state.display_year)
+        };
+        assert_eq!(click(true, "2021", false), (None, 2021));
+        assert_eq!(
+            click(true, "2022", true),
+            (Some(ReplayDateSheetResult::Download(2022)), 2022)
+        );
+        // MetaTrader is shut: there is nobody to ask.
+        assert_eq!(click(false, "2022", true).0, None);
+        // Before the series begins there is nothing to show.
+        assert_eq!(click(true, "2017", false), (None, 2022));
+    }
+
+    #[test]
+    fn a_start_read_again_reaches_the_bars_downloaded_meanwhile() {
+        let mut state = ReplayDateSheetState::default();
+        state.open(&[5_000, 6_000], Some(4_000));
+        state.set_earliest(Some(1_000));
+        assert_eq!(reachable(&[5_000, 6_000], state.earliest), Some((1_000, 6_000)));
+        // A read that failed takes nothing back.
+        state.set_earliest(None);
+        assert_eq!(state.earliest, Some(1_000));
     }
 }

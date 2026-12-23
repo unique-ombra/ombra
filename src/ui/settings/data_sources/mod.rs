@@ -16,6 +16,7 @@ pub use sheet::{From, Sheet, Step};
 
 use crate::i18n::{tr, tr_n};
 use crate::model::custom::Draft;
+use crate::service::metatrader;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, size, time_text};
 use crate::ui::settings::card::StatusMessage;
@@ -100,6 +101,8 @@ pub struct Input {
     /// Filled while [`State::detail`] names a source.
     pub detail: Option<DetailInput>,
     pub now_ms: i64,
+    /// Custom build: MetaTrader 5 is installed and logged in to by the app, as on Windows.
+    pub connects_metatrader: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -123,6 +126,8 @@ pub enum Action {
     AddPush,
     /// Add a push source for the MetaTrader 5 bridge and open the sheet that connects it.
     AddMetaTrader,
+    /// Custom build: open the sheet that installs MetaTrader 5 and logs in to it.
+    ConnectMetaTrader,
     EditPush(String),
     /// Replace a push source's token with a new one.
     NewToken(String),
@@ -156,6 +161,16 @@ pub struct State {
 }
 
 pub fn body(ui: &mut egui::Ui, state: &mut State, input: &Input, actions: &mut Vec<Action>) {
+    if let Some(trouble) = metatrader::trouble() {
+        metatrader_notice(ui, trouble);
+    }
+    if input.connects_metatrader && state.detail.is_none() {
+        let label = tr!("Connect MetaTrader 5");
+        if kit::push_button(ui, Some(Icon::BarChart), label, true).clicked() {
+            actions.push(Action::ConnectMetaTrader);
+        }
+        ui.add_space(12.0);
+    }
     if let Some(shown) = &input.detail
         && state.detail.is_some()
     {
@@ -177,6 +192,24 @@ pub fn body(ui: &mut egui::Ui, state: &mut State, input: &Input, actions: &mut V
     confirm(ui.ctx(), state, input, actions);
     sheet::show(ui.ctx(), state, actions);
     push::show(ui.ctx(), state, input, actions);
+}
+
+/// Custom build: MetaTrader 5 is opened and connected by the app; this says what only the person
+/// can do.
+fn metatrader_notice(ui: &mut egui::Ui, trouble: metatrader::Trouble) {
+    let (title, detail) = words::metatrader(trouble);
+    kit::notice_card(
+        ui,
+        Icon::TriangleFill,
+        kit::ORANGE,
+        title,
+        Some(detail),
+        None,
+    );
+    ui.add_space(10.0);
+    // It goes by itself once the prices come.
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_secs(1));
 }
 
 fn add_button(ui: &mut egui::Ui, state: &mut State, actions: &mut Vec<Action>) -> f32 {

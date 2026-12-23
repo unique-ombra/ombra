@@ -211,6 +211,15 @@ impl ObservationStore for Announcing {
         self.0.coverage(code)
     }
 
+    fn density(
+        &self,
+        code: &SymbolCode,
+        edges: &[i64],
+        step_ms: i64,
+    ) -> Result<Vec<(u64, u64)>, StoreError> {
+        self.0.density(code, edges, step_ms)
+    }
+
     fn revision(&self, code: &SymbolCode) -> Result<u64, StoreError> {
         self.0.revision(code)
     }

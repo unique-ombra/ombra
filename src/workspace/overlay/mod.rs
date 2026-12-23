@@ -802,6 +802,18 @@ fn receive_fetch(series: &mut Series, timeframe: Timeframe, now: Instant) -> boo
             series.retry_at = None;
             series.unlisted = false;
         }
+        // Custom build: asked of MetaTrader 5 a moment ago, so not an error yet.
+        Err(error)
+            if series.candles.is_empty()
+                && crate::service::discovery::broker::is_on_its_way(
+                    series.instrument.source,
+                    &series.instrument.symbol,
+                    &error,
+                ) =>
+        {
+            series.status = OverlayStatus::Loading;
+            series.retry_at = None;
+        }
         // No candle of the source reaches this timeframe: asking again would change nothing, so
         // the overlay waits for another timeframe (`reset`) instead of being retried.
         Err(error) if error.is_unsupported_interval() => {

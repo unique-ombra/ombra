@@ -72,6 +72,7 @@ pub use field::{
     FIELD_HEIGHT, field, field_frame, field_hint, field_title, input_frame, plain_field,
     search_field,
 };
+pub(crate) use field::field_id;
 pub use form::{
     STEPPER_SIZE, Segment, StepDirection, color_well, paint_switch, segmented, segmented_filling,
     segments, segments_filling, segments_width, stepper, stepper_arrows, switch, switch_row,

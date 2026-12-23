@@ -4,6 +4,10 @@
 fn main() {
     // Before anything else: a panic in a build with no console is otherwise invisible.
     degenview::install_panic_hook(|message| show_error("Ombra stopped unexpectedly", message));
+    // Custom build: started from Downloads, it installs itself and this first copy ends here.
+    if degenview::moved_home() {
+        return;
+    }
     // Custom build: open MetaTrader 5 (with the DegenView bridge) alongside, so prices flow.
     start_metatrader();
     if let Err(error) = degenview::run_gui_with(icloud()) {

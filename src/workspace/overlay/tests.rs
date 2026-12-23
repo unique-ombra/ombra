@@ -814,3 +814,30 @@ fn a_formula_is_asked_as_often_as_its_markets_can_be() {
     );
     assert_eq!(retry_after(formula, two_paced), SLOW_RETRY_AFTER);
 }
+
+/// Custom build: compared the moment it is asked of MetaTrader 5, before its series is there.
+#[test]
+fn a_series_on_its_way_from_metatrader_loads_instead_of_failing() {
+    let (mut hub, fake) = hub();
+    let now = Instant::now();
+    let asked = InstrumentId::new(DataSource::Custom, "OVERLAY_ASKED");
+    let mut list = OverlayList::new();
+    list.add(&market("BTCUSDT"), asked.clone(), None);
+    crate::service::discovery::broker::expect("OVERLAY_ASKED");
+    let unknown = ProviderError::new(DataSource::Custom, ErrorKind::UnknownSymbol);
+    fake.answer("OVERLAY_ASKED", Err(unknown));
+    frame(&mut hub, 1, &list, now);
+    fake.run_jobs();
+    frame(&mut hub, 1, &list, now);
+    let feed = hub.feed(&asked, Timeframe::HOUR_1).unwrap();
+    assert_eq!(feed.status, OverlayStatus::Loading);
+
+    fake.answer("OVERLAY_ASKED", Ok(vec![candle(10 * HOUR, 1.0)]));
+    let code = degenview_data_core::SymbolCode::parse("OVERLAY_ASKED").unwrap();
+    crate::service::custom::changes::note_for_test(&code, true);
+    frame(&mut hub, 1, &list, now);
+    fake.run_jobs();
+    frame(&mut hub, 1, &list, now);
+    let feed = hub.feed(&asked, Timeframe::HOUR_1).unwrap();
+    assert_eq!((feed.status, feed.candles.len()), (OverlayStatus::Ready, 1));
+}

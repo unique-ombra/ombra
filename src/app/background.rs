@@ -1,10 +1,12 @@
 use super::DegenViewApp;
 use super::tabs::TabContent;
 use crate::service::alert::macos_notifications;
+use crate::service::metatrader::{self, Trouble};
 use crate::service::sound::SystemSounder;
+use crate::ui::settings::data_sources::words;
 use eframe::egui;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 impl DegenViewApp {
     /// Keeps quotes coming for the market each chart tab shows, and repaints the tab windows
@@ -55,6 +57,33 @@ impl DegenViewApp {
                 },
                 |_, _| {},
             );
+        }
+    }
+
+    /// Custom build: says at the foot of the focused tab what keeps MetaTrader 5 from sending
+    /// prices, when it changes and once a minute while something is to be done there. The same
+    /// words stay in Settings ▸ Data Sources.
+    pub(super) fn tick_metatrader(&mut self) {
+        let trouble = metatrader::trouble();
+        let is_said = self.metatrader_said.is_some_and(|(said, at)| {
+            Some(said) == trouble
+                && (said == Trouble::Missing || at.elapsed() < Duration::from_secs(60))
+        });
+        if is_said {
+            return;
+        }
+        self.metatrader_said = trouble.map(|trouble| (trouble, Instant::now()));
+        let Some(trouble) = trouble else {
+            return;
+        };
+        let focused = self.tabs.focused_tab();
+        for slot in self.tabs.slots() {
+            if slot.id() == focused
+                && let Ok(mut content) = slot.content.lock()
+                && let TabContent::Chart(workspace) = &mut *content
+            {
+                workspace.announce(words::metatrader(trouble).0, true);
+            }
         }
     }
 

@@ -4,57 +4,29 @@
 
 Grafici, disegni, alert, indicatori Pine e replay, con i prezzi del tuo MetaTrader 5.
 
-## La prima versione arriva a breve
+## [⬇ Scarica Ombra.exe](https://github.com/unique-ombra/ombra/releases/latest/download/Ombra.exe)
 
-Serve Windows 10 o 11 a 64 bit. Non servono account GitHub né installazioni.
+Serve Windows 10 o 11 a 64 bit. Non serve un account GitHub.
 
 ---
 
-## Guida: dal download al primo grafico
+## Come si comincia
 
-Ti servono i dati del conto demo: **numero, password e server**. Te li dà chi ti ha passato questa pagina. Non scriverli mai qui su GitHub.
+Tieni pronti i tre dati del conto demo: **numero, password e server**. Te li dà chi ti ha passato questa pagina. Non scriverli mai qui su GitHub.
 
-### 1. Scarica ed estrai
+1. **Scarica** [Ombra.exe](https://github.com/unique-ombra/ombra/releases/latest/download/Ombra.exe).
+2. **Aprilo.** Windows può dire "PC protetto da Windows", perché l'app non ha una firma a pagamento: premi **Ulteriori informazioni > Esegui comunque** solo se ti fidi di chi ti ha dato il link.
+3. **Scrivi i tre dati del conto** nella finestra che si apre e premi **Connect**. Se li hai in un messaggio, copialo e incollalo: i campi si riempiono da soli.
 
-1. Premi il link **Scarica Ombra per Windows** qui sopra.
-2. Apri la cartella Download, tasto destro su `Ombra-Windows.zip` e scegli **Estrai tutto**.
-3. Metti la cartella estratta dove vuoi tenerla, per esempio in Documenti. Non metterla in `C:\Programmi`: lì Ombra non riesce ad aggiornarsi.
+Al resto pensa Ombra: installa MetaTrader 5 se non c'è, entra nel conto e riceve i prezzi. Quando Windows chiede il permesso di installare, premi **Sì**. Ci vogliono alcuni minuti.
 
-> Non aprire i file da dentro lo zip: prima estraili.
+Ombra si mette da sola al suo posto e crea un'icona sul desktop: dalla volta dopo apri quella. MetaTrader 5 resta ridotto nella barra in basso: lascialo aperto, i prezzi arrivano da lì. Ombra lo usa solo per leggere i dati: non apre e non chiude operazioni.
 
-### 2. Prepara MetaTrader 5
+## Cosa puoi fare
 
-1. Installa MetaTrader 5 dal sito del broker del conto demo e aprilo.
-2. Vai su **File > Accedi al conto di trading** (*Login to Trade Account*) e inserisci numero, password e server.
-3. In basso a destra devono comparire dei numeri di traffico, non "Nessuna connessione".
-4. Vai su **Strumenti > Opzioni > Grafici** (*Tools > Options > Charts*) e in **Max barre nel grafico** metti `150000`. Serve per avere lo storico lungo.
-5. Chiudi MetaTrader 5.
-
-### 3. Installa il ponte
-
-Il ponte è un piccolo programma per MetaTrader che passa i prezzi a Ombra. Non apre e non chiude operazioni.
-
-1. Nella cartella di Ombra fai doppio clic su **Installa ponte MT5.bat**.
-2. Deve comparire **Fatto**. Premi un tasto per chiudere.
-
-### 4. Accendi il ponte
-
-1. Riapri MetaTrader 5.
-2. Apri il **Navigatore** con `Ctrl+N`.
-3. Sotto **Expert Advisors** trova **DegenViewFileBridge** e trascinalo su un grafico qualsiasi.
-4. Premi **OK**. In alto a sinistra sul grafico compare la scritta `DegenViewFileBridge`.
-
-Si fa una volta sola: MetaTrader se lo ricorda. **Algo Trading** può restare spento.
-
-### 5. Apri Ombra
-
-1. Fai doppio clic su **Ombra.exe**.
-2. Il collegamento è automatico: non c'è nessun codice da copiare.
-3. Cerca un simbolo, per esempio `EURUSD_PRO` o `GOLD_PRO`, e aprilo.
-
-La prima volta lo storico arriva un simbolo alla volta: lascia aperti Ombra e MetaTrader e aspetta.
-
-**Dalla volta dopo basta aprire Ombra.** MetaTrader si apre da solo, ridotto nella barra delle applicazioni. Lascialo aperto: i prezzi arrivano da lì.
+- **Aggiungere una coppia**: scrivi il nome nella ricerca, per esempio `EURJPY`, e scegli quella di MetaTrader 5.
+- **Scaricare gli anni vecchi**: nel calendario del replay premi l'icona di download accanto all'anno. Arrivano le candele da 5 minuti in su, fin dove le ha il broker.
+- **Restare aggiornato**: quando c'è una versione nuova compare un pulsante in alto. Premilo e riavvia: grafici e disegni restano.
 
 ---
 
@@ -62,18 +34,19 @@ La prima volta lo storico arriva un simbolo alla volta: lascia aperti Ombra e Me
 
 | Cosa vedi | Cosa fare |
 |---|---|
-| **"PC protetto da Windows"** | Ombra non ha una firma a pagamento, quindi Windows non ne riconosce l'autore. Se hai scaricato lo zip da questa pagina e ti fidi di chi te l'ha data: **Ulteriori informazioni > Esegui comunque**. Se l'antivirus segnala un virus, fermati e avvisa chi ti ha dato l'app. |
-| **"MetaTrader 5 non trovato"** al passo 3 | Apri MetaTrader 5 almeno una volta, chiudilo e riprova. |
-| **Il ponte non c'è nel Navigatore** | Tasto destro su Expert Advisors > **Aggiorna**, oppure riavvia MetaTrader. |
-| **Nessun simbolo `_PRO` in Ombra** | Controlla che la scritta del ponte sia sul grafico e che MetaTrader sia connesso. |
-| **Usi un altro broker** | I simboli che finiscono in `.pro` esistono solo su alcuni broker. Nelle impostazioni del ponte cambia l'elenco in `InpWatchlist`. |
+| **L'antivirus segnala un virus** | Fermati e avvisa chi ti ha dato l'app. |
+| **Il numero o la password non sono giusti** | Ricontrollali e riprova. Copia e incolla evita gli errori. |
+| **Ombra chiede di chiudere MetaTrader 5** | Era già aperto. Chiudilo: Ombra lo riapre da sola. |
+| **Hai chiuso la finestra dei tre dati** | La ritrovi in **Settings > Data Sources > Connect MetaTrader 5**. |
+| **L'installazione di MetaTrader 5 non riesce** | Fallo a mano: installa MetaTrader 5 dal sito del broker, aprilo, scegli **File > Accedi al conto di trading**, scrivi i tre dati e fai salvare la password. Poi chiudilo e riapri Ombra. |
+| **Sei nel conto ma non arrivano prezzi** | Chiudi Ombra e MetaTrader 5, poi apri solo MetaTrader 5. Premi `Ctrl+N`, sotto **Expert Advisors** trascina **DegenViewFileBridge** su un grafico e premi **OK**. Lascia aperto MetaTrader 5 e apri Ombra. |
+| **Le candele sono spostate di una o più ore** | L'orologio del tuo broker è diverso. Trascina **DegenViewFileBridge** su un grafico come sopra e, prima di premere OK, cambia `InpStandardHours`: sono le ore di anticipo del broker su UTC in inverno. |
+| **Un anno non si scarica** | Il broker non ha candele da 5 minuti così vecchie. |
 | **Ombra non si apre** | Manda a chi ti ha dato l'app il file `%APPDATA%\es.nico.degenview\startup.log`. |
 
-## Aggiornamenti
+## La tua password
 
-Ombra controlla da sola se c'è una versione nuova. Quando c'è, in alto nella finestra compare un pulsante: premilo, poi riavvia. Grafici, disegni e impostazioni restano.
-
-Ogni aggiornamento è firmato: Ombra rifiuta quelli che non vengono da questo progetto.
+La password del conto va solo a MetaTrader 5, sul tuo computer, che la conserva per rientrare da solo. Ombra non la salva e non la manda a nessuno: la scrive in un file che MetaTrader 5 legge all'avvio e lo cancella appena finito, al massimo dopo un minuto e mezzo. Se il computer si spegne nel mezzo, lo cancella alla prossima apertura.
 
 ## Licenza
 

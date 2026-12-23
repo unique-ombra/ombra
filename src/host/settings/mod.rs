@@ -25,6 +25,7 @@ use crate::service::work_queue::{self, Pending};
 use crate::store::Store;
 use crate::store::frame_cache::ChangeCached;
 use crate::ui::settings::card::StatusMessage;
+use crate::ui::settings::data_sources::Action as DataSourcesAction;
 use crate::ui::settings::forms::{FormInputs, KeyForms};
 use crate::ui::settings::graphics::GraphicsAction;
 use crate::ui::settings::network::NetworkAction;
@@ -52,6 +53,8 @@ pub enum SettingsHostAction {
     QuitForUpdate,
     /// The About page's Setup Assistant row: the app opens the assistant over a tab window.
     OpenSetupAssistant,
+    /// Custom build: the Data Sources page's "Connect MetaTrader 5".
+    ConnectMetaTrader,
     /// Quit and open the app again, for a choice that only applies at startup (the language).
     Restart,
     /// Graphics prefs were saved; the app applies the surface on its next frame.
@@ -332,6 +335,9 @@ impl SettingsHost {
                 }
                 SettingsAction::Storage(action) => self.apply_storage(action, ctx),
                 SettingsAction::Tiingo(action) => self.apply_tiingo(action, store, ctx),
+                SettingsAction::DataSources(DataSourcesAction::ConnectMetaTrader) => {
+                    out.push(SettingsHostAction::ConnectMetaTrader);
+                }
                 SettingsAction::DataSources(action) => {
                     self.data_sources
                         .apply(action, ctx, store, &mut self.state.data_sources);

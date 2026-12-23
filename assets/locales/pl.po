@@ -17926,6 +17926,34 @@ msgid "Start"
 msgstr "Start"
 
 #: src/ui/replay/date_sheet.rs
+msgid "Available data"
+msgstr "Dostępne dane"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Open MetaTrader 5 to download what is missing."
+msgstr "Otwórz MetaTrader 5, aby pobrać brakujące dane."
+
+#: src/ui/replay/date_sheet.rs
+msgid "Download the 5-minute bars of {year} from MetaTrader 5"
+msgstr "Pobierz świece 5-minutowe z {year} r. z MetaTrader 5"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Downloading from MetaTrader 5…"
+msgstr "Pobieranie z MetaTrader 5…"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Downloaded"
+msgstr "Pobrano"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Your broker has no 5-minute bars of {year}."
+msgstr "Twój broker nie ma świec 5-minutowych z {year} r."
+
+#: src/workspace/replay.rs
+msgid "MetaTrader 5 could not be asked for the data: {error}"
+msgstr "Nie udało się poprosić MetaTrader 5 o dane: {error}"
+
+#: src/ui/replay/date_sheet.rs
 msgid "Start Replay"
 msgstr "Rozpocznij odtwarzanie"
 
@@ -28460,3 +28488,175 @@ msgstr "{name}: {offset} pipsów"
 
 msgid "No release was found."
 msgstr "Nie znaleziono żadnego wydania."
+
+#: src/ui/chart/symbol_picker/list.rs
+msgid "Added on pick"
+msgstr "Dodawany po wyborze"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Your broker has more symbols that match. Open MetaTrader 5 and connect it to add them."
+msgstr "Twój broker ma więcej pasujących symboli. Otwórz MetaTrader 5 i połącz go, aby je dodać."
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "MetaTrader 5 did not answer"
+msgstr "MetaTrader 5 nie odpowiedział"
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "Open MetaTrader 5, wait until it is connected and pick the symbol again."
+msgstr "Otwórz MetaTrader 5, poczekaj na połączenie i wybierz symbol ponownie."
+
+#: src/ui/chart/symbol_picker/detail/mod.rs
+msgid "Pick it and it is added from MetaTrader 5 with its history. It takes a few seconds."
+msgstr "Wybierz go, a zostanie dodany z MetaTrader 5 wraz z historią. Zajmie to kilka sekund."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "MetaTrader 5 was not found: install it and log in once."
+msgstr "Nie znaleziono MetaTrader 5: zainstaluj go i zaloguj się raz."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "Prices come from there. Ombra connects to it by itself."
+msgstr "Stamtąd pochodzą ceny. Ombra łączy się z nim sama."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "Close MetaTrader 5: Ombra opens it again with its bridge."
+msgstr "Zamknij MetaTrader 5: Ombra otworzy go ponownie ze swoim mostem."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "If it asks for your account, log in first and then close it."
+msgstr "Jeśli prosi o konto, najpierw się zaloguj, a potem go zamknij."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "MetaTrader 5 sends no prices: check that it is logged in."
+msgstr "MetaTrader 5 nie wysyła cen: sprawdź, czy jest zalogowany."
+
+#: src/ui/settings/data_sources/words.rs
+msgid "If it is, drag DegenViewFileBridge from its Navigator onto a chart."
+msgstr "Jeśli tak, przeciągnij DegenViewFileBridge z jego Nawigatora na wykres."
+
+#: src/ui/connect/mod.rs
+msgid "Account number"
+msgstr "Numer konta"
+
+#: src/ui/connect/mod.rs
+msgid "Close MetaTrader 5: Ombra opens it again by itself."
+msgstr "Zamknij MetaTrader 5: Ombra sama otworzy go ponownie."
+
+#: src/ui/connect/mod.rs
+msgid "Connect your prices"
+msgstr "Połącz swoje ceny"
+
+#: src/ui/connect/mod.rs
+msgid "Connecting your prices"
+msgstr "Łączenie cen"
+
+#: src/ui/connect/mod.rs
+msgid "Downloading: {percent}%"
+msgstr "Pobieranie: {percent}%"
+
+#: src/ui/connect/mod.rs
+msgid "Install MetaTrader 5"
+msgstr "Instalacja MetaTrader 5"
+
+#: src/ui/connect/mod.rs
+msgid "It can take a minute."
+msgstr "Może to potrwać minutę."
+
+#: src/ui/connect/mod.rs
+msgid "It goes only to MetaTrader 5, on this computer. Ombra does not keep it."
+msgstr "Trafia tylko do MetaTrader 5 na tym komputerze. Ombra go nie zapisuje."
+
+#: src/ui/connect/mod.rs
+msgid "Leave Ombra open: it goes on by itself."
+msgstr "Pozostaw Ombrę otwartą: reszta zrobi się sama."
+
+#: src/ui/connect/mod.rs
+msgid "Log in to your account"
+msgstr "Logowanie na konto"
+
+#: src/ui/connect/mod.rs
+msgid "Look for a symbol and open it. The older candles arrive in a few minutes."
+msgstr "Wyszukaj symbol i otwórz go. Starsze świece pojawią się za kilka minut."
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 could not be downloaded. Check the internet connection and try again."
+msgstr "Nie udało się pobrać MetaTrader 5. Sprawdź połączenie z internetem i spróbuj ponownie."
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 could not reach the server. Check the internet connection and try again."
+msgstr "MetaTrader 5 nie mógł połączyć się z serwerem. Sprawdź połączenie z internetem i spróbuj ponownie."
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 did not start. Try again, or install it from your broker's website."
+msgstr "MetaTrader 5 nie uruchomił się. Spróbuj ponownie lub zainstaluj go ze strony swojego brokera."
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 is still open. Close it and try again."
+msgstr "MetaTrader 5 jest nadal otwarty. Zamknij go i spróbuj ponownie."
+
+#: src/ui/connect/mod.rs
+msgid "Ombra could not write in the folder of MetaTrader 5. Restart the computer and try again."
+msgstr "Ombra nie mogła zapisać plików w folderze MetaTrader 5. Uruchom komputer ponownie i spróbuj jeszcze raz."
+
+#: src/ui/connect/mod.rs
+msgid "Open MetaTrader 5"
+msgstr "Otwarcie MetaTrader 5"
+
+#: src/ui/connect/mod.rs
+msgid "Prices come from MetaTrader 5. Type the three values of your demo account and Ombra does the rest."
+msgstr "Ceny pochodzą z MetaTrader 5. Wpisz trzy dane swojego konta demo, a Ombra zrobi resztę."
+
+#: src/ui/connect/mod.rs
+msgid "Receive the prices"
+msgstr "Odbieranie cen"
+
+#: src/ui/connect/mod.rs
+msgid "The account number has only digits."
+msgstr "Numer konta składa się tylko z cyfr."
+
+#: src/ui/connect/mod.rs
+msgid "The downloaded file is not signed by the makers of MetaTrader 5, so it was not opened. Try again later."
+msgstr "Pobrany plik nie jest podpisany przez twórców MetaTrader 5, dlatego nie został otwarty. Spróbuj ponownie później."
+
+#: src/ui/connect/mod.rs
+msgid "The first ones can take a few minutes."
+msgstr "Pierwsze mogą pojawić się po kilku minutach."
+
+#: src/ui/connect/mod.rs
+msgid "The login worked, but no prices came. Check that MetaTrader 5 is open, then try again."
+msgstr "Logowanie się powiodło, ale ceny nie dotarły. Sprawdź, czy MetaTrader 5 jest otwarty, i spróbuj ponownie."
+
+#: src/ui/connect/mod.rs
+msgid "The login worked. Close this window and look for a symbol in the search to get its prices."
+msgstr "Logowanie się powiodło. Zamknij to okno i wyszukaj symbol, aby otrzymać jego ceny."
+
+#: src/ui/connect/mod.rs
+msgid "The number or the password is not right. Check them and try again."
+msgstr "Numer lub hasło są nieprawidłowe. Sprawdź je i spróbuj ponownie."
+
+#: src/ui/connect/mod.rs
+msgid "The server did not answer. Check that its name is right and try again."
+msgstr "Serwer nie odpowiedział. Sprawdź, czy jego nazwa jest prawidłowa, i spróbuj ponownie."
+
+#: src/ui/connect/mod.rs
+msgid "Type the password on one line."
+msgstr "Wpisz hasło w jednym wierszu."
+
+#: src/ui/connect/mod.rs
+msgid "Type the server as your broker writes it."
+msgstr "Wpisz serwer tak, jak podaje go broker."
+
+#: src/ui/connect/mod.rs
+msgid "When Windows asks for permission, press Yes. It takes a few minutes."
+msgstr "Gdy Windows poprosi o zgodę, naciśnij Tak. Zajmie to kilka minut."
+
+#: src/ui/connect/mod.rs
+msgid "Windows did not get the permission to install MetaTrader 5. Try again and press Yes when it asks."
+msgstr "Windows nie otrzymał zgody na instalację MetaTrader 5. Spróbuj ponownie i naciśnij Tak, gdy o to zapyta."
+
+#: src/ui/connect/mod.rs
+msgid "You can also paste the whole message with the three values here."
+msgstr "Możesz też wkleić tutaj całą wiadomość z trzema danymi."
+
+#: src/ui/connect/mod.rs
+msgid "Your prices are connected"
+msgstr "Twoje ceny są połączone"

@@ -79,6 +79,7 @@ impl DataSourcesHost {
         }
         self.input.detail = self.detail.shown(ctx, view, &self.input.rows, now_ms);
         self.input.now_ms = now_ms;
+        self.input.connects_metatrader = cfg!(windows);
         &self.input
     }
 
@@ -237,6 +238,8 @@ impl DataSourcesHost {
                     }))));
                 }
             }),
+            // The app opens that sheet, over a tab window.
+            Action::ConnectMetaTrader => Ok(()),
             Action::EditPush(id) => {
                 state.push = push::of(store, &id);
                 Ok(())

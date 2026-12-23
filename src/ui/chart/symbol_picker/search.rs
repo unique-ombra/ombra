@@ -11,6 +11,7 @@
 use super::PickMode;
 use super::lookup::Lookup;
 use crate::i18n::{tr, tr_c};
+use crate::service::discovery::broker::{self, Broker};
 use crate::service::discovery::coin_index::CoinIndex;
 use crate::service::discovery::names::{self, Listed};
 use crate::service::discovery::rank;
@@ -521,6 +522,9 @@ pub struct Backend {
     pub candles: Fetch,
     /// The options on a stock.
     pub chain: super::options::Fetch,
+    /// Custom build: the symbols MetaTrader 5 can be asked for, and asking for one.
+    pub broker: fn() -> Broker,
+    pub add: fn(&str) -> Result<(), String>,
 }
 
 impl Backend {
@@ -533,6 +537,8 @@ impl Backend {
         listed_names: service::listed_asset_names,
         candles: service::glance_klines,
         chain: service::option_chain,
+        broker: broker::live,
+        add: service::metatrader_bridge::add,
     };
 }
 
@@ -577,7 +583,27 @@ impl SymbolSearch {
 
     /// Whether the user has series of their own to search with the providers.
     pub fn set_has_own(&mut self, has_own: bool) {
+        // Custom build: the first series arrived while the picker is open.
+        if has_own && !self.has_own && self.edited.is_none() {
+            self.ask_now();
+        }
         self.has_own = has_own;
+    }
+
+    /// Custom build: searches the user's own series again, for there are others now. They are
+    /// known here, so it is done at once and no row leaves the list meanwhile.
+    pub fn search_own_again(&mut self) {
+        let before = self.pending.len();
+        self.pending
+            .retain(|(_, source), _| *source != DataSource::Custom);
+        if self.pending.len() < before && self.edited.is_none() {
+            self.ask_now();
+        }
+        for ((query, source), answer) in &mut self.answers {
+            if *source == DataSource::Custom {
+                *answer = (self.backend.search)(*source, query);
+            }
+        }
     }
 
     /// The next search starts without waiting (a pick of a scope, the first open).

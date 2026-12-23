@@ -153,6 +153,8 @@ const STUB: Backend = Backend {
     listed_names: stub_listed_names,
     candles: stub_candles,
     chain: stub_chain,
+    broker: stub_broker,
+    add: stub_add,
 };
 
 /// Seven strikes either way for AAPL and forty for NVDA (more than the list shows at once), two
@@ -2432,4 +2434,170 @@ fn a_picker_open_in_another_window_does_not_hold_this_ones_scroll() {
         rig.at_text(last).x < 400.0,
         "the list stopped short of {last}"
     );
+}
+
+// MARK: The broker's symbols
+
+thread_local! {
+    /// Whether this test's terminal is connected; `None` is a test without one.
+    static CONNECTED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// A picker opened on `query` beside a terminal that is connected.
+fn beside_a_broker(width: f32, query: &str) -> Rig {
+    CONNECTED.set(Some(true));
+    Rig::new(width, query)
+}
+
+/// What was asked of the bridge, by every test of the process.
+static ADDED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn stub_broker() -> crate::service::discovery::broker::Broker {
+    use crate::service::metatrader_bridge::BrokerSymbol;
+    static SYMBOLS: std::sync::LazyLock<Arc<Vec<BrokerSymbol>>> = std::sync::LazyLock::new(|| {
+        let symbol = |broker: &str, name: &str| BrokerSymbol {
+            broker: broker.to_owned(),
+            code: broker.replace('.', "_").to_uppercase(),
+            name: name.to_owned(),
+            path: String::new(),
+            sent: false,
+        };
+        Arc::new(vec![
+            symbol("ZZPICK", "A pair of the test"),
+            symbol("ZZPICK.pro", "A pair of the test"),
+            symbol("ZZHERE.pro", "A series already"),
+            symbol("ZZLIST.pro", "A pair for a list"),
+            symbol("ZZFAIL.pro", "A pair nobody adds"),
+        ])
+    });
+    let Some(ready) = CONNECTED.get() else {
+        return Default::default();
+    };
+    crate::service::discovery::broker::Broker {
+        ready,
+        symbols: SYMBOLS.clone(),
+    }
+}
+
+fn stub_add(broker: &str) -> Result<(), String> {
+    if broker == "ZZFAIL.pro" {
+        return Err("no bridge".to_owned());
+    }
+    ADDED.lock().expect("added").push(broker.to_owned());
+    Ok(())
+}
+
+fn added(broker: &str) -> usize {
+    let added = ADDED.lock().expect("added");
+    added.iter().filter(|name| *name == broker).count()
+}
+
+fn add_series(code: &str) {
+    use degenview_data_core::{DataKind, SymbolCode, SymbolDefinition};
+    let code = SymbolCode::parse(code).expect("a code");
+    let name = code.to_string();
+    crate::service::custom::add_for_test(SymbolDefinition::new(code, &name, DataKind::Candles));
+}
+
+fn listed_codes(rig: &mut Rig) -> Vec<String> {
+    let ctx = rig.screen.ctx.clone();
+    let listing = rig.picker.listing(&ctx);
+    let rows = rig.picker.rows(&listing);
+    let markets = rows.items.iter().filter_map(Item::market);
+    markets.map(|market| market.full_symbol.clone()).collect()
+}
+
+#[test]
+fn a_brokers_symbol_is_added_when_it_is_picked_and_opens_like_any_other() {
+    let mut rig = beside_a_broker(1100.0, "zzpick");
+    assert_eq!(listed_codes(&mut rig), ["ZZPICK_PRO", "ZZPICK"]);
+    assert_eq!(
+        rig.picker.highlighted(),
+        None,
+        "no price is asked for before it is there"
+    );
+    // It says where it comes from.
+    rig.at_text("Added on pick");
+    let picked = rig.key(Key::Enter, Modifiers::NONE);
+    let Some(Output::Replace(result)) = picked else {
+        panic!("not picked: {picked:?}");
+    };
+    assert_eq!(result.source, DataSource::Custom);
+    assert_eq!(result.full_symbol, "ZZPICK_PRO");
+    assert_eq!(added("ZZPICK.pro"), 1);
+    let waited =
+        crate::service::discovery::broker::awaited(DataSource::Custom, &result.full_symbol);
+    assert!(waited.is_some());
+}
+
+#[test]
+fn a_symbol_that_is_a_series_already_is_not_offered_again() {
+    add_series("ZZHERE_PRO");
+    let mut rig = beside_a_broker(1100.0, "zzhere");
+    assert!(listed_codes(&mut rig).is_empty());
+}
+
+#[test]
+fn a_symbol_added_to_a_watchlist_is_the_users_own_once_it_arrives() {
+    let mut rig = beside_a_broker(1100.0, "");
+    rig.picker.open_for_watchlist("Majors");
+    rig.settle();
+    rig.type_text("zzlist");
+    let picked = rig.key(Key::Enter, Modifiers::NONE);
+    assert!(matches!(picked, Some(Output::Watchlist(_))));
+    assert_eq!(added("ZZLIST.pro"), 1);
+    // Still listed, and picking it again asks for nothing more.
+    assert_eq!(listed_codes(&mut rig), ["ZZLIST_PRO"]);
+    rig.key(Key::Enter, Modifiers::NONE);
+    assert_eq!(added("ZZLIST.pro"), 1);
+
+    rig.picker.set_own_series(Vec::new());
+    add_series("ZZLIST_PRO");
+    rig.frame(Vec::new());
+    assert!(rig.picker.wants_own_series(), "the series are read again");
+}
+
+#[test]
+fn a_brokers_symbol_out_of_reach_is_not_offered_and_the_list_says_why() {
+    CONNECTED.set(Some(false));
+    let mut rig = Rig::new(1100.0, "zzfail");
+    assert!(listed_codes(&mut rig).is_empty());
+    rig.at_text(
+        "Your broker has more symbols that match. Open MetaTrader 5 and connect it to add them.",
+    );
+    rig.type_text("nothing like it");
+    rig.at_text("No results");
+}
+
+#[test]
+fn a_symbol_that_cannot_be_added_says_so_and_the_picker_stays() {
+    let mut rig = beside_a_broker(1100.0, "zzfail");
+    assert!(rig.key(Key::Enter, Modifiers::NONE).is_none());
+    assert!(rig.picker.is_open());
+    rig.at_text("MetaTrader 5 did not answer");
+    rig.type_text("x");
+    assert!(!rig.picker.add_failed);
+}
+
+/// The broker's rows as pictures. Run by hand with `DEGENVIEW_GALLERY_DIR` set.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_the_brokers_symbols() {
+    if gallery_dir().is_none() {
+        return;
+    }
+    for (name, width, query) in [
+        ("broker", 1100.0, "zz"),
+        ("broker-narrow", 640.0, "zz"),
+        ("broker-failed", 1100.0, "zzfail"),
+        ("broker-alone", 1100.0, "CUSTOM:"),
+    ] {
+        let mut rig = beside_a_broker(width, query);
+        if name == "broker-failed" {
+            rig.key(Key::Enter, Modifiers::NONE);
+        }
+        rig.settle();
+        let (_, output) = rig.frame_with_output(Vec::new());
+        rig.screen.save(&format!("symbol-picker-{name}"), output);
+    }
 }

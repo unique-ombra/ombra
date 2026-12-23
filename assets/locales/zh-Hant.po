@@ -16979,6 +16979,34 @@ msgid "Start"
 msgstr "起點"
 
 #: src/ui/replay/date_sheet.rs
+msgid "Available data"
+msgstr "可用資料"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Open MetaTrader 5 to download what is missing."
+msgstr "開啟 MetaTrader 5 以下載缺少的資料。"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Download the 5-minute bars of {year} from MetaTrader 5"
+msgstr "從 MetaTrader 5 下載 {year} 年的 5 分鐘 K 線"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Downloading from MetaTrader 5…"
+msgstr "正在從 MetaTrader 5 下載…"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Downloaded"
+msgstr "已下載"
+
+#: src/ui/replay/date_sheet.rs
+msgid "Your broker has no 5-minute bars of {year}."
+msgstr "您的券商沒有 {year} 年的 5 分鐘 K 線。"
+
+#: src/workspace/replay.rs
+msgid "MetaTrader 5 could not be asked for the data: {error}"
+msgstr "無法向 MetaTrader 5 要求資料：{error}"
+
+#: src/ui/replay/date_sheet.rs
 msgid "Start Replay"
 msgstr "開始回放"
 
@@ -25761,3 +25789,175 @@ msgstr "{name}：{offset} 點"
 
 msgid "No release was found."
 msgstr "找不到任何版本。"
+
+#: src/ui/chart/symbol_picker/list.rs
+msgid "Added on pick"
+msgstr "選擇後新增"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Your broker has more symbols that match. Open MetaTrader 5 and connect it to add them."
+msgstr "你的券商還有其他符合的標的。開啟 MetaTrader 5 並連線後即可新增。"
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "MetaTrader 5 did not answer"
+msgstr "MetaTrader 5 沒有回應"
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "Open MetaTrader 5, wait until it is connected and pick the symbol again."
+msgstr "開啟 MetaTrader 5，等待連線成功後重新選擇該標的。"
+
+#: src/ui/chart/symbol_picker/detail/mod.rs
+msgid "Pick it and it is added from MetaTrader 5 with its history. It takes a few seconds."
+msgstr "選擇後，將從 MetaTrader 5 新增該標的及其歷史資料，需要幾秒鐘。"
+
+#: src/ui/settings/data_sources/words.rs
+msgid "MetaTrader 5 was not found: install it and log in once."
+msgstr "找不到 MetaTrader 5：請安裝並登入一次。"
+
+#: src/ui/settings/data_sources/words.rs
+msgid "Prices come from there. Ombra connects to it by itself."
+msgstr "價格來自那裡。Ombra 會自動連線。"
+
+#: src/ui/settings/data_sources/words.rs
+msgid "Close MetaTrader 5: Ombra opens it again with its bridge."
+msgstr "請關閉 MetaTrader 5：Ombra 會帶上橋接程式重新開啟它。"
+
+#: src/ui/settings/data_sources/words.rs
+msgid "If it asks for your account, log in first and then close it."
+msgstr "如果它要求登入帳戶，請先登入，然後再關閉。"
+
+#: src/ui/settings/data_sources/words.rs
+msgid "MetaTrader 5 sends no prices: check that it is logged in."
+msgstr "MetaTrader 5 沒有傳送價格：請檢查是否已登入。"
+
+#: src/ui/settings/data_sources/words.rs
+msgid "If it is, drag DegenViewFileBridge from its Navigator onto a chart."
+msgstr "如果已登入，請將 DegenViewFileBridge 從其導覽器拖曳到圖表上。"
+
+#: src/ui/connect/mod.rs
+msgid "Account number"
+msgstr "帳戶號碼"
+
+#: src/ui/connect/mod.rs
+msgid "Close MetaTrader 5: Ombra opens it again by itself."
+msgstr "請關閉 MetaTrader 5：Ombra 會自動重新開啟它。"
+
+#: src/ui/connect/mod.rs
+msgid "Connect your prices"
+msgstr "連接你的價格"
+
+#: src/ui/connect/mod.rs
+msgid "Connecting your prices"
+msgstr "正在連接你的價格"
+
+#: src/ui/connect/mod.rs
+msgid "Downloading: {percent}%"
+msgstr "正在下載：{percent}%"
+
+#: src/ui/connect/mod.rs
+msgid "Install MetaTrader 5"
+msgstr "安裝 MetaTrader 5"
+
+#: src/ui/connect/mod.rs
+msgid "It can take a minute."
+msgstr "可能需要一分鐘。"
+
+#: src/ui/connect/mod.rs
+msgid "It goes only to MetaTrader 5, on this computer. Ombra does not keep it."
+msgstr "它只會傳給這台電腦上的 MetaTrader 5。Ombra 不會儲存它。"
+
+#: src/ui/connect/mod.rs
+msgid "Leave Ombra open: it goes on by itself."
+msgstr "請保持 Ombra 開啟：它會自動繼續。"
+
+#: src/ui/connect/mod.rs
+msgid "Log in to your account"
+msgstr "登入你的帳戶"
+
+#: src/ui/connect/mod.rs
+msgid "Look for a symbol and open it. The older candles arrive in a few minutes."
+msgstr "搜尋一個標的並開啟它。較早的 K 線會在幾分鐘內到達。"
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 could not be downloaded. Check the internet connection and try again."
+msgstr "無法下載 MetaTrader 5。請檢查網路連線後再試一次。"
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 could not reach the server. Check the internet connection and try again."
+msgstr "MetaTrader 5 無法連線到伺服器。請檢查網路連線後再試一次。"
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 did not start. Try again, or install it from your broker's website."
+msgstr "MetaTrader 5 沒有啟動。請再試一次，或從券商的網站安裝。"
+
+#: src/ui/connect/mod.rs
+msgid "MetaTrader 5 is still open. Close it and try again."
+msgstr "MetaTrader 5 仍處於開啟狀態。請關閉後再試一次。"
+
+#: src/ui/connect/mod.rs
+msgid "Ombra could not write in the folder of MetaTrader 5. Restart the computer and try again."
+msgstr "Ombra 無法寫入 MetaTrader 5 的資料夾。請重新啟動電腦後再試一次。"
+
+#: src/ui/connect/mod.rs
+msgid "Open MetaTrader 5"
+msgstr "開啟 MetaTrader 5"
+
+#: src/ui/connect/mod.rs
+msgid "Prices come from MetaTrader 5. Type the three values of your demo account and Ombra does the rest."
+msgstr "價格來自 MetaTrader 5。輸入你的模擬帳戶的三項資訊，其餘的由 Ombra 完成。"
+
+#: src/ui/connect/mod.rs
+msgid "Receive the prices"
+msgstr "接收價格"
+
+#: src/ui/connect/mod.rs
+msgid "The account number has only digits."
+msgstr "帳戶號碼只包含數字。"
+
+#: src/ui/connect/mod.rs
+msgid "The downloaded file is not signed by the makers of MetaTrader 5, so it was not opened. Try again later."
+msgstr "下載的檔案沒有 MetaTrader 5 開發商的簽章，因此未開啟。請稍後再試。"
+
+#: src/ui/connect/mod.rs
+msgid "The first ones can take a few minutes."
+msgstr "首批價格可能需要幾分鐘。"
+
+#: src/ui/connect/mod.rs
+msgid "The login worked, but no prices came. Check that MetaTrader 5 is open, then try again."
+msgstr "登入成功，但沒有收到價格。請檢查 MetaTrader 5 是否已開啟，然後再試一次。"
+
+#: src/ui/connect/mod.rs
+msgid "The login worked. Close this window and look for a symbol in the search to get its prices."
+msgstr "登入成功。關閉此視窗，然後搜尋一個標的以取得其價格。"
+
+#: src/ui/connect/mod.rs
+msgid "The number or the password is not right. Check them and try again."
+msgstr "號碼或密碼不正確。請檢查後再試一次。"
+
+#: src/ui/connect/mod.rs
+msgid "The server did not answer. Check that its name is right and try again."
+msgstr "伺服器沒有回應。請檢查名稱是否正確後再試一次。"
+
+#: src/ui/connect/mod.rs
+msgid "Type the password on one line."
+msgstr "請將密碼輸入在一行內。"
+
+#: src/ui/connect/mod.rs
+msgid "Type the server as your broker writes it."
+msgstr "請依券商提供的寫法輸入伺服器。"
+
+#: src/ui/connect/mod.rs
+msgid "When Windows asks for permission, press Yes. It takes a few minutes."
+msgstr "當 Windows 要求權限時，請點擊「是」。這需要幾分鐘。"
+
+#: src/ui/connect/mod.rs
+msgid "Windows did not get the permission to install MetaTrader 5. Try again and press Yes when it asks."
+msgstr "Windows 未取得安裝 MetaTrader 5 的權限。請再試一次，並在詢問時點擊「是」。"
+
+#: src/ui/connect/mod.rs
+msgid "You can also paste the whole message with the three values here."
+msgstr "你也可以在這裡貼上包含三項資訊的整則訊息。"
+
+#: src/ui/connect/mod.rs
+msgid "Your prices are connected"
+msgstr "你的價格已連接"

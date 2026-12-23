@@ -257,6 +257,15 @@ impl SymbolPicker {
         }
     }
 
+    /// Custom build: what is said under the rows when the broker has symbols that match and
+    /// MetaTrader 5 is not there to add them.
+    pub(super) fn broker_note(&self, listing: &Listing) -> Option<String> {
+        (self.unsent.out_of_reach() && !listing.searching).then(|| {
+            tr!("Your broker has more symbols that match. Open MetaTrader 5 and connect it to add them.")
+                .to_owned()
+        })
+    }
+
     /// What stands in for the strikes of a chain that has none to show.
     fn empty_chain(&self, ui: &mut Ui, underlying: &str) {
         match self.options.answer() {
@@ -306,6 +315,7 @@ impl SymbolPicker {
             } else {
                 0.0
             },
+            added_on_pick: market.is_some_and(|result| self.unsent.to_add(result).is_some()),
         }
     }
 

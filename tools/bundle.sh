@@ -52,7 +52,7 @@ elif [ ! -x target/release/degenview ] || [ ! -x target/release/degenview-alert-
     exit 1
 fi
 
-app="target/DegenView.app"
+app="target/Ombra.app"
 helper="$app/Contents/Library/LoginItems/DegenViewAlertAgent.app"
 executable="$app/Contents/MacOS/DegenView"
 helper_executable="$helper/Contents/MacOS/DegenViewAlertAgent"
@@ -78,8 +78,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>de</string><string>es</string><string>zh-Hans</string><string>zh-Hant</string><string>ru</string><string>hi</string><string>pl</string></array>
-  <key>CFBundleName</key><string>DegenView</string>
-  <key>CFBundleDisplayName</key><string>DegenView</string>
+  <key>CFBundleName</key><string>Ombra</string>
+  <key>CFBundleDisplayName</key><string>Ombra</string>
   <key>CFBundleIdentifier</key><string>es.nico.degenview</string>
   <key>CFBundleExecutable</key><string>DegenView</string>
   <key>CFBundleIconFile</key><string>DegenView.icns</string>
@@ -99,8 +99,8 @@ cat > "$helper/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>de</string><string>es</string><string>zh-Hans</string><string>zh-Hant</string><string>ru</string><string>hi</string><string>pl</string></array>
-  <key>CFBundleName</key><string>DegenView Alert Agent</string>
-  <key>CFBundleDisplayName</key><string>DegenView Alert Agent</string>
+  <key>CFBundleName</key><string>Ombra</string>
+  <key>CFBundleDisplayName</key><string>Ombra</string>
   <key>CFBundleIdentifier</key><string>es.nico.degenview.alert-agent</string>
   <key>CFBundleExecutable</key><string>DegenViewAlertAgent</string>
   <key>CFBundleIconFile</key><string>DegenView.icns</string>

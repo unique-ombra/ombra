@@ -20,15 +20,13 @@
 // `forwarded_env` is only called on Windows (Linux inherits its environment); tests use it everywhere.
 #[cfg_attr(not(windows), allow(unused_imports))]
 use super::forwarded_env;
-use super::{Progress, STAGING_NAME, Stage, is_writable, keep_only_copy, swap_paths, verify};
+use super::{Progress, RELAUNCH_FLAG, STAGING_NAME, Stage, is_writable, keep_only_copy, swap_paths, verify};
 use crate::i18n::tr;
 use crate::service::update::check::{Release, ReleaseAsset};
 use crate::service::update::{archive, download};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// Passed to the relaunched binary, followed by the pid of the process it replaces.
-const RELAUNCH_FLAG: &str = "--relaunch-after";
 /// How long the new process waits for its predecessor to exit before carrying on regardless: as
 /// long as the macOS helper, since the old app may still be asking about unsaved scripts.
 const RELAUNCH_WAIT_MS: u32 = 60_000;

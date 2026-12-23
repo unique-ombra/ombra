@@ -16,6 +16,7 @@ use crate::model::watchlist::daily_change::{DailyChange, day_of};
 use crate::model::watchlist::quote::{
     Freshness, WatchlistQuote, confirmed_ms, evaluate_freshness, refresh_interval_secs,
 };
+use crate::service::discovery::broker;
 use crate::service::provider_message::quote_message;
 use degenview_market::error::{ErrorKind, ProviderError, Scope};
 use degenview_market::venue::quotes::{Outcome, QuoteRequest};
@@ -991,21 +992,27 @@ impl Engine {
                     },
                 );
             } else if source_answered && outcome.rejected.contains(request.symbol.as_str()) {
-                self.rejected
-                    .insert(key.clone(), now + self.config.rejected_retry_ms);
+                // Custom build: a series of the user's own is looked for on this computer, where
+                // MetaTrader 5 may add it any moment: it is not left alone for ten minutes.
+                if source != DataSource::Custom {
+                    self.rejected
+                        .insert(key.clone(), now + self.config.rejected_retry_ms);
+                }
+                let awaited = broker::awaited(source, request.symbol.as_str()).is_some();
                 updates.insert(
                     key.clone(),
                     WatchlistQuote {
                         freshness: Freshness::Unavailable,
-                        note: Some(tr!("The provider doesn't know this market").to_owned()),
+                        note: (!awaited)
+                            .then(|| tr!("The provider doesn't know this market").to_owned()),
                         ..WatchlistQuote::default()
                     },
                 );
             } else {
-                updates.insert(
-                    key.clone(),
-                    self.fallback(key, Some(tr!("The provider returned no quote").to_owned())),
-                );
+                let awaited = broker::awaited(source, request.symbol.as_str()).is_some();
+                let note =
+                    (!awaited).then(|| tr!("The provider returned no quote").to_owned());
+                updates.insert(key.clone(), self.fallback(key, note));
             }
         }
         self.sources.insert(planned.listing, state);
@@ -1786,6 +1793,31 @@ mod tests {
     }
 
     const FUTURES_LIST: &str = "/ticker/24hr";
+
+    #[test]
+    fn a_series_of_the_users_own_that_is_not_there_yet_is_asked_for_again_at_once() {
+        let (engine, book, provider) = setup();
+        let wanted = id(DataSource::Custom, "ENGINE_ASKED");
+        let asked = |now| {
+            round(&engine, &provider, now);
+            book.get(&wanted).unwrap()
+        };
+        provider.reject.lock().unwrap().insert("ENGINE_ASKED".into());
+        lock(&engine).update(1, vec![wanted.clone()], true, T0);
+        assert!(asked(T0).note.is_some());
+
+        broker::expect("ENGINE_ASKED");
+        let waiting = asked(T0 + 6_000);
+        assert_eq!((waiting.last, waiting.note), (None, None), "only a dash");
+
+        provider.reject.lock().unwrap().clear();
+        provider
+            .prices
+            .lock()
+            .unwrap()
+            .insert("ENGINE_ASKED".into(), 1.5);
+        assert_eq!(asked(T0 + 12_000).last, Some(1.5));
+    }
 
     #[test]
     fn a_delisted_perpetual_asked_by_name_is_unknown_and_does_not_back_its_market_off() {

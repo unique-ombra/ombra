@@ -180,6 +180,17 @@ pub(super) struct Notice {
 }
 
 impl Notice {
+    /// Custom build: a symbol of the broker's was picked, and the bridge is not there to add it.
+    pub(super) fn broker_away() -> Self {
+        Self {
+            title: tr!("MetaTrader 5 did not answer"),
+            detail: tr!("Open MetaTrader 5, wait until it is connected and pick the symbol again.")
+                .to_owned(),
+            settings: None,
+            dismissible: false,
+        }
+    }
+
     pub(super) fn missing_key(title: &'static str, detail: String, page: SettingsPage) -> Self {
         Self {
             title,

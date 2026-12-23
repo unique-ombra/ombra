@@ -22,7 +22,10 @@ impl ChartWorkspace {
         for chart in &mut self.charts {
             let timeframe = chart.timeframe_in(shared);
             chart.mark_stale(crate::clock::now_ms());
-            chart.receive_fetch(timeframe);
+            // Custom build: older bars downloaded under a replay change the bars it steps through.
+            if chart.receive_fetch(timeframe) {
+                self.replay.note_rewritten(chart.id);
+            }
             chart.receive_older(timeframe);
             let cut = self
                 .replay
@@ -30,7 +33,7 @@ impl ChartWorkspace {
                 .or_else(|| self.replay.cut_for(chart, shared));
             chart.trim_for_scripts(cut);
             chart.request_older(timeframe, cut, ctx);
-            if chart.refresh_due() {
+            if chart.refresh_due() && !chart.rests_in_replay(cut) {
                 chart.fetch(timeframe, ctx);
             }
         }

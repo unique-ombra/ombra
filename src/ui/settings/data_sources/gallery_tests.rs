@@ -269,6 +269,7 @@ fn detail_input() -> Input {
             now_ms: at + 8 * day,
         }),
         now_ms: at + 8 * day,
+        connects_metatrader: false,
     }
 }
 
@@ -277,6 +278,7 @@ fn views() -> Vec<(&'static str, State, Input)> {
         rows,
         detail: None,
         now_ms: 1_200_000,
+        connects_metatrader: false,
     };
     let state = |sheet| State {
         sheet,
@@ -386,6 +388,49 @@ fn the_metatrader_sheet_says_what_to_do_and_what_has_arrived() {
     assert!(receiving.contains("Receiving"), "{receiving}");
     assert!(!receiving.contains("Waiting for the bridge"), "{receiving}");
     assert!(receiving.contains("http://127.0.0.1:9000"), "{receiving}");
+}
+
+/// Custom build: what stands in the way of MetaTrader 5's prices, over the page.
+#[test]
+fn metatraders_troubles_say_what_to_do_and_fit() {
+    use crate::service::metatrader::Trouble;
+    for locale in [crate::i18n::Locale::ENGLISH, crate::i18n::Locale::PSEUDO] {
+        crate::i18n::with_locale(locale, || {
+            for trouble in [Trouble::Missing, Trouble::WithoutBridge, Trouble::Silent] {
+                let mut screen = Screen::new(egui::vec2(616.0, 300.0));
+                let output = screen.run(Vec::new(), |ui| metatrader_notice(ui, trouble));
+                assert!(!Screen::words(&output).is_empty());
+                assert_eq!(Screen::truncated_text(&output), Vec::<String>::new());
+            }
+        });
+    }
+}
+
+/// Custom build: where the app connects MetaTrader 5 itself, the page offers it.
+#[test]
+fn metatrader_is_connected_from_the_page_where_the_app_can() {
+    use crate::ui::render_tests::Clicker;
+    for connects_metatrader in [true, false] {
+        let mut state = State::default();
+        let input = Input {
+            connects_metatrader,
+            ..Input::default()
+        };
+        let mut actions = Vec::new();
+        let mut clicker = Clicker::new(egui::vec2(616.0, 600.0));
+        let mut body = |ui: &mut egui::Ui| body(ui, &mut state, &input, &mut actions);
+        clicker.frame(Vec::new(), &mut body);
+        let offers = clicker
+            .words()
+            .iter()
+            .any(|word| word == "Connect MetaTrader 5");
+        assert_eq!(offers, connects_metatrader);
+        if offers {
+            clicker.click("Connect MetaTrader 5", &mut body);
+            drop(body);
+            assert_eq!(actions, [Action::ConnectMetaTrader]);
+        }
+    }
 }
 
 #[test]

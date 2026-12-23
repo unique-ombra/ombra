@@ -9,7 +9,11 @@ use crate::model::{
 };
 use crate::ui::ReplayGap;
 use crate::ui::replay::bar::{self, ReplayBarAction, ReplayBarInput};
-use crate::ui::replay::date_sheet::{self, ReplayDateSheetState};
+use crate::service::metatrader_bridge::{self, Job, JobState, Status, Year};
+use crate::service::work_queue::{self, Pending};
+use crate::ui::replay::date_sheet::{
+    self, History, HistoryYear, ReplayDateSheetResult, ReplayDateSheetState, YearState,
+};
 use degenview_market::ports::series::SeriesLibrary;
 use degenview_market_core::market::bucket::Grid;
 use degenview_market_core::{DataSource, Kline, Timeframe};
@@ -93,6 +97,94 @@ struct PendingStart {
     timeframe: Timeframe,
 }
 
+/// Custom build: the first year the date sheet lists.
+const FIRST_YEAR: i64 = 2015;
+/// How long a download just asked for may go without a word from the bridge.
+const ANSWER_WITHIN: Duration = Duration::from_secs(30);
+
+/// Custom build: a download asked for that the bridge has not taken up yet.
+struct Asked {
+    code: String,
+    year: i64,
+    at: Instant,
+    /// What it said of that year before.
+    jobs: Vec<Job>,
+}
+
+/// Custom build: what the open date sheet knows of a series MetaTrader sends.
+#[derive(Default)]
+struct SheetHistory {
+    asked: Vec<Asked>,
+    /// The `restated` version of the series its start was read at, and the read going on.
+    start_of: u64,
+    reading: Option<Pending<Option<i64>>>,
+}
+
+fn jobs_of<'a>(status: &'a Status, code: &'a str, year: i64) -> impl Iterator<Item = &'a Job> {
+    status
+        .jobs
+        .iter()
+        .filter(move |job| job.code == code && year_of(job.from) == year)
+}
+
+fn year_of(ms: i64) -> i64 {
+    degenview_market_core::calendar::civil_from_days(ms.div_euclid(86_400_000)).0
+}
+
+/// What the sheet shows of `code` as the bridge stands. `years` is `None` until they are counted.
+fn history_of(
+    status: &Status,
+    code: &str,
+    years: Option<&[Year]>,
+    asked: &[Asked],
+    now_ms: i64,
+) -> History {
+    let ready = status.is_alive() && status.connected;
+    let state = |year: &Year| {
+        if ready && let Some(share) = metatrader_bridge::progress(status, code, year.year) {
+            return YearState::Running(share);
+        }
+        if asked.iter().any(|asked| asked.code == code && asked.year == year.year) {
+            return YearState::Running(0.0);
+        }
+        if year.missing.is_empty() {
+            return YearState::Held;
+        }
+        let ended = |state| jobs_of(status, code, year.year).any(|job| job.state == state);
+        // One that failed can be asked for again.
+        if ended(JobState::Failed) || ended(JobState::Waiting) || ended(JobState::Working) {
+            YearState::Missing
+        } else if metatrader_bridge::has_none(status, code, year.year) {
+            YearState::Unavailable
+        } else if ended(JobState::Done) {
+            // Not counted again yet, or with weeks the market was shut.
+            YearState::Done
+        } else {
+            YearState::Missing
+        }
+    };
+    let years = match years {
+        Some(years) => years
+            .iter()
+            .rev()
+            .map(|year| HistoryYear {
+                year: year.year,
+                detail: Some(year.detail),
+                state: state(year),
+            })
+            .collect(),
+        None => (FIRST_YEAR..=year_of(now_ms))
+            .rev()
+            .map(|year| HistoryYear {
+                year,
+                detail: None,
+                state: YearState::Held,
+            })
+            .collect(),
+    };
+    History { years, ready }
+}
+
 /// The tab's replay: one clock for every chart, when it last stepped, whether it waits for bars
 /// reloaded at a new timeframe, and the date sheet that picks its start.
 pub(super) struct ReplayState {
@@ -114,6 +206,9 @@ pub(super) struct ReplayState {
     date_sheet: ReplayDateSheetState,
     /// Custom build: see [`PendingStart`].
     pending: Option<PendingStart>,
+    sheet_history: SheetHistory,
+    /// Custom build: older bars came in under the replay: those it steps through may have changed.
+    rewritten: bool,
     /// Custom build: where the floating controls sit, read from the store once.
     pub(super) controls: Option<crate::model::drawings::favorites::BarPrefs>,
 }
@@ -129,6 +224,8 @@ impl Default for ReplayState {
             fine: None,
             date_sheet: ReplayDateSheetState::default(),
             pending: None,
+            sheet_history: SheetHistory::default(),
+            rewritten: false,
             controls: None,
         }
     }
@@ -141,6 +238,11 @@ impl ReplayState {
             .as_ref()
             .filter(|pending| pending.chart_id == chart_id)
             .map(|pending| pending.ms)
+    }
+
+    /// The past of the series on `chart_id` was read again, other than it was.
+    pub(super) fn note_rewritten(&mut self, chart_id: u64) {
+        self.rewritten |= self.is_active() && self.steps_through(chart_id);
     }
 
     pub(super) fn status(&self) -> ReplayStatus {
@@ -189,6 +291,7 @@ impl ReplayState {
         self.source = source;
         self.anchor = None;
         self.fine = None;
+        self.rewritten = false;
         self.engine.start(ms, symbol, timeline);
     }
 
@@ -356,6 +459,13 @@ impl ReplayState {
     pub(super) fn engine_mut(&mut self) -> &mut ReplayEngine {
         &mut self.engine
     }
+}
+
+/// Custom build: the oldest time the user's series `code` holds.
+fn series_start(code: &str) -> Option<i64> {
+    let code = degenview_data_core::SymbolCode::parse(code).ok()?;
+    let store = crate::service::custom::library().observations().ok()?;
+    Some(store.coverage(&code).ok()??.first_event_ms)
 }
 
 impl ChartWorkspace {
@@ -591,6 +701,12 @@ impl ChartWorkspace {
 
     pub(super) fn tick_replay(&mut self) {
         self.replay.note_move();
+        self.take_rewritten_bars();
+        if self.replay.is_bar_visible() {
+            // Custom build: read by the time the date sheet opens, which would else grow under
+            // the hand.
+            let _ = metatrader_bridge::status();
+        }
         if self.replay.rebase {
             if self.replay.engine.session.is_none() {
                 self.replay.rebase = false;
@@ -611,6 +727,38 @@ impl ChartWorkspace {
         if self.replay.last_step.elapsed() >= Duration::from_millis(delay) {
             self.replay.last_step = Instant::now();
             self.replay.engine.step_forward();
+        }
+    }
+
+    /// Custom build: a year downloaded under a replay puts finer bars where it steps through longer
+    /// ones: once they are in up to where it stands, it moves onto them, at the same moment.
+    fn take_rewritten_bars(&mut self) {
+        if !self.replay.rewritten || self.replay.rebase {
+            return;
+        }
+        let source = self.replay.source;
+        let chart = source
+            .and_then(|source| source.chart_id)
+            .and_then(|id| self.charts.iter().find(|chart| chart.id == id));
+        let (Some(at), Some(source), Some(chart)) = (self.replay.cut_ms(), source, chart) else {
+            self.replay.rewritten = false;
+            return;
+        };
+        if chart.timeframe_in(self.shared_timeframe) != source.timeframe {
+            self.replay.rewritten = false;
+            return;
+        }
+        if chart.replay_gap(source.timeframe, Some(at)) == Some(ReplayGap::Loading) {
+            return;
+        }
+        self.replay.rewritten = false;
+        let timeline = &self.replay.engine.timeline;
+        let stepped = &timeline[timeline.partition_point(|time| *time <= at)..];
+        let held = &chart.candles[chart.candles.partition_point(|bar| bar.open_time <= at)..];
+        // Bars that opened since are at the end, past what the replay has.
+        if stepped.iter().zip(held).any(|(time, bar)| *time != bar.open_time) {
+            self.replay.fine = None;
+            self.replay.rebase = true;
         }
     }
 
@@ -709,10 +857,90 @@ impl ChartWorkspace {
             return;
         }
         let timeline = self.replay_timeline();
-        if let Some(date_sheet::ReplayDateSheetResult::Start(ms)) =
-            date_sheet::show(ctx, &mut self.replay.date_sheet, &timeline)
+        let code = self.focused_own_series();
+        let history = code.as_deref().and_then(|code| self.sheet_history(code));
+        match date_sheet::show(ctx, &mut self.replay.date_sheet, &timeline, history.as_ref()) {
+            Some(ReplayDateSheetResult::Start(ms)) => self.start_replay_at_date(ms),
+            Some(ReplayDateSheetResult::Download(year)) => {
+                if let Some(code) = code {
+                    self.download_year(&code, year);
+                }
+            }
+            Some(ReplayDateSheetResult::Cancel) | None => {}
+        }
+    }
+
+    /// Custom build: the code of the user's own series on the focused chart.
+    fn focused_own_series(&self) -> Option<String> {
+        let id = self.resolved_focused_id()?;
+        let chart = self.charts.iter().find(|chart| chart.id == id)?;
+        if chart.source != DataSource::Custom {
+            return None;
+        }
+        let series = degenview_data_core::SeriesRef::parse(&chart.symbol).ok()?;
+        Some(series.code.to_string())
+    }
+
+    /// Custom build: the years of `code` for the date sheet, when MetaTrader sends the series; and
+    /// brings the sheet's start of it up to date with what was downloaded.
+    fn sheet_history(&mut self, code: &str) -> Option<History> {
+        let sheet = &mut self.replay.sheet_history;
+        if let Some(reading) = &mut sheet.reading
+            && let Some(start) = reading.poll_or(|| None)
         {
-            self.start_replay_at_date(ms);
+            sheet.reading = None;
+            self.replay.date_sheet.set_earliest(start);
+        }
+        let version = crate::service::custom::changes::version(code).restated;
+        if sheet.reading.is_none() && sheet.start_of != version {
+            sheet.start_of = version;
+            let code = code.to_owned();
+            // A long read of the store would hold the frame up.
+            sheet.reading = Some(work_queue::ASSETS.start(None, move || series_start(&code)));
+        }
+        let status = metatrader_bridge::status();
+        if !status.sends(code) {
+            return None;
+        }
+        sheet.asked.retain(|asked| {
+            asked.at.elapsed() < ANSWER_WITHIN
+                && jobs_of(&status, &asked.code, asked.year).eq(&asked.jobs)
+        });
+        let years = metatrader_bridge::years(code, FIRST_YEAR);
+        Some(history_of(
+            &status,
+            code,
+            years.as_deref().map(Vec::as_slice),
+            &sheet.asked,
+            crate::clock::now_ms(),
+        ))
+    }
+
+    /// Custom build: asks MetaTrader for the 5-minute bars of `year` that are missing.
+    fn download_year(&mut self, code: &str, year: i64) {
+        let years = metatrader_bridge::years(code, FIRST_YEAR);
+        let Some(wanted) = years.iter().flat_map(|years| years.iter()).find(|of| of.year == year)
+        else {
+            return;
+        };
+        match metatrader_bridge::download(code, wanted) {
+            Ok(true) => {
+                let status = metatrader_bridge::status();
+                self.replay.sheet_history.asked.push(Asked {
+                    code: code.to_owned(),
+                    year,
+                    at: Instant::now(),
+                    jobs: jobs_of(&status, code, year).cloned().collect(),
+                });
+            }
+            Ok(false) => {}
+            Err(error) => self.say(
+                tr!(
+                    "MetaTrader 5 could not be asked for the data: {error}",
+                    error = error
+                ),
+                true,
+            ),
         }
     }
 
@@ -725,7 +953,9 @@ impl ChartWorkspace {
             .and_then(|id| self.charts.iter().find(|chart| chart.id == id))
             .filter(|chart| {
                 chart.source == DataSource::Custom
-                    && chart.candles.first().is_some_and(|oldest| ms < oldest.open_time)
+                    && (chart.candles.first().is_some_and(|oldest| ms < oldest.open_time)
+                        // Just downloaded: the finer bars are on their way in.
+                        || chart.is_behind_rewrite())
             })
             .map(|chart| PendingStart {
                 chart_id: chart.id,
@@ -761,6 +991,9 @@ impl ChartWorkspace {
             self.replay.pending = None;
             return;
         };
+        if chart.is_behind_rewrite() {
+            return;
+        }
         if !chart.older.is_exhausted()
             && chart.replay_wants_older(pending.timeframe, Some(pending.ms))
         {
@@ -781,15 +1014,7 @@ impl ChartWorkspace {
 
     /// Custom build: the oldest time the focused chart's series holds, when it is the user's own.
     fn focused_series_start(&self) -> Option<i64> {
-        let id = self.resolved_focused_id()?;
-        let chart = self.charts.iter().find(|chart| chart.id == id)?;
-        if chart.source != DataSource::Custom {
-            return None;
-        }
-        let code = degenview_data_core::SymbolCode::parse(&chart.symbol).ok()?;
-        let library = crate::service::custom::library();
-        let store = library.observations().ok()?;
-        Some(store.coverage(&code).ok()??.first_event_ms)
+        series_start(&self.focused_own_series()?)
     }
 
     pub(super) fn show_replay_bar(&mut self, ui: &mut egui::Ui) {
@@ -835,6 +1060,11 @@ impl ChartWorkspace {
                 ReplayBarAction::RandomBar => self.start_replay_random(),
                 ReplayBarAction::ChooseDate => {
                     let timeline = self.replay_timeline();
+                    // Noted before the read, so that what arrives during it is read again.
+                    self.replay.sheet_history.reading = None;
+                    self.replay.sheet_history.start_of = self
+                        .focused_own_series()
+                        .map_or(0, |code| crate::service::custom::changes::version(&code).restated);
                     let start = self.focused_series_start();
                     self.replay.date_sheet.open(&timeline, start);
                 }
@@ -1029,5 +1259,122 @@ mod tests {
         assert!(workspace.replay.is_active());
         assert_eq!(workspace.replay.cut_ms(), Some(2_000_000));
         assert_eq!(workspace.replay.waiting_for(id), None);
+    }
+
+    fn job(code: &str, year: i64, state: JobState, percent: u8) -> Job {
+        let from = degenview_market_core::calendar::days_from_civil(year, 1, 1) * 86_400_000;
+        Job {
+            code: code.to_owned(),
+            from,
+            to: from + 30 * 86_400_000,
+            state,
+            percent,
+        }
+    }
+
+    #[test]
+    fn a_year_offers_its_download_until_the_bridge_has_answered() {
+        let years: Vec<Year> = (2019..=2025)
+            .map(|year| Year {
+                year,
+                detail: metatrader_bridge::Detail::Hours,
+                missing: if year == 2025 { vec![] } else { vec![(1, 2)] },
+            })
+            .collect();
+        let mut status = Status {
+            at: crate::clock::now_ms(),
+            connected: true,
+            series: vec![],
+            refused: vec![],
+            jobs: vec![
+                job("GOLD_PRO", 2024, JobState::Working, 40),
+                job("GOLD_PRO", 2023, JobState::Done, 100),
+                job("GOLD_PRO", 2022, JobState::None, 0),
+                job("GOLD_PRO", 2021, JobState::Failed, 0),
+                job("EURUSD_PRO", 2020, JobState::Working, 40),
+            ],
+        };
+        let asked = [Asked {
+            code: "GOLD_PRO".to_owned(),
+            year: 2019,
+            at: Instant::now(),
+            jobs: vec![],
+        }];
+        let states = |status: &Status| -> Vec<(i64, YearState)> {
+            history_of(status, "GOLD_PRO", Some(&years), &asked, status.at)
+                .years
+                .iter()
+                .map(|year| (year.year, year.state))
+                .collect()
+        };
+        assert_eq!(
+            states(&status),
+            [
+                (2025, YearState::Held),
+                (2024, YearState::Running(0.4)),
+                (2023, YearState::Done),
+                (2022, YearState::Unavailable),
+                (2021, YearState::Missing),
+                (2020, YearState::Missing),
+                (2019, YearState::Running(0.0)),
+            ]
+        );
+        // MetaTrader was closed half way: nothing runs any more, and nothing can be asked.
+        status.at -= 120_000;
+        assert_eq!(states(&status)[1], (2024, YearState::Missing));
+        assert!(!history_of(&status, "GOLD_PRO", Some(&years), &[], status.at).ready);
+
+        // Not counted yet: the years are there, with nothing said of them.
+        let now = 1_796_054_400_000; // 2026
+        let counting = history_of(&status, "GOLD_PRO", None, &[], now);
+        assert_eq!((counting.years[0].year, counting.years.len()), (2026, 12));
+        assert!(counting.years.iter().all(|year| year.detail.is_none()));
+    }
+
+    /// 5-minute bars downloaded where a chart held hourly ones: a date there starts on the new
+    /// ones, and a replay already going there moves onto them where it stands.
+    #[test]
+    fn a_replay_uses_the_bars_just_downloaded() {
+        const STEP: i64 = 300_000;
+        let (mut workspace, id) = rig();
+        workspace.shared_timeframe = Timeframe::MINUTE_5;
+        let chart = &mut workspace.charts[0];
+        chart.source = DataSource::Custom;
+        chart.symbol = "REPLAY_FINER".to_owned();
+        let hours: Vec<Kline> = (0..400).map(|n| candle(n * 12 * STEP, 1.0)).collect();
+        chart.candles = hours.clone();
+        workspace.replay.engine.open();
+        let at = 300 * 12 * STEP;
+        workspace.start_replay_at_date(at);
+        assert!(workspace.replay.is_active(), "nothing was rewritten: it starts at once");
+        assert_eq!(workspace.replay.engine.timeline.len(), 400);
+
+        // The download rewrites the past.
+        let code = degenview_data_core::SymbolCode::parse("REPLAY_FINER").unwrap();
+        crate::service::custom::changes::note_for_test(&code, true);
+        workspace.replay.engine.stop();
+        workspace.replay.engine.open();
+        workspace.start_replay_at_date(at);
+        workspace.start_pending_replay();
+        assert!(!workspace.replay.is_active(), "it waits for the new bars");
+        assert_eq!(workspace.replay.waiting_for(id), Some(at));
+
+        // Started on the old ones all the same, it moves onto the new when they come.
+        workspace.replay.pending = None;
+        workspace.start_replay_on(
+            Some(id),
+            at,
+            "REPLAY_FINER",
+            hours.iter().map(|bar| bar.open_time).collect(),
+        );
+        workspace.charts[0].candles = (0..4_800).map(|n| candle(n * STEP, 1.0)).collect();
+        workspace.charts[0].loading = false;
+        workspace.charts[0].note_arrival(Timeframe::MINUTE_5, 0);
+        workspace.replay.note_rewritten(id);
+        workspace.tick_replay();
+        assert!(!workspace.replay.is_rebasing());
+        assert_eq!(workspace.replay.cut_ms(), Some(at));
+        workspace.replay.engine.step_forward();
+        assert_eq!(workspace.replay.cut_ms(), Some(at + STEP));
     }
 }

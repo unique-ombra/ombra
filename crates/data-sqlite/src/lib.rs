@@ -405,6 +405,36 @@ impl SqliteStore {
         transaction.commit()
     }
 
+    /// Counted in the index on a connection of its own: a series of a million bars takes a while,
+    /// and nobody who draws may wait for it.
+    fn count_between(
+        &self,
+        code: &SymbolCode,
+        edges: &[i64],
+        step_ms: i64,
+    ) -> rusqlite::Result<Vec<(u64, u64)>> {
+        let connection = connect(&self.path)?;
+        let Some(series) = series_of(&connection, code)? else {
+            return Ok(vec![(0, 0); edges.len().saturating_sub(1)]);
+        };
+        let mut statement = connection.prepare(
+            "SELECT count(*), coalesce(sum(event_ms % ?4 <> 0), 0)
+             FROM observation INDEXED BY observation_by_event
+             WHERE series = ?1 AND event_ms >= ?2 AND event_ms < ?3",
+        )?;
+        edges
+            .windows(2)
+            .map(|edge| {
+                statement.query_row(params![series.id, edge[0], edge[1], step_ms], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?.unsigned_abs(),
+                        row.get::<_, i64>(1)?.unsigned_abs(),
+                    ))
+                })
+            })
+            .collect()
+    }
+
     fn summary(&self, code: &SymbolCode) -> rusqlite::Result<Option<Coverage>> {
         locked(&self.reader)
             .prepare_cached(
@@ -493,6 +523,15 @@ impl ObservationStore for SqliteStore {
 
     fn coverage(&self, code: &SymbolCode) -> Result<Option<Coverage>, StoreError> {
         self.summary(code).map_err(failed)
+    }
+
+    fn density(
+        &self,
+        code: &SymbolCode,
+        edges: &[i64],
+        step_ms: i64,
+    ) -> Result<Vec<(u64, u64)>, StoreError> {
+        self.count_between(code, edges, step_ms).map_err(failed)
     }
 
     fn revision(&self, code: &SymbolCode) -> Result<u64, StoreError> {

@@ -2,6 +2,7 @@ pub mod accessibility;
 pub mod alert;
 pub mod broker;
 pub mod chart;
+pub mod connect;
 pub mod drawing;
 pub mod editor_appearance;
 pub mod fundamentals;

@@ -31,6 +31,7 @@ use crate::i18n::{tr, tr_n};
 use crate::model::portfolio::Portfolio;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::quote::WatchlistQuote;
+use crate::service::discovery::broker::{self, Unsent};
 use crate::service::{self};
 use crate::store::SharedStore;
 use crate::ui::icons::Icon;
@@ -57,6 +58,7 @@ use predictions::EventHead;
 use results::Rows;
 use search::{Backend, Listing, Scope, SymbolSearch};
 use tabs::{Filter, FilterMenu};
+use std::time::Duration;
 use watchlists::WatchlistGroup;
 
 const SIZE: Vec2 = vec2(1000.0, 660.0);
@@ -81,6 +83,13 @@ const DETAIL_MAX: f32 = 344.0;
 const DETAIL_MIN_WIDTH: f32 = 760.0;
 /// The search field asks for focus this many frames: the first only measures the modal.
 const FOCUS_FRAMES: u8 = 3;
+
+/// Custom build: the most of the broker's symbols listed among other markets, and when only the
+/// user's own series are asked for.
+const BROKER_ROWS: usize = 8;
+const BROKER_ROWS_ALONE: usize = 100;
+/// How often what the bridge wrote is looked at while the picker is open.
+const BROKER_LOOK: Duration = Duration::from_millis(500);
 
 /// What the picker asks the workspace to do.
 #[derive(Clone, Debug)]
@@ -239,6 +248,12 @@ pub struct SymbolPicker {
     portfolios: Vec<Portfolio>,
     /// The user's own series, `None` until the workspace has handed them over.
     own_series: Option<Vec<SearchResult>>,
+    /// Custom build: there are other series since they were handed over.
+    own_stale: bool,
+    /// Custom build: the broker's symbols that are no series yet, as the box finds them.
+    unsent: Unsent,
+    /// MetaTrader 5 could not be asked for the last pick.
+    add_failed: bool,
     /// What the last pick added to a watchlist, for the footer to acknowledge.
     added: Option<String>,
     recents: Vec<RecentMarket>,
@@ -317,6 +332,9 @@ impl SymbolPicker {
             sheet_width: None,
             portfolios: Vec::new(),
             own_series: None,
+            own_stale: false,
+            unsent: Unsent::default(),
+            add_failed: false,
             added: None,
             recents: Vec::new(),
             highlight: 0,
@@ -416,13 +434,15 @@ impl SymbolPicker {
 
     /// The workspace should hand over the user's own series (see [`Self::set_own_series`]).
     pub fn wants_own_series(&self) -> bool {
-        self.open && self.own_series.is_none()
+        self.open && (self.own_series.is_none() || self.own_stale)
     }
 
-    /// Every series of the user's own, asked for once each time the picker opens.
+    /// Every series of the user's own, asked for once each time the picker opens and again when
+    /// there are others.
     pub fn set_own_series(&mut self, series: Vec<SearchResult>) {
         self.search.set_has_own(!series.is_empty());
         self.own_series = Some(series);
+        self.own_stale = false;
     }
 
     /// Whether the user's own series are among what the tab on screen lists.
@@ -450,6 +470,8 @@ impl SymbolPicker {
             .as_ref()
             .and_then(Item::market)
             .filter(|result| result.source != DataSource::CoinMarketCap)
+            // Custom build: a symbol whose series is not here yet has no price to ask for.
+            .filter(|result| !self.unsent.is_missing(result))
             .map(|result| InstrumentId::new(result.source, &result.full_symbol))
     }
 
@@ -615,12 +637,81 @@ impl SymbolPicker {
         if !self.scope.searches() {
             return nothing(false);
         }
-        let listing = self.search.listing(ctx, &lookup, self.scope);
+        self.offer_broker(ctx, &lookup);
+        let mut listing = self.search.listing(ctx, &lookup, self.scope);
+        if !lookup.is_empty() {
+            self.list_unsent(&mut listing.results);
+        }
         if self.scope == Scope::Predictions {
             self.events.set(listing.results.iter());
             self.keep_ticks_listed();
         }
         listing
+    }
+
+    /// Custom build: looks among the broker's symbols for what the box asks of the user's own
+    /// series, which they are listed with.
+    fn offer_broker(&mut self, ctx: &egui::Context, lookup: &Lookup) {
+        if self.unsent.refresh((self.backend.broker)()) {
+            // A series arrived, maybe the one just asked for: it is listed as the user's own.
+            self.own_stale = true;
+            self.search.search_own_again();
+            ctx.request_repaint();
+        }
+        let asked = self.scope.includes(DataSource::Custom)
+            && lookup.formula.is_none()
+            && match lookup.venue {
+                Some(venue) => venue == DataSource::Custom,
+                None => !lookup.is_empty(),
+            };
+        if asked {
+            let limit = if lookup.venue.is_some() {
+                BROKER_ROWS_ALONE
+            } else {
+                BROKER_ROWS
+            };
+            self.unsent
+                .search(&lookup.query_for(DataSource::Custom), limit);
+        } else {
+            self.unsent.clear();
+        }
+        // The bridge writes its files on its own: they are looked at while the picker is open.
+        ctx.request_repaint_after(BROKER_LOOK);
+    }
+
+    /// Puts the symbols found among the broker's after the last of the user's own series in
+    /// `results`, else before everything: the user's prices come from MetaTrader 5.
+    fn list_unsent(&self, results: &mut Vec<SearchResult>) {
+        // A series the list has already is not listed twice.
+        let fresh: Vec<SearchResult> = self
+            .unsent
+            .hits()
+            .iter()
+            .filter(|hit| {
+                !results.iter().any(|result| {
+                    result.source == hit.source && result.full_symbol == hit.full_symbol
+                })
+            })
+            .cloned()
+            .collect();
+        let after_own = results
+            .iter()
+            .rposition(|result| result.source == DataSource::Custom)
+            .map_or(0, |last| last + 1);
+        results.splice(after_own..after_own, fresh);
+    }
+
+    /// Custom build: asks MetaTrader 5 for the series of `result` when it is a symbol of the
+    /// broker's that is not sent yet. False when it could not be asked.
+    fn ask_for(&mut self, result: &SearchResult) -> bool {
+        let Some(name) = self.unsent.to_add(result) else {
+            return true;
+        };
+        if !self.unsent.is_offered() || (self.backend.add)(name).is_err() {
+            return false;
+        }
+        broker::expect(&result.full_symbol);
+        true
     }
 
     /// What the box asks for: its text, or a `VENUE:SYMBOL` read as a venue and a symbol.
@@ -711,12 +802,24 @@ impl SymbolPicker {
                     prefix = prefix
                 )
             });
-            return Rows::of(listing.results.clone(), head.as_deref());
+            return Rows {
+                note: self.broker_note(listing),
+                ..Rows::of(listing.results.clone(), head.as_deref())
+            };
         }
         // Narrowed to the user's own series, all of them are listed: they are known here.
         if lookup.venue == Some(DataSource::Custom) {
             let own = self.own_series.iter().flatten().cloned();
-            return Rows::of(own.filter(in_scope).collect(), Some(tr!("Your data")));
+            let mut rows = Rows::of(own.filter(in_scope).collect(), Some(tr!("Your data")));
+            // Custom build: then what the broker has beside them.
+            if !self.unsent.hits().is_empty() {
+                rows.heads
+                    .push((rows.items.len(), tr!("MetaTrader 5").to_owned()));
+                rows.items
+                    .extend(self.unsent.hits().iter().cloned().map(Item::Market));
+            }
+            rows.note = self.broker_note(listing);
+            return rows;
         }
         // The indices are few and all known: their tab lists them, not only the recent ones.
         if self.scope == Scope::Indices {
@@ -1094,6 +1197,10 @@ impl SymbolPicker {
                     self.pick_needs_credentials = Some(page);
                     return None;
                 }
+                self.add_failed = !self.ask_for(&result);
+                if self.add_failed {
+                    return None;
+                }
                 if self.mode != PickMode::Watchlist
                     && recents::record_recent(&mut self.recents, &result)
                     && let Ok(store) = self.store.lock()
@@ -1160,6 +1267,7 @@ impl SymbolPicker {
             self.search.edited();
             self.highlight = 0;
             self.pick_needs_credentials = None;
+            self.add_failed = false;
             self.added = None;
         }
 
@@ -1229,6 +1337,9 @@ impl SymbolPicker {
                     quote: env.quote,
                     related,
                     actions: Actions::of(&offer, self.default_kind()),
+                    added_on_pick: item
+                        .market()
+                        .is_some_and(|result| self.unsent.to_add(result).is_some()),
                 };
                 let out = detail::show(ui, panel, &shown, &mut self.caches.chart);
                 if let Some(other) = out.related {
@@ -1278,6 +1389,9 @@ impl SymbolPicker {
 
     /// The card under the list, if a provider needs a login or could not be searched.
     fn notice(&self, listing: &Listing, lookup: &Lookup) -> Option<Notice> {
+        if self.add_failed {
+            return Some(Notice::broker_away());
+        }
         notice::notice_for(
             listing,
             lookup,
@@ -1323,7 +1437,9 @@ impl SymbolPicker {
             // A venue typed as a prefix wins over the pull-down, so the pull-down says what is
             // searched.
             let mut venues = self.scope.venues();
-            venues.extend(self.offers_own_series().then_some(DataSource::Custom));
+            let own = self.offers_own_series()
+                || (self.scope.includes(DataSource::Custom) && self.unsent.is_offered());
+            venues.extend(own.then_some(DataSource::Custom));
             FilterMenu::venues(&venues, self.lookup().venue)
         }
     }

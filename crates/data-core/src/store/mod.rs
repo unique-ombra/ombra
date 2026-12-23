@@ -96,6 +96,29 @@ pub trait ObservationStore: Send + Sync {
         self.delete(code, i64::MIN, before_ms)
     }
 
+    /// Custom build: how many observations describe each stretch between two of `edges` (ascending,
+    /// in milliseconds), and how many of them lie off the grid of `step_ms`: what tells five-minute
+    /// bars from quarters of an hour without reading them. One pair fewer than there are edges.
+    fn density(
+        &self,
+        code: &SymbolCode,
+        edges: &[i64],
+        step_ms: i64,
+    ) -> Result<Vec<(u64, u64)>, StoreError> {
+        let (Some(first), Some(last)) = (edges.first(), edges.last()) else {
+            return Ok(Vec::new());
+        };
+        let mut found = vec![(0, 0); edges.len() - 1];
+        self.scan(code, Some(*first), Some(*last), &mut |seen| {
+            let at = edges.partition_point(|edge| *edge <= seen.event_ms);
+            if let Some(count) = at.checked_sub(1).and_then(|at| found.get_mut(at)) {
+                count.0 += 1;
+                count.1 += u64::from(seen.event_ms % step_ms != 0);
+            }
+        })?;
+        Ok(found)
+    }
+
     /// Removes everything held of the series, its checkpoint included.
     fn clear(&self, code: &SymbolCode) -> Result<(), StoreError>;
 

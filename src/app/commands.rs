@@ -146,6 +146,7 @@ impl DegenViewApp {
                 AppAction::OpenPine => self.open_pine(ctx),
                 AppAction::ScriptsImported => self.sync.note_scripts_changed(),
                 AppAction::ChooseTradingViewImport => self.import_tradingview(Start::Choose, ctx),
+                AppAction::ConnectMetaTrader => self.open_connect(ctx),
                 AppAction::OpenSetupAssistant => self.open_setup_assistant(ctx),
                 AppAction::OpenPineSource(target) => self.open_pine_source(ctx, &target),
                 AppAction::OpenAlpacaSettings => {

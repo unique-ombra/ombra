@@ -17,6 +17,8 @@ pub mod keychain;
 pub mod liquidation;
 pub mod live;
 pub mod metatrader;
+pub mod metatrader_bridge;
+pub mod metatrader_setup;
 pub mod llm;
 pub mod net;
 pub mod notify;

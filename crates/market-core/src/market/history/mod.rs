@@ -17,6 +17,18 @@ pub const MAX_CANDLES: usize = 200_000;
 /// What a full series is cut back to, and where paging stops: a page asked for past it would be cut
 /// again by the next refresh.
 pub const FULL_CANDLES: usize = MAX_CANDLES - PAGE;
+/// Custom build: the most a chart of the user's own series holds while a replay stands years back.
+/// They are read from this computer, and ten years of a currency's 5-minute bars are 750,000.
+pub const OWN_CANDLES: usize = 1_000_000;
+
+/// Where a series of `source` is cut back to ([`refreshed`]).
+fn depth_of(source: DataSource) -> usize {
+    if source == DataSource::Custom {
+        OWN_CANDLES
+    } else {
+        FULL_CANDLES
+    }
+}
 /// How many candles a chart with a script on it pages back to by itself, without the user scrolling
 /// there: the 5,000 bars TradingView's Basic plan runs a script over (a Basic account's 5m chart
 /// of OKX BTC-USDC held 6,063, 21 days). A script keeps state across
@@ -47,11 +59,23 @@ impl OlderHistory {
         held: usize,
         now: Instant,
     ) -> bool {
+        self.should_request_up_to(FULL_CANDLES, supported, near_oldest, held, now)
+    }
+
+    /// Custom build: [`Self::should_request`] for a chart that stops paging at `most` candles.
+    pub fn should_request_up_to(
+        &self,
+        most: usize,
+        supported: bool,
+        near_oldest: bool,
+        held: usize,
+        now: Instant,
+    ) -> bool {
         supported
             && near_oldest
             && !self.exhausted
             && !self.in_flight
-            && held < FULL_CANDLES
+            && held < most
             && self.retry_at.is_none_or(|at| now >= at)
     }
 
@@ -188,7 +212,7 @@ pub fn refreshed(
     let mut candles = Vec::with_capacity(older + fresh.len());
     candles.extend_from_slice(&held[..older]);
     candles.append(&mut fresh);
-    bound(&mut candles, FULL_CANDLES);
+    bound(&mut candles, depth_of(source));
     kept(candles)
 }
 

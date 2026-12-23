@@ -59,6 +59,8 @@ pub struct Detail<'a> {
     pub related: Option<&'a [SearchResult]>,
     /// The button at the foot; `None` for a row that cannot be used as it is.
     pub actions: Option<Actions>,
+    /// Custom build: a symbol of the broker's with no series here yet, so no price and no chart.
+    pub added_on_pick: bool,
 }
 
 /// What the panel was asked for.
@@ -135,6 +137,20 @@ fn market(
         &describe::headline(result, &detail.names),
     );
 
+    if detail.added_on_pick {
+        let text = kit::paragraph(
+            ui,
+            tr!("Pick it and it is added from MetaTrader 5 with its history. It takes a few seconds."),
+            13.0,
+            REGULAR,
+            theme::text_secondary(),
+            fit.price.width(),
+        );
+        ui.painter()
+            .galley(fit.price.min, text, theme::text_secondary());
+        return None;
+    }
+
     price_line(ui, fit.price.min, fit.price.width(), result, detail.quote);
 
     listing_line(ui, fit.status, result, detail.quote);
@@ -161,6 +177,7 @@ fn contract(
         quote: detail.quote,
         related: None,
         actions: None,
+        added_on_pick: false,
     };
     let icon = Rect::from_center_size(
         pos2(fit.header.left() + MARKET_ICON / 2.0, fit.header.center().y),
