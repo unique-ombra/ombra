@@ -1,5 +1,15 @@
 [
   {
+    "number": 202612242131,
+    "version": "2026.12.24-3",
+    "date": "2026-12-24",
+    "new": [
+      "La barra del disegno torna subito dopo aver disegnato con tutti gli strumenti, tranne matita ed evidenziatore: per quelli esce solo quando clicchi sul tratto.",
+      "Indicatori Pine: un'etichetta può restare al centro della parte di linea che vedi e scorrere fluida insieme al grafico."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202612241038,
     "version": "2026.12.24-2",
     "date": "2026-12-24",

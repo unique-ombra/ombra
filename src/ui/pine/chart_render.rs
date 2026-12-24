@@ -242,6 +242,25 @@ fn aligned_text_at(
     painter.galley(rect.min - galley.rect.min.to_vec2(), galley, color);
 }
 
+/// The `tooltip` that asks for a label to follow the view, as the text of a drawn line does: it
+/// stands in the middle of what shows of the stretch from its `x` to the right edge. Placed here,
+/// each frame, so it moves with the chart instead of waiting for the script to run again.
+const FOLLOW_VIEW: &str = "ombra:follow";
+
+fn follows_view(label: &LabelOutput) -> bool {
+    label.tooltip.as_deref() == Some(FOLLOW_VIEW)
+}
+
+/// The middle of `from`..right edge as far as `plot` shows it; `from` itself once it is past the
+/// right edge.
+fn middle_of_visible(from: f32, plot: Rect) -> f32 {
+    if from >= plot.right() {
+        from
+    } else {
+        (from.max(plot.left()) + plot.right()) / 2.0
+    }
+}
+
 fn measure(painter: &Painter, text: &str, font: FontId) -> Vec2 {
     painter
         .layout_no_wrap(text.to_owned(), font, Color32::WHITE)
@@ -1123,7 +1142,11 @@ impl PineLayer<'_> {
         label: &LabelOutput,
     ) -> Option<geometry::LabelLayout> {
         let y = self.label_y(label)?;
-        let anchor = Pos2::new(self.x_bar(label.x), y);
+        let mut x = self.x_bar(label.x);
+        if follows_view(label) {
+            x = middle_of_visible(x, self.plot);
+        }
+        let anchor = Pos2::new(x, y);
         let font = label_font_size(label.size);
         let measured = measure(painter, &label.text, font_id(font, label.font_family));
         Some(label_layout(
@@ -1419,6 +1442,9 @@ impl PineLayer<'_> {
             let Some(text) = label.tooltip.as_deref().filter(|t| !t.is_empty()) else {
                 continue;
             };
+            if follows_view(label) {
+                continue;
+            }
             let Some(layout) = self.label_geometry(painter, label) else {
                 continue;
             };
@@ -2233,6 +2259,14 @@ mod tests {
                 "at x {at}: {low}..{high}, not {expected:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_following_label_stands_in_the_middle_of_what_shows() {
+        let plot = Rect::from_min_max(Pos2::new(100.0, 0.0), Pos2::new(500.0, 100.0));
+        assert_eq!(super::middle_of_visible(-900.0, plot), 300.0);
+        assert_eq!(super::middle_of_visible(300.0, plot), 400.0);
+        assert_eq!(super::middle_of_visible(700.0, plot), 700.0);
     }
 
     #[test]

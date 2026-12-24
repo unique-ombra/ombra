@@ -169,8 +169,9 @@ impl DrawingLayer {
 
     fn toolbar(&mut self, ui: &Ui, proj: &Projection, frame: &mut DrawingFrame) {
         if self.gesture.is_some()
-            // Custom build: no toolbar while drawing, only once a drawing is clicked.
-            || frame.tool != Tool::Cursor
+            // Custom build: none while drawing with the pencil or the highlighter, only once a
+            // stroke is clicked. Every other tool shows it as soon as its drawing is made.
+            || frame.tool.stays_armed()
             || self.just_drawn
             || frame.preview.is_some()
             || frame.selected.is_empty()

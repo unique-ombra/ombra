@@ -690,8 +690,8 @@ pub(in crate::ui) struct DrawingLayer {
     open_notes: HashSet<u64>,
     /// The selected cell of the selected table, as `(drawing, row, column)`: view state too.
     table_cell: Option<(u64, usize, usize)>,
-    /// Custom build: a drawing has just been made and not clicked since: it is selected, but the
-    /// toolbar over it waits for a click.
+    /// Custom build: a pencil or highlighter stroke has just been made and not clicked since: it is
+    /// selected, but the toolbar over it waits for a click.
     just_drawn: bool,
     /// A table just placed, to start editing its first cell once it is on the chart.
     pending_cell: Option<(u64, u8)>,
@@ -1963,6 +1963,7 @@ impl DrawingLayer {
             *closed = true;
         }
         frame.next_id += 1;
+        self.just_drawn = tool.stays_armed();
         if tool.caps().has(Caps::TEXT_FIRST) {
             // Nothing without its text: the editor opens, and the drawing is added with what is
             // typed. Escape leaves nothing behind.
@@ -1970,7 +1971,6 @@ impl DrawingLayer {
         } else {
             frame.commands.push(DrawingCommand::Add(drawing));
             frame.select = Some(vec![id]);
-            self.just_drawn = true;
             if tool.caps().has(Caps::TABLE) {
                 // Its first cell takes the keyboard as soon as the table is on the chart.
                 self.pending_cell = Some((id, 0));
