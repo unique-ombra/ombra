@@ -1279,12 +1279,58 @@ fn a_right_button_drag_never_starts_a_drawing() {
 fn keep_drawing_off_returns_to_the_crosshair_after_each_drawing() {
     // Every tool, since this is what a tool does unless Keep drawing is turned on.
     for tool in Tool::GROUPED {
+        if tool.stays_armed() {
+            continue;
+        }
         let mut rig = Rig::new();
         rig.keep_drawing = false;
         rig.place(tool);
         assert_eq!(rig.drawings.len(), 1, "{tool:?}");
         assert_eq!(rig.tool, Tool::Cursor, "{tool:?} disarms");
     }
+}
+
+#[test]
+fn the_pencil_and_the_highlighter_stay_armed_with_keep_drawing_off() {
+    for tool in [Tool::Brush, Tool::Highlighter] {
+        let mut rig = Rig::new();
+        rig.keep_drawing = false;
+        rig.place(tool);
+        assert_eq!(rig.tool, tool, "{tool:?} stays");
+        rig.drag(POINTS[2], POINTS[3]);
+        assert_eq!(rig.drawings.len(), 2, "{tool:?} draws again");
+        assert_eq!(rig.tool, tool, "{tool:?} stays");
+    }
+}
+
+#[test]
+fn an_option_drag_selects_what_is_inside_and_delete_takes_it() {
+    let mut rig = Rig::new();
+    rig.place(Tool::TrendLine);
+    rig.place(Tool::Rectangle);
+    let ids: Vec<u64> = rig.drawings.iter().map(Drawing::id).collect();
+    rig.tool = Tool::Cursor;
+    rig.selected.clear();
+    let before: Vec<_> = rig.drawings.iter().map(Drawing::anchors).collect();
+    rig.modifiers = Modifiers::ALT;
+    rig.drag(pos2(5.0, 5.0), pos2(790.0, 590.0));
+    rig.modifiers = Modifiers::NONE;
+    assert_eq!(rig.selected, ids);
+    let after: Vec<_> = rig.drawings.iter().map(Drawing::anchors).collect();
+    assert_eq!(after, before, "nothing was moved");
+    rig.key(Key::Backspace);
+    assert!(rig.drawings.is_empty());
+}
+
+#[test]
+fn an_option_drag_over_empty_chart_selects_nothing() {
+    let mut rig = Rig::new();
+    rig.place(Tool::TrendLine);
+    rig.tool = Tool::Cursor;
+    rig.modifiers = Modifiers::ALT;
+    rig.drag(pos2(2.0, 2.0), pos2(20.0, 20.0));
+    assert!(rig.selected.is_empty());
+    assert!(rig.layer.gesture.is_none());
 }
 
 #[test]

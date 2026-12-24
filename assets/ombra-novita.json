@@ -1,5 +1,15 @@
 [
   {
+    "number": 202612241003,
+    "version": "2026.12.24",
+    "date": "2026-12-24",
+    "new": [
+      "Matita ed evidenziatore restano in mano dopo ogni tratto, senza attivare Keep drawing. Per posarli: tasto destro o Esc.",
+      "Cancella più disegni insieme: con il cursore tieni premuto Option (Alt su Windows) e trascina un rettangolo. I disegni al suo interno si selezionano, poi premi Canc."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202612231848,
     "version": "2026.12.23-7",
     "date": "2026-12-23",

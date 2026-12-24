@@ -772,6 +772,11 @@ impl Tool {
             .filter(move |tool| tool.spec().group == group)
     }
 
+    /// The pencil and the highlighter stay in hand after a stroke, whatever Keep drawing says.
+    pub fn stays_armed(self) -> bool {
+        matches!(self, Self::Brush | Self::Highlighter)
+    }
+
     /// The tool's own look, before the user changes it (TradingView's defaults, except the
     /// Brush, which keeps the orange it has always had).
     pub fn default_style(self) -> DrawingStyle {

@@ -22,6 +22,7 @@ mod gann_tests;
 mod line_shapes;
 #[cfg(test)]
 mod line_tests;
+mod marquee;
 mod measure;
 mod menu;
 mod note_shapes;
@@ -95,7 +96,8 @@ pub struct DrawingFrame<'a> {
     pub magnet: MagnetMode,
     /// Every drawing is out of sight (and out of reach) while this is on.
     pub hide_all: bool,
-    /// Stay on the tool after a drawing is committed; off returns to the crosshair.
+    /// Stay on the tool after a drawing is committed; off returns to the crosshair, except for
+    /// the tools that always stay ([`Tool::stays_armed`]).
     pub keep_drawing: bool,
     /// Per-tool styles that replace the built-in defaults.
     pub defaults: Option<&'a HashMap<Tool, DrawingStyle>>,
@@ -636,6 +638,8 @@ struct Edit {
 enum Gesture {
     Draft(Draft),
     Edit(Edit),
+    /// The selection rectangle being dragged, from the press to the pointer.
+    Marquee { from: Pos2, to: Pos2 },
 }
 
 impl Gesture {
@@ -644,7 +648,7 @@ impl Gesture {
     fn holds_press(&self) -> bool {
         match self {
             Self::Draft(draft) => draft.dragging,
-            Self::Edit(_) => true,
+            Self::Edit(_) | Self::Marquee { .. } => true,
         }
     }
 }
@@ -1249,7 +1253,7 @@ impl DrawingLayer {
                     frame.escape_consumed = true;
                     self.cancelled_drag = response.dragged();
                 }
-                Some(Gesture::Edit(_)) => {
+                Some(Gesture::Edit(_) | Gesture::Marquee { .. }) => {
                     frame.escape_consumed = true;
                     self.cancelled_drag = response.dragged();
                 }
@@ -1417,6 +1421,14 @@ impl DrawingLayer {
         if self.measure_drag_started(press, modifiers, frame, proj) {
             return;
         }
+        // Custom build: Option draws a selection rectangle, from wherever it is pressed.
+        if frame.tool == Tool::Cursor && modifiers.alt {
+            self.gesture = Some(Gesture::Marquee {
+                from: press,
+                to: press,
+            });
+            return;
+        }
         if frame.tool == Tool::Cursor {
             let Some(hit) = pressed.and_then(|press| press.hit) else {
                 return;
@@ -1519,6 +1531,7 @@ impl DrawingLayer {
         proj: &Projection,
     ) {
         match &mut self.gesture {
+            Some(Gesture::Marquee { to, .. }) => *to = pointer,
             Some(Gesture::Edit(edit)) => {
                 let target = match edit.part {
                     Part::Body => proj.anchor(pointer),
@@ -1577,6 +1590,10 @@ impl DrawingLayer {
         proj: &Projection,
     ) {
         match self.gesture.take() {
+            Some(Gesture::Marquee { from, to }) => {
+                let rect = Rect::from_two_pos(from, at.unwrap_or(to));
+                frame.select = Some(marquee::taken(rect, frame, proj));
+            }
             Some(Gesture::Edit(edit)) if edit.copies => {
                 frame.select = Some(edit.currents.iter().map(Drawing::id).collect());
                 for mut copy in edit.currents {
@@ -1958,7 +1975,7 @@ impl DrawingLayer {
             // What was chosen is used up: the next one is chosen again.
             frame.content_used = true;
             frame.put_down = true;
-        } else if !frame.keep_drawing && tool != Tool::Ruler {
+        } else if !frame.keep_drawing && !tool.stays_armed() && tool != Tool::Ruler {
             // The ruler is read once placed, so its one-shot ends at the next press instead
             // (`ends_measurement`).
             frame.put_down = true;
@@ -1992,7 +2009,7 @@ impl DrawingLayer {
         let icon = match &self.gesture {
             Some(Gesture::Edit(edit)) if edit.part == Part::Body => Some(CursorIcon::Grabbing),
             Some(Gesture::Edit(edit)) => Some(self.handle_cursor(edit.currents.first(), edit.part)),
-            Some(Gesture::Draft(_)) => Some(CursorIcon::Crosshair),
+            Some(Gesture::Draft(_) | Gesture::Marquee { .. }) => Some(CursorIcon::Crosshair),
             None if !over_plot => None,
             None if self.is_measuring() => Some(CursorIcon::Crosshair),
             None if frame.erases() && self.erase_blocked => Some(CursorIcon::NotAllowed),
@@ -2096,6 +2113,9 @@ impl DrawingLayer {
         self.text_boxes.retain(|id, _| live.contains(id));
         self.plates.retain(|id, _| live.contains(id));
 
+        if let Some(Gesture::Marquee { from, to }) = gesture {
+            marquee::paint(&clipped, Rect::from_two_pos(from, to));
+        }
         if let Some(Gesture::Draft(draft)) = &gesture {
             self.paint_draft(&clipped, proj, frame, draft);
         }
