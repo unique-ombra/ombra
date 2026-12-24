@@ -180,7 +180,7 @@ impl DrawingLayer {
     /// Opens an edit, keeping what the open one holds. Every edit starts here.
     fn open_text_edit(&mut self, editing: TextEditing, frame: &mut DrawingFrame) {
         if let Some(open) = self.text_edit.replace(editing) {
-            keep_text(open, frame);
+            self.just_drawn |= keep_text(open, frame);
         }
     }
 
@@ -595,7 +595,7 @@ impl DrawingLayer {
         }
         if keep || left || tab.is_some() {
             let (id, cell) = (editing.id, editing.cell);
-            keep_text(editing, frame);
+            self.just_drawn |= keep_text(editing, frame);
             if let Some((row, column)) = cell {
                 self.table_cell = Some((id, row, column));
                 if let Some(backwards) = tab
@@ -633,10 +633,10 @@ fn edited_drawing(editing: &TextEditing, frame: &DrawingFrame) -> Option<(Drawin
 }
 
 /// Writes what was typed to its drawing, as one command. A draft is added with its text, or not
-/// at all.
-fn keep_text(editing: TextEditing, frame: &mut DrawingFrame) {
+/// at all. Reports whether it added one, which is a drawing just made.
+fn keep_text(editing: TextEditing, frame: &mut DrawingFrame) -> bool {
     let Some((mut drawing, on_chart)) = edited_drawing(&editing, frame) else {
-        return;
+        return false;
     };
     let id = editing.id;
     let kept = editing.buffer.trim_end();
@@ -650,11 +650,13 @@ fn keep_text(editing: TextEditing, frame: &mut DrawingFrame) {
             drawing.set_text(kept);
             frame.select = Some(vec![id]);
             frame.commands.push(DrawingCommand::Add(drawing));
+            return true;
         }
     } else if kept != editing.original {
         drawing.set_text(kept);
         frame.commands.push(DrawingCommand::Replace { id, drawing });
     }
+    false
 }
 
 /// The geometry of the drawing `id` as it stands on the chart.

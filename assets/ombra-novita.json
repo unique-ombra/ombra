@@ -1,5 +1,14 @@
 [
   {
+    "number": 202612241038,
+    "version": "2026.12.24-2",
+    "date": "2026-12-24",
+    "new": [
+      "La barra del disegno (spessore, colore, template) non compare più mentre disegni: esce solo quando clicchi su un disegno."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202612241003,
     "version": "2026.12.24",
     "date": "2026-12-24",

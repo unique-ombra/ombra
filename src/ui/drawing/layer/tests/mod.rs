@@ -2543,6 +2543,8 @@ fn right_click_does_nothing_while_drawing_with_a_tool() {
 fn the_toolbar_floats_over_a_selection_only_while_nothing_is_in_progress() {
     let mut rig = Rig::new();
     let id = rig.rect_with(0.0);
+    rig.tool = Tool::Cursor;
+    rig.layer.just_drawn = false;
     rig.selected = vec![id];
     rig.settle();
     let toolbar = egui::Id::unique("drawing-toolbar");
@@ -2560,11 +2562,31 @@ fn the_toolbar_floats_over_a_selection_only_while_nothing_is_in_progress() {
         let mut rig = Rig::new();
         rig.place(tool);
         rig.tool = Tool::Cursor;
+        // As after a click on it: `a_new_drawing_has_no_toolbar_until_it_is_clicked`.
+        rig.layer.just_drawn = false;
         rig.settle();
         assert!(
             rig.ctx.memory(|memory| memory.area_rect(toolbar)).is_some(),
             "{tool:?}"
         );
+    }
+}
+
+#[test]
+fn a_new_drawing_has_no_toolbar_until_it_is_clicked() {
+    let toolbar = egui::Id::unique("drawing-toolbar");
+    let shown = |rig: &Rig| rig.ctx.memory(|memory| memory.area_rect(toolbar)).is_some();
+    for after in [Tool::Rectangle, Tool::Cursor] {
+        let mut rig = Rig::new();
+        rig.place(Tool::Rectangle);
+        rig.tool = after;
+        rig.settle();
+        assert!(!shown(&rig), "{after:?} in hand");
+        rig.tool = Tool::Cursor;
+        let corner = rig.screen_of(rig.last().id()).handles[0].pos;
+        rig.click(corner);
+        rig.settle();
+        assert!(shown(&rig), "{after:?}: clicked");
     }
 }
 

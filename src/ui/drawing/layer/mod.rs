@@ -690,6 +690,9 @@ pub(in crate::ui) struct DrawingLayer {
     open_notes: HashSet<u64>,
     /// The selected cell of the selected table, as `(drawing, row, column)`: view state too.
     table_cell: Option<(u64, usize, usize)>,
+    /// Custom build: a drawing has just been made and not clicked since: it is selected, but the
+    /// toolbar over it waits for a click.
+    just_drawn: bool,
     /// A table just placed, to start editing its first cell once it is on the chart.
     pending_cell: Option<(u64, u8)>,
     /// The pictures painted, as textures.
@@ -1368,6 +1371,10 @@ impl DrawingLayer {
         let hit = (frame.tool == Tool::Cursor)
             .then(|| self.hit_test(frame, point, proj, true))
             .flatten();
+        // A press with the cursor is the user picking: the toolbar may show again.
+        if frame.tool == Tool::Cursor {
+            self.just_drawn = false;
+        }
         self.pressed = Some(Press {
             point,
             modifiers,
@@ -1963,6 +1970,7 @@ impl DrawingLayer {
         } else {
             frame.commands.push(DrawingCommand::Add(drawing));
             frame.select = Some(vec![id]);
+            self.just_drawn = true;
             if tool.caps().has(Caps::TABLE) {
                 // Its first cell takes the keyboard as soon as the table is on the chart.
                 self.pending_cell = Some((id, 0));
