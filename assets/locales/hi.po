@@ -13030,10 +13030,6 @@ msgstr "प्रीव्यू तैयार हो रहा है…"
 msgid "Preset"
 msgstr "प्रीसेट"
 
-#: src/model/chart/context/mod.rs src/ui/chart/settings/templates/mod.rs
-msgid "Presets"
-msgstr "प्रीसेट"
-
 #: src/ui/fundamentals/labels.rs
 msgid "Pretax income"
 msgstr "कर-पूर्व आय"
@@ -14938,8 +14934,8 @@ msgid "Saved layouts"
 msgstr "सहेजे गए लेआउट"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved looks for charts. Star one to start new charts with it. Presets are fixed; duplicate one to make it your own."
-msgstr "चार्ट के सहेजे गए लुक। नए चार्ट किसी से शुरू करने के लिए उस पर स्टार लगाएँ। प्रीसेट बदले नहीं जा सकते; अपना बनाने के लिए किसी की नक़ल बनाएँ।"
+msgid "Saved looks for charts. Star one to start new charts with it."
+msgstr "चार्ट के सहेजे गए लुक। नए चार्ट किसी से शुरू करने के लिए उस पर स्टार लगाएँ।"
 
 #: src/ui/settings/storage.rs
 msgid "Saved on this computer"
@@ -14962,8 +14958,8 @@ msgid "Saved templates could not be read"
 msgstr "सहेजे गए टेम्पलेट पढ़े नहीं जा सके"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved templates could not be read ({error}). They have been left as they are; presets still work."
-msgstr "सहेजे गए टेम्पलेट पढ़े नहीं जा सके ({error})। उन्हें वैसे ही छोड़ दिया गया है; प्रीसेट फिर भी काम करते हैं।"
+msgid "Saved templates could not be read ({error}). They have been left as they are."
+msgstr "सहेजे गए टेम्पलेट पढ़े नहीं जा सके ({error})। उन्हें वैसे ही छोड़ दिया गया है।"
 
 #: src/ui/drawing/properties/templates.rs
 msgid "Saved templates could not be read, so none are changed."

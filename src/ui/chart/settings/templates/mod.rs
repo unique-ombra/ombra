@@ -9,7 +9,8 @@
 use crate::i18n::tr;
 use crate::model::ChartAppearance;
 use crate::model::chart::template::{
-    ApplyScope, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, TemplateEntry, TemplateId, clean_name,
+    ApplyScope, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, TemplateEntry, TemplateId, app_look,
+    clean_name,
 };
 use crate::store::SharedStore;
 use crate::store::chart::template::ChartTemplateStore;
@@ -77,6 +78,8 @@ pub struct TemplateState {
     pub scope: ApplyScope,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
+    /// The template just picked, for the workspace to bring its drawing styles.
+    picked: Option<(TemplateId, String)>,
 }
 
 impl Default for TemplateState {
@@ -86,6 +89,7 @@ impl Default for TemplateState {
             scope: ApplyScope::AppearanceAndCanvas,
             dialog: None,
             notice: None,
+            picked: None,
         }
     }
 }
@@ -136,7 +140,13 @@ impl TemplateState {
             .entry(id)
             .ok_or_else(|| tr!("That template no longer exists.").to_owned())?;
         card.apply_template(&entry.appearance, scope);
+        self.picked = Some((id, entry.name.clone()));
         Ok(entry.name)
+    }
+
+    /// The template picked since the last call, if one was: its id and name.
+    pub fn take_picked(&mut self) -> Option<(TemplateId, String)> {
+        self.picked.take()
     }
 
     /// The feedback the last dialog left, once: `(text, is_error)`.
@@ -251,14 +261,6 @@ pub fn menu(ui: &mut Ui, state: &mut TemplateState, store: &SharedStore, card: &
             }
         }
         kit::menu_separator(ui);
-        heading(ui, tr!("Presets"));
-        for entry in entries.iter().filter(|e| e.built_in) {
-            if template_item(ui, entry) {
-                applied = Some(entry.clone());
-                ui.close();
-            }
-        }
-        kit::menu_separator(ui);
         if kit::menu_item(ui, Icon::Sliders, tr!("Manage Templates…"), true, false) {
             next_dialog = Some(Dialog::Manage(Manage::default()));
             ui.close();
@@ -290,6 +292,7 @@ pub fn menu(ui: &mut Ui, state: &mut TemplateState, store: &SharedStore, card: &
     }
     if let Some(entry) = applied {
         card.apply_template(&entry.appearance, state.scope);
+        state.picked = Some((entry.id, entry.name.clone()));
         state.say(if state.scope == ApplyScope::ColorsAndCanvas {
             tr!(
                 "Applied “{name}” (colors and canvas only).",
@@ -493,7 +496,7 @@ pub fn dialogs(
             tr!("Reset Appearance"),
         ) {
             Some(Outcome::Confirm) => {
-                card.apply_template(&ChartAppearance::default(), ApplyScope::AppearanceAndCanvas);
+                card.apply_template(&app_look(), ApplyScope::AppearanceAndCanvas);
                 state.say(tr!("Reset the chart's appearance to the defaults."));
             }
             Some(Outcome::Cancel) => {}
@@ -683,7 +686,9 @@ fn manage_dialog(
     card: &mut ChartCard,
     manage: &mut Manage,
 ) -> ManageOutcome {
-    let entries = state.templates(store).book().entries();
+    // The app's presets resolve by id but are not offered anywhere.
+    let mut entries = state.templates(store).book().entries();
+    entries.retain(|entry| !entry.built_in);
     let load_error = state.templates(store).load_error().map(str::to_owned);
     let scope = state.scope;
     let new_charts = lock(store).default_chart_template_cached().id;
@@ -705,16 +710,14 @@ fn manage_dialog(
                     ui,
                     Icon::Sliders,
                     tr!("Manage Templates"),
-                    tr!(
-                        "Saved looks for charts. Star one to start new charts with it. Presets are fixed; duplicate one to make it your own."
-                    ),
+                    tr!("Saved looks for charts. Star one to start new charts with it."),
                     theme::ACCENT,
                 );
                 ui.add_space(16.0);
                 if let Some(error) = load_error.as_deref() {
                     ui.label(kit::text(
                     tr!(
-                        "Saved templates could not be read ({error}). They have been left as they are; presets still work.",
+                        "Saved templates could not be read ({error}). They have been left as they are.",
                         error = error
                     ),
                     size::SUBHEADLINE,
@@ -732,6 +735,14 @@ fn manage_dialog(
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
+                        if entries.is_empty() && load_error.is_none() {
+                            ui.label(kit::text(
+                                tr!("None saved yet"),
+                                size::SUBHEADLINE,
+                                REGULAR,
+                                theme::text_secondary(),
+                            ));
+                        }
                         for entry in &entries {
                             template_row(
                                 ui,
@@ -760,6 +771,7 @@ fn manage_dialog(
     );
     if let Some(entry) = actions.apply.take() {
         card.apply_template(&entry.appearance, scope);
+        state.picked = Some((entry.id, entry.name.clone()));
         state.say(tr!("Applied “{name}”.", name = entry.name));
     }
     if let Some(choice) = actions.new_charts {

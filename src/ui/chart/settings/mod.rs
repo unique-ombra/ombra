@@ -139,6 +139,13 @@ impl ChartSettingsState {
     pub fn say(&mut self, text: impl Into<String>) {
         self.templates.say(text);
     }
+
+    /// The chart template picked in the sheet since the last call, if one was.
+    pub fn take_picked_template(
+        &mut self,
+    ) -> Option<(crate::model::chart::template::TemplateId, String)> {
+        self.templates.take_picked()
+    }
 }
 
 /// What the sheet reads and edits for one chart.

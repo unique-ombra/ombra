@@ -497,6 +497,9 @@ impl ChartWorkspace {
             return;
         };
         let _ = templates::dialogs(ctx, &mut self.context.templates, &store, &mut chart.chart);
+        if let Some((id, name)) = self.context.templates.take_picked() {
+            self.apply_drawing_theme(&[chart_id], id, &name);
+        }
     }
 
     // MARK: Running a command
@@ -577,6 +580,9 @@ impl ChartWorkspace {
                 match self.context.templates.apply(&store, id, card) {
                     Ok(name) => self.say(tr!("Applied the template “{name}”.", name = name), false),
                     Err(message) => self.say(message, true),
+                }
+                if let Some((id, name)) = self.context.templates.take_picked() {
+                    self.apply_drawing_theme(&[chart_id], id, &name);
                 }
             }
             Command::SaveTemplate => {

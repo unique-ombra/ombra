@@ -7,6 +7,7 @@ use crate::model::SmallPrices;
 use crate::model::chart::price_format::MAX_DECIMALS;
 use crate::model::chart::value_format::ValueFormat;
 use crate::model::pine::command::ScriptCommand;
+use crate::ui::drawing::layer::ScriptLevel;
 use degenview_pine::outputs::{MarkerLocation, YLocation};
 
 impl ChartCard {
@@ -678,4 +679,82 @@ pub(super) struct DrawnPane {
     pub tables: Vec<Rect>,
     /// Whether the click given was on what the script drew.
     pub clicked: bool,
+}
+
+/// Custom build: the level lines the scripts draw on the price chart, numbered as the chart's
+/// `bars` bars are (a run made before the newest ones counts from further back). A line nobody
+/// sees is none.
+pub(super) fn script_levels<'a>(
+    outputs: impl Iterator<Item = &'a degenview_pine::compiler::program::VisualOutput>,
+    bars: usize,
+) -> Vec<ScriptLevel> {
+    use degenview_pine::outputs::LineExtend;
+    outputs
+        .filter(|pine| pine.on_price_scale())
+        .flat_map(|pine| {
+            let shift = bars as i64 - pine.bar_count as i64;
+            pine.lines
+                .iter()
+                .filter(|line| {
+                    line.is_complete()
+                        && line.y1 == line.y2
+                        && crate::ui::pine::geometry::is_visible(line.color)
+                })
+                .map(move |line| {
+                    // Extended "left" is past the first point, whichever side that is on.
+                    let first = matches!(line.extend, LineExtend::Left | LineExtend::Both);
+                    let second = matches!(line.extend, LineExtend::Right | LineExtend::Both);
+                    let backwards = line.x2 < line.x1;
+                    ScriptLevel {
+                        from: line.x1.min(line.x2).saturating_add(shift),
+                        to: line.x1.max(line.x2).saturating_add(shift),
+                        price: line.y1,
+                        extend_left: if backwards { second } else { first },
+                        extend_right: if backwards { first } else { second },
+                    }
+                })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::script_levels;
+    use degenview_pine::compiler::program::VisualOutput;
+    use degenview_pine::outputs::{LineExtend, LineOutput, LineStyle};
+
+    fn line(y1: f64, y2: f64, color: u32) -> LineOutput {
+        LineOutput {
+            id: 0,
+            x1: 4,
+            y1,
+            x2: 9,
+            y2,
+            color,
+            width: 1,
+            style: LineStyle::Solid,
+            extend: LineExtend::Right,
+            time_anchored: true,
+            force_overlay: false,
+        }
+    }
+
+    #[test]
+    fn only_the_level_lines_that_show_are_levels_in_the_charts_bar_numbers() {
+        let pine = VisualOutput {
+            overlay: true,
+            bar_count: 10,
+            lines: vec![
+                line(5.0, 5.0, 0x0000_00ff),
+                line(5.0, 6.0, 0x0000_00ff),
+                line(7.0, 7.0, 0x0000_0000),
+            ],
+            ..Default::default()
+        };
+        // Two bars have come in since the run.
+        let levels = script_levels([&pine].into_iter(), 12);
+        assert_eq!(levels.len(), 1);
+        assert_eq!((levels[0].from, levels[0].to, levels[0].price), (6, 11, 5.0));
+        assert!(levels[0].extend_right && !levels[0].extend_left);
+    }
 }

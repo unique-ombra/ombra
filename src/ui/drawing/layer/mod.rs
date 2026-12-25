@@ -59,6 +59,7 @@ use degenview_market_core::{Kline, Timeframe};
 use edit::{BoxHandle, Part};
 use eframe::egui::{self, Color32, CursorIcon, Painter, PointerButton, Pos2, Rect, Response};
 use shape::Screen;
+pub use snap::ScriptLevel;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 pub(in crate::ui) use text::TextMeasure;
@@ -94,6 +95,9 @@ pub struct DrawingFrame<'a> {
     /// The chart's timeframe: a drawing shows only on the ones it is visible on.
     pub timeframe: Timeframe,
     pub magnet: MagnetMode,
+    /// Custom build: the indicators' level lines on this chart, which a position takes hold of
+    /// as it does of a drawn one. The chart card fills it each frame.
+    pub script_levels: Vec<ScriptLevel>,
     /// Every drawing is out of sight (and out of reach) while this is on.
     pub hide_all: bool,
     /// Stay on the tool after a drawing is committed; off returns to the crosshair, except for
@@ -205,6 +209,7 @@ impl<'a> DrawingFrame<'a> {
             own_next_id: next_id,
             timeframe: Timeframe::DAY_1,
             magnet: MagnetMode::Off,
+            script_levels: Vec::new(),
             hide_all: false,
             keep_drawing: true,
             defaults: None,
@@ -465,6 +470,27 @@ impl Projection<'_> {
             time_ms: self.landing(anchor),
             ..anchor
         })
+    }
+
+    /// Custom build: where the anchors of a drawing are drawn. The far end of a level line that was
+    /// taken on a longer candle moves to the first shorter candle of that period that
+    /// [reaches](reach_time) its price, so the line ends on a candle on every timeframe.
+    pub(in crate::ui) fn points(&self, geometry: &Geometry) -> Vec<Pos2> {
+        let anchors = geometry.anchors();
+        let mut points: Vec<Pos2> = anchors.iter().map(|anchor| self.point(*anchor)).collect();
+        if let Geometry::TrendLine { a, b } | Geometry::InfoLine { a, b } = geometry
+            && (a.price - b.price).abs() <= a.price.abs() * LEVEL_TOLERANCE
+        {
+            let (end, anchor) = if b.time_ms >= a.time_ms {
+                (1, *b)
+            } else {
+                (0, *a)
+            };
+            if let Some(time) = reach_time(self.times.bars(), anchor) {
+                points[end].x = self.x(time);
+            }
+        }
+        points
     }
 
     /// The screen point of `anchor` at its own time, between bars if it is: the inverse of
@@ -1214,7 +1240,20 @@ impl DrawingLayer {
         } else {
             frame.magnet.inverted(modifiers.command)
         };
-        proj.bar_anchor(point, magnet).0
+        let mut anchor = proj.bar_anchor(point, magnet).0;
+        // Custom build: a position's entry takes the price of a drawn line it is put close to,
+        // whatever the magnet says; Shift alone holds this off too.
+        if matches!(tool, Tool::LongPosition | Tool::ShortPosition)
+            && !(modifiers.shift && !modifiers.command)
+        {
+            let x = proj.x(anchor.time_ms);
+            let lines = frame.drawings.iter().filter(|drawing| frame.shows(drawing));
+            let levels = &frame.script_levels;
+            if let Some(price) = snap::line_price(lines, levels, x, x, point.y, proj) {
+                anchor.price = price;
+            }
+        }
+        anchor
     }
 
     fn handle_keys(
@@ -1565,6 +1604,13 @@ impl DrawingLayer {
                         }
                     })
                     .collect();
+                // Custom build: a position moved alone, or dragged by its entry, target or stop,
+                // takes hold of a drawn line it comes close to.
+                if let [current] = edit.currents.as_mut_slice()
+                    && !(modifiers.shift && !modifiers.command)
+                {
+                    edit::snap_levels(current, edit.part, frame, proj);
+                }
             }
             Some(Gesture::Draft(draft)) if draft.dragging => {
                 let tool = draft.tool;
@@ -2460,8 +2506,8 @@ fn is_open(tool: Tool) -> bool {
 /// candle that holds it. A time in a gap between candles (a weekend, a night) keeps its place.
 ///
 /// An anchor at a candle's open time is read the other way. Windows that open at the anchor's time are tried longest
-/// first: to the next month when the anchor opens a month, then a week, a day, 4 hours and an
-/// hour. The first whose bars' highest high or lowest low is exactly the anchor's price gives the
+/// first: to the next month when the anchor opens a month, then a week, a day, and every shorter
+/// timeframe down to a minute. The first whose bars' highest high or lowest low is exactly the anchor's price gives the
 /// open of the bar that printed it. Any such window that holds the anchor's own candle finds a bar
 /// inside that candle, so a longer window is never wrong, only sometimes too wide to qualify.
 /// Requiring the window's extreme, not just an equal price, keeps an anchor on a close, or on a
@@ -2488,20 +2534,19 @@ pub(in crate::ui) fn landing_time(bars: &[Kline], anchor: Anchor) -> i64 {
         Some(bar) if bar.open_time == t && bar.high != price && bar.low != price => {}
         _ => return t,
     }
-    if t.rem_euclid(HOUR) != 0 {
-        return t;
-    }
     // The offset that makes the anchor's hour a midnight: up to 12 hours either way.
     let into_day = t.rem_euclid(DAY);
     let shift = if into_day <= DAY / 2 { -into_day } else { DAY - into_day };
     let local_days = (t + shift).div_euclid(DAY);
-    let mut ends = Vec::with_capacity(5);
+    let mut ends = Vec::with_capacity(19);
     let (year, month, day) = civil_from_days(local_days);
-    if day == 1 {
+    if day == 1 && t.rem_euclid(HOUR) == 0 {
         let (year, month) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
         ends.push(days_from_civil(year, month, 1) * DAY - shift);
     }
-    ends.extend([t + 7 * DAY, t + DAY, t + 4 * HOUR, t + HOUR]);
+    ends.extend([7 * DAY, 3 * DAY, DAY].map(|length| t + length));
+    ends.extend([12, 8, 6, 4, 3, 2, 1].map(|hours| t + hours * HOUR));
+    ends.extend([45, 30, 15, 10, 5, 3, 2, 1].map(|minutes| t + minutes * HOUR / 60));
     for end in ends {
         let period = &bars[start..];
         let period = &period[..period.partition_point(|bar| bar.open_time < end)];
@@ -2524,3 +2569,61 @@ pub(in crate::ui) fn landing_time(bars: &[Kline], anchor: Anchor) -> i64 {
     }
     t
 }
+
+/// Custom build: how far apart, as a share of the price, the ends of a line may be for it to count
+/// as level. A hand-drawn one is off in the last decimals.
+const LEVEL_TOLERANCE: f64 = 1e-5;
+
+/// Custom build: the first of `bars` whose range holds `anchor`'s price, within the period that
+/// opens at the anchor's time: a quarter, a month, a week, a day, 4 hours, an hour or 15 minutes,
+/// the longest that time can open. `None` when the anchor opens none, when its own candle already
+/// reaches the price, or when no candle of the period does, so the end stays where it was put.
+pub(in crate::ui) fn reach_time(bars: &[Kline], anchor: Anchor) -> Option<i64> {
+    use degenview_market_core::calendar::{civil_from_days, days_from_civil};
+    const DAY: i64 = 86_400_000;
+    const HOUR: i64 = 3_600_000;
+    let t = anchor.time_ms;
+    let into_day = t.rem_euclid(DAY);
+    // The offset that makes a day's open a midnight: feeds open theirs between 21:00 and 03:00 UTC.
+    let shift = if into_day <= DAY / 2 { -into_day } else { DAY - into_day };
+    let length = if shift.abs() <= 3 * HOUR && t.rem_euclid(HOUR) == 0 {
+        let local_days = (t + shift).div_euclid(DAY);
+        let (year, month, day) = civil_from_days(local_days);
+        if day == 1 {
+            let months = if month % 3 == 1 { 3 } else { 1 };
+            let next = month + months;
+            let (year, next) = if next > 12 {
+                (year + 1, next - 12)
+            } else {
+                (year, next)
+            };
+            days_from_civil(year, next, 1) * DAY - shift - t
+        } else if (local_days + 3).rem_euclid(7) == 0 {
+            // A Monday.
+            7 * DAY
+        } else {
+            DAY
+        }
+    } else if t.rem_euclid(HOUR) == 0 {
+        4 * HOUR
+    } else if t.rem_euclid(HOUR / 4) == 0 {
+        HOUR / 4
+    } else {
+        return None;
+    };
+    let start = bars.partition_point(|bar| bar.open_time < t);
+    // A time inside a longer candle stands on it (see `landing_time`).
+    if bars.get(start).is_none_or(|bar| bar.open_time != t)
+        && start
+            .checked_sub(1)
+            .is_some_and(|index| t <= bars[index].close_time)
+    {
+        return None;
+    }
+    let period = &bars[start..];
+    let period = &period[..period.partition_point(|bar| bar.open_time < t + length)];
+    let reaches = |bar: &Kline| bar.low <= anchor.price && anchor.price <= bar.high;
+    let found = period.iter().position(reaches)?;
+    (found > 0).then(|| period[found].open_time)
+}
+

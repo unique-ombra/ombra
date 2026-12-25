@@ -655,6 +655,8 @@ struct Rig {
     tool: Tool,
     next_id: u64,
     magnet: MagnetMode,
+    /// The indicators' levels the card would hand the layer.
+    levels: Vec<ScriptLevel>,
     keep_drawing: bool,
     hide_all: bool,
     timeframe: Timeframe,
@@ -724,6 +726,7 @@ impl Rig {
             tool: Tool::Cursor,
             next_id: 1,
             magnet: MagnetMode::Off,
+            levels: Vec::new(),
             keep_drawing: true,
             hide_all: false,
             timeframe: Timeframe::DAY_1,
@@ -792,6 +795,7 @@ impl Rig {
             .with_picture_work(std::mem::take(&mut self.place_now), self.replace.take())
             .with_keys_blocked(self.keys_blocked)
             .with_cursor(self.cursor);
+        frame.script_levels = self.levels.clone();
         let (layer, data, scale, cover) = (&mut self.layer, &self.data, &self.scale, self.cover);
         let release = std::mem::take(&mut self.release_next);
         let mut output = self.ctx.run_ui(input, |ui| {

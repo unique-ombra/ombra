@@ -16,6 +16,7 @@ pub mod regression;
 pub mod style;
 pub mod synced;
 pub mod template;
+pub mod theme;
 pub mod tool;
 
 use crate::i18n::tr;
@@ -2421,6 +2422,10 @@ mod tests {
             let plain = Drawing::sample(tool, 7, &anchors[..count], tool.default_style()).unwrap();
             let plain = serde_json::to_value(&plain).unwrap();
             for key in ["position", "ghost", "vwap", "profile", "measure", "pattern"] {
+                // Custom build: a long or short position starts in colours of its own.
+                if key == "position" && matches!(tool, Tool::LongPosition | Tool::ShortPosition) {
+                    continue;
+                }
                 assert!(
                     plain["Shape"]["style"].get(key).is_none(),
                     "{tool:?} writes {key}"

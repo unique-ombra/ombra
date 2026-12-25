@@ -188,8 +188,9 @@ fn resetting_the_appearance_restyles_the_chart_and_keeps_its_scripts() {
     state.dialog = Some(Dialog::ResetAppearance);
     run(&mut state, &store, &mut card, Some(egui::Key::Enter));
     let after = card.appearance();
-    assert_eq!(after.bullish, ChartAppearance::default().bullish);
-    assert_eq!(after.canvas, ChartAppearance::default().canvas);
+    let app_look = crate::model::chart::template::app_look();
+    assert_eq!(after.bullish, app_look.bullish);
+    assert_eq!(after.canvas, app_look.canvas);
     assert_eq!(after.style.chart_type, ChartType::Candles);
     assert_eq!(after.axis_decimals, Some(5), "the market's precision stays");
     assert_eq!(card.pine_instances().len(), 1);

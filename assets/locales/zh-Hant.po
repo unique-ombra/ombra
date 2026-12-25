@@ -13641,10 +13641,6 @@ msgstr "正在準備預覽…"
 msgid "Preset"
 msgstr "預設"
 
-#: src/model/chart/context/mod.rs src/ui/chart/settings/templates/mod.rs
-msgid "Presets"
-msgstr "預設集"
-
 #: src/ui/fundamentals/labels.rs
 msgid "Pretax income"
 msgstr "稅前淨利"
@@ -15556,8 +15552,8 @@ msgid "Saved layouts"
 msgstr "已儲存的版面配置"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved looks for charts. Star one to start new charts with it. Presets are fixed; duplicate one to make it your own."
-msgstr "已儲存的圖表外觀。標上星號後，新圖表將使用該外觀。預設樣式不可修改，可複製後自行調整。"
+msgid "Saved looks for charts. Star one to start new charts with it."
+msgstr "已儲存的圖表外觀。標上星號後，新圖表將使用該外觀。"
 
 #: src/ui/settings/storage.rs
 msgid "Saved on this computer"
@@ -15580,8 +15576,8 @@ msgid "Saved templates could not be read"
 msgstr "無法讀取已儲存的範本"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved templates could not be read ({error}). They have been left as they are; presets still work."
-msgstr "無法讀取已儲存的範本（{error}）。它們保持原樣，預設樣式仍可使用。"
+msgid "Saved templates could not be read ({error}). They have been left as they are."
+msgstr "無法讀取已儲存的範本（{error}）。它們保持原樣。"
 
 #: src/ui/drawing/properties/templates.rs
 msgid "Saved templates could not be read, so none are changed."

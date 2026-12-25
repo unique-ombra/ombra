@@ -1,6 +1,6 @@
 //! Custom build: anchors taken on a longer candle land on the shorter candle that printed them.
 
-use super::super::landing_time;
+use super::super::{landing_time, reach_time};
 use crate::model::Anchor;
 use degenview_market_core::Kline;
 
@@ -105,4 +105,71 @@ fn a_feed_whose_day_opens_at_22_utc_reads_its_months_in_its_own_day() {
     let month = MARCH - 2 * 3_600_000;
     assert_eq!(landing_time(&days, at(month, 200.0)), month + 19 * DAY);
     assert_eq!(landing_time(&days, at(month, 76.0)), month);
+}
+
+#[test]
+fn a_level_lines_end_goes_to_the_first_candle_that_reaches_it() {
+    let days = march_days();
+    // 110.5 is first reached by the 12th's high of 111.
+    assert_eq!(reach_time(&days, at(MARCH, 110.5)), Some(MARCH + 11 * DAY));
+    // The first candle reaches it already, or none does.
+    assert_eq!(reach_time(&days, at(MARCH, 75.0)), None);
+    assert_eq!(reach_time(&days, at(MARCH, 500.0)), None);
+}
+
+/// Candles of `minutes` over two days from the 6th of March, built from the same one-minute prices.
+fn candles_of(minutes: i64) -> Vec<Kline> {
+    const MINUTE: i64 = 60_000;
+    // An uneven walk with no two minutes at one price, so that every candle has its own extremes.
+    let price = |minute: i64| {
+        let x = minute as f64;
+        100.0 + (x / 97.0).sin() * 9.0 + (x / 13.0).sin() * 2.0 + (x / 3.1).sin() * 0.4 + x * 1e-5
+    };
+    let from = MARCH + 5 * DAY;
+    (0..2 * 1440 / minutes)
+        .map(|index| {
+            let first = index * minutes;
+            let prices = || (first..first + minutes).map(price);
+            Kline {
+                open_time: from + first * MINUTE,
+                close_time: from + (first + minutes) * MINUTE - 1,
+                open: price(first),
+                high: prices().map(|p| p + 0.05).fold(f64::MIN, f64::max),
+                low: prices().map(|p| p - 0.05).fold(f64::MAX, f64::min),
+                close: price(first + minutes - 1),
+                volume: 1.0,
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_wick_keeps_its_candle_on_every_timeframe() {
+    const TIMEFRAMES: [i64; 13] = [1, 2, 3, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440];
+    let charts: Vec<Vec<Kline>> = TIMEFRAMES.map(candles_of).to_vec();
+    for (taken, minutes) in charts.iter().zip(TIMEFRAMES) {
+        for candle in taken {
+            for (price, high) in [(candle.high, true), (candle.low, false)] {
+                for (shown, shown_minutes) in charts.iter().zip(TIMEFRAMES) {
+                    // Three-minute candles do not fit in five-minute ones.
+                    if minutes.max(shown_minutes) % minutes.min(shown_minutes) != 0 {
+                        continue;
+                    }
+                    let time = landing_time(shown, at(candle.open_time, price));
+                    let bar = shown.iter().find(|bar| bar.open_time == time);
+                    let bar = bar.expect("on a candle");
+                    let place = format!("{minutes}m on {shown_minutes}m at {}", candle.open_time);
+                    if shown_minutes <= minutes {
+                        let printed = if high { bar.high } else { bar.low };
+                        assert_eq!(printed, price, "{place}");
+                        assert!(bar.open_time >= candle.open_time, "{place}");
+                        assert!(bar.close_time <= candle.close_time, "{place}");
+                    } else {
+                        assert!(bar.open_time <= candle.open_time, "{place}");
+                        assert!(bar.close_time >= candle.close_time, "{place}");
+                    }
+                }
+            }
+        }
+    }
 }

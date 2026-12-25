@@ -134,8 +134,7 @@ impl DrawingProperties {
         }
         kit::menu_separator(ui);
         let saved: Vec<(TemplateId, String)> = templates
-            .book()
-            .for_tool(tool)
+            .for_tool_themed(tool)
             .iter()
             .map(|template| (template.id, template.name.clone()))
             .collect();

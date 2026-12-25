@@ -294,6 +294,11 @@ impl ChartCard {
             if replay.selecting || held || picking || moving {
                 self.layer.clear_hover();
             } else {
+                // Custom build: positions take hold of the indicators' levels too.
+                drawing.script_levels = scripts::script_levels(
+                    layout.overlay_outputs.iter().map(|(pine, _, _)| pine.as_ref()),
+                    bars.len(),
+                );
                 self.layer.update(
                     ui,
                     response,

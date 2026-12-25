@@ -15315,11 +15315,6 @@ msgstr ""
 msgid "Preset"
 msgstr ""
 
-#: src/model/chart/context/mod.rs
-#: src/ui/chart/settings/templates/mod.rs
-msgid "Presets"
-msgstr ""
-
 #: src/ui/fundamentals/labels.rs
 msgid "Pretax income"
 msgstr ""
@@ -17510,9 +17505,7 @@ msgid "Saved layouts"
 msgstr ""
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid ""
-"Saved looks for charts. Star one to start new charts with it. Presets are "
-"fixed; duplicate one to make it your own."
+msgid "Saved looks for charts. Star one to start new charts with it."
 msgstr ""
 
 #: src/ui/settings/storage.rs
@@ -17536,9 +17529,7 @@ msgid "Saved templates could not be read"
 msgstr ""
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid ""
-"Saved templates could not be read ({error}). They have been left as they are; "
-"presets still work."
+msgid "Saved templates could not be read ({error}). They have been left as they are."
 msgstr ""
 
 #: src/ui/drawing/properties/templates.rs

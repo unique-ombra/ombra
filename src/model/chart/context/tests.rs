@@ -337,7 +337,7 @@ fn headings(entries: &[Entry]) -> Vec<&str> {
 }
 
 #[test]
-fn the_template_submenu_groups_my_templates_presets_and_actions() {
+fn the_template_submenu_lists_my_templates_and_actions_without_presets() {
     let mut facts = facts();
     facts.templates = vec![
         template(1, "Classic", true, false),
@@ -347,18 +347,16 @@ fn the_template_submenu_groups_my_templates_presets_and_actions() {
     let submenu = submenu_of(&facts);
     assert_eq!(submenu.command, None);
     assert_eq!(submenu.glyph, Some(Glyph::Template));
-    assert_eq!(headings(&submenu.children), ["My templates", "Presets"]);
+    assert_eq!(headings(&submenu.children), ["My templates"]);
     assert_eq!(
         labels(&submenu.children),
         [
             "Mine",
-            "Classic",
-            "Midnight",
             "Save current as template…",
             "Manage templates…",
             "Reset to default"
         ],
-        "saved templates come before the presets, then the actions"
+        "saved templates, then the actions; the presets are not listed"
     );
     assert!(find(&submenu.children, &Command::ApplyTemplate(1_001)).is_some());
     // Each group is separated, none twice in a row, and none leads or trails.
@@ -373,7 +371,7 @@ fn the_template_submenu_groups_my_templates_presets_and_actions() {
 }
 
 #[test]
-fn with_nothing_saved_the_submenu_says_so_and_still_offers_the_presets() {
+fn with_nothing_saved_the_submenu_says_so_and_offers_no_presets() {
     let mut facts = facts();
     facts.templates = vec![template(1, "Classic", true, false)];
     let submenu = submenu_of(&facts);
@@ -383,7 +381,7 @@ fn with_nothing_saved_the_submenu_says_so_and_still_offers_the_presets() {
         .expect("a placeholder");
     assert!(!none.is_enabled());
     assert_eq!(none.command, None, "a placeholder does nothing");
-    assert!(find(&submenu.children, &Command::ApplyTemplate(1)).is_some());
+    assert!(find(&submenu.children, &Command::ApplyTemplate(1)).is_none());
     assert!(find(&submenu.children, &Command::SaveTemplate).is_some());
 }
 
@@ -400,15 +398,15 @@ fn the_submenu_works_with_no_templates_at_all() {
 fn the_template_that_matches_the_chart_is_marked_current() {
     let mut facts = facts();
     facts.templates = vec![
-        template(1, "Classic", true, true),
-        template(1_001, "Mine", false, false),
+        template(1_001, "Mine", false, true),
+        template(1_002, "Other", false, false),
     ];
     let submenu = submenu_of(&facts);
     let apply = |id| find(&submenu.children, &Command::ApplyTemplate(id)).unwrap();
-    assert!(apply(1).current);
-    assert!(!apply(1_001).current);
+    assert!(apply(1_001).current);
+    assert!(!apply(1_002).current);
     // Marking it does not disable it: applying the look you have is harmless.
-    assert!(apply(1).is_enabled());
+    assert!(apply(1_001).is_enabled());
 }
 
 #[test]

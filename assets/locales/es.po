@@ -12165,10 +12165,6 @@ msgstr "Preparando la vista previa…"
 msgid "Preset"
 msgstr "Preajuste"
 
-#: src/model/chart/context/mod.rs src/ui/chart/settings/templates/mod.rs
-msgid "Presets"
-msgstr "Preajustes"
-
 #: src/ui/chart/settings/appearance.rs src/ui/chart/settings/style_preview.rs
 #: src/ui/drawing/layer/menu.rs src/ui/drawing/properties/content.rs
 msgid "Preview"
@@ -13919,8 +13915,8 @@ msgid "Saved in your system's secure storage. Type a new one to replace it."
 msgstr "Guardada en el almacenamiento seguro del sistema. Escribe una nueva para reemplazarla."
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved looks for charts. Star one to start new charts with it. Presets are fixed; duplicate one to make it your own."
-msgstr "Aspectos guardados para tus gráficos. Marca uno con la estrella para que los gráficos nuevos lo usen. Los preajustes son fijos; duplica uno para hacerlo tuyo."
+msgid "Saved looks for charts. Star one to start new charts with it."
+msgstr "Aspectos guardados para tus gráficos. Marca uno con la estrella para que los gráficos nuevos lo usen."
 
 #: src/ui/settings/storage.rs
 msgid "Saved on this computer"
@@ -13943,8 +13939,8 @@ msgid "Saved templates could not be read"
 msgstr "No se han podido leer las plantillas guardadas"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved templates could not be read ({error}). They have been left as they are; presets still work."
-msgstr "No se han podido leer las plantillas guardadas ({error}). Se han dejado como estaban; los preajustes siguen funcionando."
+msgid "Saved templates could not be read ({error}). They have been left as they are."
+msgstr "No se han podido leer las plantillas guardadas ({error}). Se han dejado como estaban."
 
 #: src/ui/drawing/properties/templates.rs
 msgid "Saved templates could not be read, so none are changed."

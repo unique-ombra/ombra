@@ -231,6 +231,53 @@ fn default_dark() -> ChartAppearance {
     }
 }
 
+/// Custom build: the look a new chart starts from when the user chose no template for it: white
+/// paper with no grid, white and grey candles with a grey outline and black wicks.
+pub fn app_look() -> ChartAppearance {
+    let mut look = ChartAppearance {
+        bullish: [255, 255, 255],
+        bearish: [184, 184, 184],
+        canvas: ChartCanvas {
+            background: BackgroundAppearance {
+                mode: BackgroundMode::Solid,
+                solid: Some([255, 255, 255, 255]),
+                ..BackgroundAppearance::default()
+            },
+            vertical_grid: LineAppearance {
+                visible: false,
+                ..LineAppearance::default()
+            },
+            horizontal_grid: LineAppearance {
+                visible: false,
+                ..LineAppearance::default()
+            },
+            crosshair: LineAppearance {
+                color: Some([0, 0, 0, 126]),
+                ..LineAppearance::new(LineDash::Dotted)
+            },
+            scales: ScaleAppearance {
+                text_color: Some([0, 0, 0, 255]),
+                text_size: ScaleTextSize::Pt12,
+                ..ScaleAppearance::default()
+            },
+            margins: ChartMargins {
+                top: 10,
+                bottom: 8,
+                right: 10,
+            },
+            ..ChartCanvas::default()
+        },
+        ..ChartAppearance::default()
+    };
+    let candles = &mut look.style.candles;
+    candles.up_body = Some([255, 255, 255, 255]);
+    candles.down_body = Some([184, 184, 184, 255]);
+    (candles.up_border, candles.down_border) = (Some([99, 99, 99, 255]), Some([99, 99, 99, 255]));
+    (candles.up_wick, candles.down_wick) = (Some([0, 0, 0, 255]), Some([0, 0, 0, 255]));
+    candles.color_by_previous_close = true;
+    look
+}
+
 fn default_light() -> ChartAppearance {
     ChartAppearance {
         canvas: ChartCanvas {

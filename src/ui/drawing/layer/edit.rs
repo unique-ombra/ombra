@@ -38,6 +38,85 @@ fn keep_position_sides(result: &mut Drawing, part: Part, proj: &Projection) {
     }
 }
 
+/// Custom build: puts a position's levels on the drawn lines they are close to. A dragged level
+/// (entry, target or stop) takes the line's price if that keeps it on its own side of the entry.
+/// Moved whole, the position shifts until the level closest to a line is on it (the entry first),
+/// so that its distances stay.
+pub(super) fn snap_levels(
+    drawing: &mut Drawing,
+    part: Part,
+    frame: &super::DrawingFrame,
+    proj: &Projection,
+) {
+    let Some(Geometry::Position {
+        side,
+        entry,
+        target,
+        stop,
+    }) = drawing.geometry_mut()
+    else {
+        return;
+    };
+    let (x, right) = (proj.x(entry.time_ms), proj.x(target.time_ms));
+    let near = |price: f64| {
+        let lines = frame.drawings.iter().filter(|line| frame.shows(line));
+        super::snap::line_price(
+            lines,
+            &frame.script_levels,
+            x,
+            right,
+            proj.scale.y(price),
+            proj,
+        )
+    };
+    let up = if *side == Side::Long { 1.0 } else { -1.0 };
+    let (at, win, loss) = (entry.price, target.price, stop.price);
+    match part {
+        Part::Body => {
+            let shift = near(at)
+                .map(|line| line - at)
+                .or_else(|| {
+                    [win, loss]
+                        .into_iter()
+                        .filter_map(|level| near(level).map(|line| (level, line)))
+                        .map(|(level, line)| {
+                            let gap = (proj.scale.y(line) - proj.scale.y(level)).abs();
+                            (gap, line - level)
+                        })
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                        .map(|(_, shift)| shift)
+                })
+                .unwrap_or(0.0);
+            entry.price += shift;
+            target.price += shift;
+            stop.price += shift;
+        }
+        Part::Anchor(0) => {
+            if let Some(line) = near(at)
+                && up * line > up * loss
+                && up * line < up * win
+            {
+                entry.price = line;
+            }
+        }
+        Part::Anchor(1) => {
+            if let Some(line) = near(win)
+                && up * line > up * at
+            {
+                target.price = line;
+            }
+        }
+        Part::Anchor(2) => {
+            if let Some(line) = near(loss)
+                && up * line < up * at
+            {
+                stop.price = line;
+            }
+        }
+        _ => {}
+    }
+}
+
 /// How far a duplicate is offset from the original, in px (right and down).
 pub(super) const DUPLICATE_OFFSET: Vec2 = Vec2::new(16.0, 16.0);
 

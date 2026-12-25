@@ -1025,12 +1025,6 @@ fn template_submenu(facts: &Facts) -> Item {
         children.push(Entry::Item(none));
     }
     children.extend(saved.map(row));
-    let mut presets = facts.templates.iter().filter(|row| row.built_in).peekable();
-    if presets.peek().is_some() {
-        children.push(Entry::Separator);
-        children.push(Entry::Heading(tr!("Presets").to_owned()));
-        children.extend(presets.map(row));
-    }
     children.push(Entry::Separator);
     children.push(Entry::Item(Item::new(
         Command::SaveTemplate,

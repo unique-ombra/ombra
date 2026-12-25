@@ -50,6 +50,10 @@ impl ChartWorkspace {
                 self.used_indicator(&EntryKey::Native(kind));
             }
         }
+        // A chart template picked in the sheet brings its drawing styles.
+        if let Some((id, name)) = self.settings_state.take_picked_template() {
+            self.apply_drawing_theme(&[chart_id], id, &name);
+        }
         let mut actions = Vec::new();
         match outcome {
             Some(ChartSettingsAction::Done) => {
@@ -106,6 +110,7 @@ impl ChartWorkspace {
                     .map(|chart| chart.chart.appearance());
                 if let Some(appearance) = appearance {
                     let message = self.apply_appearance_to_all(chart_id, &appearance, scope);
+                    self.theme_drawings_for_look(&appearance, scope);
                     self.settings_state.say(message);
                 }
             }
@@ -222,7 +227,7 @@ mod tests {
         // The source chart and the other workspace are untouched.
         assert_eq!(
             workspace.charts[0].chart.appearance().bullish,
-            crate::model::ChartAppearance::default().bullish
+            crate::model::chart::template::app_look().bullish
         );
         assert_eq!(control.charts[0].chart.appearance(), untouched);
         assert_eq!(control.charts[0].id, other);

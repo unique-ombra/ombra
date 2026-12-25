@@ -182,7 +182,7 @@ impl ChartWorkspace {
         let asking_chart = self.script_setups.asking_chart();
         let drawing_defaults = self.drawing_templates().defaults().clone();
         let drawing_template_list: Vec<crate::model::drawings::template::DrawingTemplate> =
-            self.drawing_templates().book().saved().to_vec();
+            self.drawing_templates().saved_themed();
         let drawing_preview: Option<(u64, Drawing)> = self.tools.previewed_draft();
         let mut drawing_escape = false;
         // A click on an empty part of a plot lets go of the selected indicator.

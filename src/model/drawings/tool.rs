@@ -1031,12 +1031,15 @@ impl Tool {
             }
             Self::SineLine => tinted([21, 153, 128, 255], false),
             Self::LongPosition | Self::ShortPosition => {
-                // The library's: a 1 px grey line, white 12 px stats, the prices on the axis.
-                let mut style = tinted([128, 128, 128, 255], false);
+                // A 1 px grey line, white stats, the prices on the axis. Custom build: a light blue
+                // target and a grey stop.
+                let mut style = tinted([156, 156, 156, 255], false);
                 style.stroke.width = 1.0;
                 style.text.color = [255, 255, 255, 255];
-                style.text.size = 12.0;
+                style.text.size = 14.0;
                 style.price_labels = true;
+                style.position.profit = [0, 184, 208, 75];
+                style.position.stop = [70, 70, 70, 51];
                 style
             }
             Self::PositionForecast => {

@@ -12970,10 +12970,6 @@ msgstr "Подготовка предпросмотра…"
 msgid "Preset"
 msgstr "Пресет"
 
-#: src/model/chart/context/mod.rs src/ui/chart/settings/templates/mod.rs
-msgid "Presets"
-msgstr "Пресеты"
-
 #: src/ui/chart/settings/appearance.rs src/ui/chart/settings/style_preview.rs
 #: src/ui/drawing/layer/menu.rs src/ui/drawing/properties/content.rs
 msgid "Preview"
@@ -14803,12 +14799,8 @@ msgstr ""
 "Сохранено в защищённом хранилище системы. Введите новое значение для замены."
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid ""
-"Saved looks for charts. Star one to start new charts with it. Presets are "
-"fixed; duplicate one to make it your own."
-msgstr ""
-"Сохранённые оформления графиков. Отметьте звёздочкой, чтобы открывать с ним "
-"новые графики. Пресеты фиксированы; создайте копию, чтобы настроить свой."
+msgid "Saved looks for charts. Star one to start new charts with it."
+msgstr "Сохранённые оформления графиков. Отметьте звёздочкой, чтобы открывать с ним новые графики."
 
 #: src/ui/settings/storage.rs
 msgid "Saved on this computer"
@@ -14831,12 +14823,8 @@ msgid "Saved templates could not be read"
 msgstr "Не удалось прочитать сохранённые шаблоны"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid ""
-"Saved templates could not be read ({error}). They have been left as they "
-"are; presets still work."
-msgstr ""
-"Не удалось прочитать сохранённые шаблоны ({error}). Они оставлены без "
-"изменений; пресеты продолжают работать."
+msgid "Saved templates could not be read ({error}). They have been left as they are."
+msgstr "Не удалось прочитать сохранённые шаблоны ({error}). Они оставлены без изменений."
 
 #: src/ui/drawing/properties/templates.rs
 msgid "Saved templates could not be read, so none are changed."

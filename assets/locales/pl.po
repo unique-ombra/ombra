@@ -14476,10 +14476,6 @@ msgstr "Przygotowywanie podglądu…"
 msgid "Preset"
 msgstr "Ustawienia domyślne"
 
-#: src/model/chart/context/mod.rs src/ui/chart/settings/templates/mod.rs
-msgid "Presets"
-msgstr "Presety"
-
 #: src/ui/fundamentals/labels.rs
 msgid "Pretax income"
 msgstr "Przychód przed opodatkowaniem"
@@ -16464,13 +16460,8 @@ msgid "Saved layouts"
 msgstr "Zapisane układy"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid ""
-"Saved looks for charts. Star one to start new charts with it. Presets are "
-"fixed; duplicate one to make it your own."
-msgstr ""
-"Zapisane wyglądy dla wykresów. Oznacz jeden gwiazdką, aby rozpocząć nowe "
-"wykresy z nim. Szablony są stałe; skopiuj jeden, aby dostosować go do swoich "
-"potrzeb."
+msgid "Saved looks for charts. Star one to start new charts with it."
+msgstr "Zapisane wyglądy dla wykresów. Oznacz jeden gwiazdką, aby rozpocząć nowe wykresy z nim."
 
 #: src/ui/settings/storage.rs
 msgid "Saved on this computer"
@@ -16493,12 +16484,8 @@ msgid "Saved templates could not be read"
 msgstr "Nie można odczytać zapisanych szablonów"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid ""
-"Saved templates could not be read ({error}). They have been left as they "
-"are; presets still work."
-msgstr ""
-"Zapisane szablony nie mogły zostać odczytane ({error}). Pozostawiono je bez "
-"zmian; presety nadal działają."
+msgid "Saved templates could not be read ({error}). They have been left as they are."
+msgstr "Zapisane szablony nie mogły zostać odczytane ({error}). Pozostawiono je bez zmian."
 
 #: src/ui/drawing/properties/templates.rs
 msgid "Saved templates could not be read, so none are changed."

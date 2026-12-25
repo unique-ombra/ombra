@@ -1,6 +1,6 @@
 //! Persistence for drawing styles: the saved templates (the `drawing_template` document table),
 //! each tool's default style (the `drawing.defaults` setting) and the strip's drawing options
-//! (the `drawing.prefs` setting).
+//! (the `drawing.prefs` setting), and the themes a chart template brings with it.
 //!
 //! [`DrawingTemplateStore`] mirrors [`ChartTemplateStore`](super::chart::template): every change
 //! reads the table again first so a second window cannot overwrite a stale list, validates,
@@ -15,16 +15,27 @@ use crate::model::CursorMode;
 use crate::model::chart::template::{TemplateError, TemplateId, new_user_id};
 use crate::model::drawings::synced::Reach;
 use crate::model::drawings::template::{DrawingTemplate, TemplateBook, style_for};
-use crate::model::{DrawingStyle, Tool};
-use crate::store::{Document, SharedStore, Store};
+use crate::model::drawings::theme::{self, Originals, Place, ThemeStyles};
+use crate::model::{Drawing, DrawingCommand, DrawingStyle, Tool};
+use crate::store::{Document, SettingEntries, SharedStore, Store};
 use degenview_market_core::lock::lock;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const TABLE: &str = "drawing_template";
 const DEFAULTS_KEY: &str = "drawing.defaults";
 const PREFS_KEY: &str = "drawing.prefs";
+/// Each chart template's drawing styles, by template id. An installer writes it; the app only
+/// reads it. This and the two keys below stay on this computer.
+const THEMES_KEY: &str = "drawing.themes";
+/// The name of the chart template picked last.
+const ACTIVE_THEME_KEY: &str = "drawing.activeTheme";
+/// The look each repainted drawing had before its first repaint.
+const ORIGINALS_KEY: &str = "drawing.originalStyles";
+/// Raised when a theme is applied, so every open store reads again at once.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// How long the defaults read from the store are trusted before another tab's change is looked
 /// for.
 const REFRESH_AFTER: Duration = Duration::from_secs(3);
@@ -224,6 +235,94 @@ impl Store {
         self.set_setting(PREFS_KEY, &stored)
     }
 
+    /// The name of the chart template picked last.
+    pub fn active_drawing_theme(&self) -> Option<String> {
+        self.setting(ACTIVE_THEME_KEY)
+    }
+
+    /// The drawing styles that go with the chart template `id`, if it has any.
+    fn drawing_theme(&self, id: TemplateId) -> rusqlite::Result<Option<ThemeStyles>> {
+        let SettingEntries::Entries(mut themes) = self.setting_entries(THEMES_KEY)? else {
+            return Ok(None);
+        };
+        Ok(themes
+            .remove(&id)
+            .and_then(|theme| serde_json::from_value(theme).ok()))
+    }
+
+    /// Notes that the chart template `id`, named `name`, was picked: new drawings take its
+    /// styles, and every open [`DrawingTemplateStore`] reads them at once. Returns the theme.
+    pub fn apply_drawing_theme(
+        &self,
+        id: TemplateId,
+        name: &str,
+    ) -> rusqlite::Result<Option<ThemeStyles>> {
+        let theme = self.drawing_theme(id)?;
+        self.in_transaction(|| -> rusqlite::Result<()> {
+            if let Some(theme) = &theme {
+                let mut defaults = self
+                    .setting_strict::<HashMap<Tool, DrawingStyle>>(DEFAULTS_KEY)?
+                    .unwrap_or_default();
+                for (tool, mut style) in theme::new_drawing_styles(theme) {
+                    // A position's account and risk are the user's, not the theme's.
+                    let own = style_for(tool, &defaults).position;
+                    let position = &mut style.position;
+                    position.account = own.account;
+                    position.lot = own.lot;
+                    position.risk = own.risk;
+                    position.risk_percent = own.risk_percent;
+                    position.leverage = own.leverage;
+                    position.qty_precision = own.qty_precision;
+                    defaults.insert(tool, style);
+                }
+                self.set_setting(DEFAULTS_KEY, &defaults)?;
+            }
+            self.set_setting(ACTIVE_THEME_KEY, &name)
+        })?;
+        GENERATION.fetch_add(1, Ordering::Relaxed);
+        Ok(theme)
+    }
+
+    /// The commands that repaint a chart's `drawings` for the chart template `name`, whose
+    /// styles are `theme`. The looks they lose are saved first, so nothing is repainted that
+    /// cannot be given back.
+    pub fn repaint_drawings(
+        &self,
+        drawings: &[Drawing],
+        place: Place<'_>,
+        name: &str,
+        theme: Option<&ThemeStyles>,
+    ) -> rusqlite::Result<Vec<DrawingCommand>> {
+        self.in_transaction(|| -> rusqlite::Result<Vec<DrawingCommand>> {
+            let mut originals = self
+                .setting_strict::<Originals>(ORIGINALS_KEY)?
+                .unwrap_or_default();
+            let before = originals.clone();
+            let restore = theme::restores_originals(name);
+            // Every theme but the OLD ones: a drawing that wears one of them was not made so.
+            let old: Vec<TemplateId> = self
+                .chart_templates_strict()?
+                .iter()
+                .filter(|chart| theme::restores_originals(&chart.name))
+                .map(|chart| chart.id)
+                .collect();
+            let themes = self
+                .setting_strict::<HashMap<TemplateId, ThemeStyles>>(THEMES_KEY)?
+                .unwrap_or_default();
+            let worn: Vec<&ThemeStyles> = themes
+                .iter()
+                .filter(|(id, _)| !old.contains(id))
+                .map(|(_, styles)| styles)
+                .collect();
+            let commands =
+                theme::repaint(drawings, place, theme, restore, &worn, &mut originals);
+            if originals != before {
+                self.set_setting(ORIGINALS_KEY, &originals)?;
+            }
+            Ok(commands)
+        })
+    }
+
     /// The saved templates in the order they were made. One row this version cannot decode fails
     /// the read, so a caller that writes the list back can never drop that row.
     pub fn drawing_templates_strict(&self) -> rusqlite::Result<Vec<DrawingTemplate>> {
@@ -244,6 +343,10 @@ pub struct DrawingTemplateStore {
     /// Why the defaults could not be read; they are not written while it is set.
     defaults_error: Option<String>,
     read_at: Instant,
+    /// The chart template picked last, whose drawing templates are listed first.
+    theme: Option<String>,
+    /// [`GENERATION`] as it was when the store was last read.
+    generation: u64,
 }
 
 impl DrawingTemplateStore {
@@ -255,14 +358,18 @@ impl DrawingTemplateStore {
             load_error: None,
             defaults_error: None,
             read_at: Instant::now(),
+            theme: None,
+            generation: 0,
         };
         this.reload();
         this
     }
 
     fn reload(&mut self) {
+        self.generation = GENERATION.load(Ordering::Relaxed);
         let shared = self.store.clone();
         let store = lock(&shared);
+        self.theme = store.active_drawing_theme();
         match store.drawing_templates_strict() {
             Ok(templates) => {
                 self.book = TemplateBook::new(templates);
@@ -285,15 +392,37 @@ impl DrawingTemplateStore {
     }
 
     /// Reads the store again when what was read is a few seconds old, so a default set in
-    /// another tab reaches this one.
+    /// another tab reaches this one, and at once after a theme was applied.
     pub fn refresh(&mut self, now: Instant) {
-        if now.saturating_duration_since(self.read_at) >= REFRESH_AFTER {
+        if self.generation != GENERATION.load(Ordering::Relaxed)
+            || now.saturating_duration_since(self.read_at) >= REFRESH_AFTER
+        {
             self.reload();
         }
     }
 
     pub fn book(&self) -> &TemplateBook {
         &self.book
+    }
+
+    /// The saved templates, those of the active theme first.
+    pub fn saved_themed(&self) -> Vec<DrawingTemplate> {
+        let mut templates = self.book.saved().to_vec();
+        templates.sort_by_key(|template| !self.in_theme(template));
+        templates
+    }
+
+    /// The templates of `tool`, those of the active theme first.
+    pub fn for_tool_themed(&self, tool: Tool) -> Vec<&DrawingTemplate> {
+        let mut templates = self.book.for_tool(tool);
+        templates.sort_by_key(|template| !self.in_theme(template));
+        templates
+    }
+
+    fn in_theme(&self, template: &DrawingTemplate) -> bool {
+        self.theme
+            .as_deref()
+            .is_some_and(|theme| theme::belongs_to(&template.name, theme))
     }
 
     /// The user's default styles by tool; a tool without one starts from its built-in look.
@@ -507,6 +636,39 @@ mod tests {
         let mut style = Tool::Rectangle.default_style();
         style.stroke.width = width;
         style
+    }
+
+    #[test]
+    fn a_picked_theme_sets_the_defaults_and_is_read_at_once() {
+        let store = shared();
+        let mut templates = DrawingTemplateStore::new(store.clone());
+        templates
+            .save("Altro", Tool::Rectangle, &style(1.0))
+            .unwrap();
+        templates
+            .save("50% · Mare", Tool::Rectangle, &style(1.0))
+            .unwrap();
+        let themes = serde_json::json!({
+            "1000": { "Rectangle": style(3.0), "Rectangle|$": style(4.0) }
+        });
+        store
+            .lock()
+            .unwrap()
+            .set_setting(THEMES_KEY, &themes)
+            .unwrap();
+
+        store
+            .lock()
+            .unwrap()
+            .apply_drawing_theme(1000, "Mare")
+            .unwrap();
+        templates.refresh(Instant::now());
+
+        assert_eq!(templates.defaults()[&Tool::Rectangle].stroke.width, 3.0);
+        assert_eq!(templates.saved_themed()[0].name, "50% · Mare");
+        for key in [THEMES_KEY, ACTIVE_THEME_KEY, ORIGINALS_KEY] {
+            assert!(!crate::sync::record::policy::setting_is_portable(key));
+        }
     }
 
     #[test]

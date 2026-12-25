@@ -710,7 +710,7 @@ fn shape(
     text: &str,
     proj: &Projection,
 ) -> Option<Screen> {
-    let anchors: Vec<Pos2> = geometry.anchors().iter().map(|a| proj.point(*a)).collect();
+    let anchors: Vec<Pos2> = proj.points(geometry);
     if !geo::all_finite(&anchors) {
         return None;
     }

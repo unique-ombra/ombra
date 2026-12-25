@@ -12121,10 +12121,6 @@ msgstr "正在准备预览…"
 msgid "Preset"
 msgstr "预设"
 
-#: src/model/chart/context/mod.rs src/ui/chart/settings/templates/mod.rs
-msgid "Presets"
-msgstr "预设"
-
 #: src/ui/chart/settings/appearance.rs src/ui/chart/settings/style_preview.rs
 #: src/ui/drawing/layer/menu.rs src/ui/drawing/properties/content.rs
 msgid "Preview"
@@ -13866,8 +13862,8 @@ msgid "Saved in your system's secure storage. Type a new one to replace it."
 msgstr "已保存在系统的安全存储中。输入新的即可替换。"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved looks for charts. Star one to start new charts with it. Presets are fixed; duplicate one to make it your own."
-msgstr "已保存的图表外观。标星后，新图表将使用该外观。预设不可修改，可创建副本后自行调整。"
+msgid "Saved looks for charts. Star one to start new charts with it."
+msgstr "已保存的图表外观。标星后，新图表将使用该外观。"
 
 #: src/ui/settings/storage.rs
 msgid "Saved on this computer"
@@ -13890,8 +13886,8 @@ msgid "Saved templates could not be read"
 msgstr "无法读取已保存的模板"
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved templates could not be read ({error}). They have been left as they are; presets still work."
-msgstr "无法读取已保存的模板（{error}）。它们保持原样，预设仍可使用。"
+msgid "Saved templates could not be read ({error}). They have been left as they are."
+msgstr "无法读取已保存的模板（{error}）。它们保持原样。"
 
 #: src/ui/drawing/properties/templates.rs
 msgid "Saved templates could not be read, so none are changed."

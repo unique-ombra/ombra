@@ -601,7 +601,7 @@ mod tests {
         let mut workspace = empty_workspace(8);
         let before =
             workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx);
-        let app_look = crate::model::ChartAppearance::default();
+        let app_look = crate::model::chart::template::app_look();
         let look_of = |workspace: &ChartWorkspace, id: u64| {
             workspace
                 .charts

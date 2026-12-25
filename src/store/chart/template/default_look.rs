@@ -1,9 +1,9 @@
 //! Which chart template new charts start from. It is one `setting` holding the template's id (a
 //! preset's or a saved one's), so renaming or updating the template changes what new charts get.
-//! No setting means a new chart starts from the app's own look.
+//! No setting means a new chart starts from the app's own look ([`app_look`]).
 
 use crate::model::ChartAppearance;
-use crate::model::chart::template::{TemplateId, built_in};
+use crate::model::chart::template::{TemplateId, app_look, built_in};
 use crate::store::Store;
 
 /// Where the choice is kept (`sync::record::policy` lists it as a portable setting).
@@ -15,7 +15,7 @@ pub struct DefaultTemplate {
     /// The template the user chose. It stays set when the template cannot be found, which is
     /// what a Mac sees while the template is still on its way from iCloud.
     pub id: Option<TemplateId>,
-    /// Its look; `None` with no choice or when the choice no longer exists.
+    /// Its look, the app's own with no choice; `None` when the choice no longer exists.
     pub look: Option<ChartAppearance>,
 }
 
@@ -24,7 +24,10 @@ impl Store {
     /// rather than failing a chart.
     pub fn default_chart_template(&self) -> DefaultTemplate {
         let Some(id) = self.setting::<TemplateId>(KEY) else {
-            return DefaultTemplate::default();
+            return DefaultTemplate {
+                id: None,
+                look: Some(app_look()),
+            };
         };
         let look = match built_in(id) {
             Some(preset) => Some(preset.appearance()),
@@ -53,6 +56,13 @@ mod tests {
     use crate::model::chart::canvas::BackgroundMode;
     use crate::model::chart::template::{BUILT_INS, ChartAppearanceTemplate};
 
+    fn of_the_app() -> DefaultTemplate {
+        DefaultTemplate {
+            id: None,
+            look: Some(app_look()),
+        }
+    }
+
     fn saved(id: TemplateId) -> ChartAppearanceTemplate {
         let mut appearance = ChartAppearance::default();
         appearance.canvas.background.mode = BackgroundMode::Gradient;
@@ -69,7 +79,7 @@ mod tests {
     #[test]
     fn with_no_choice_a_new_chart_gets_the_app_look() {
         let store = Store::open_in_memory().expect("open");
-        assert_eq!(store.default_chart_template(), DefaultTemplate::default());
+        assert_eq!(store.default_chart_template(), of_the_app());
     }
 
     #[test]
@@ -128,6 +138,6 @@ mod tests {
             .set_default_chart_template(Some(BUILT_INS[0].id))
             .expect("set");
         store.set_default_chart_template(None).expect("cleared");
-        assert_eq!(store.default_chart_template(), DefaultTemplate::default());
+        assert_eq!(store.default_chart_template(), of_the_app());
     }
 }

@@ -1,5 +1,21 @@
 [
   {
+    "number": 202612252144,
+    "version": "2026.12.25-3",
+    "date": "2026-12-25",
+    "new": [
+      "Le posizioni long e short si agganciano alle linee che hai disegnato e ai livelli dell'indicatore (PDH, PDL, settimanali, mensili, H4): quando entrata, stop o target arrivano vicino, prendono quel prezzo. Con Maiusc l'aggancio è sospeso.",
+      "Scegliendo un template del grafico cambiano subito anche gli strumenti di disegno (long e short, linee, zone), sia per i nuovi disegni sia per quelli già sul grafico. Rimettendo un template che inizia con OLD i disegni tornano com'erano.",
+      "Nei menu dei template del grafico i predefiniti non compaiono più: restano solo quelli salvati.",
+      "Nuovo aspetto di partenza: i grafici nuovi hanno sfondo bianco senza griglia, candele bianche e grigie con stoppini neri. Le nuove posizioni long e short hanno lo stop grigio e il target azzurrino. I grafici e i disegni che hai già non cambiano."
+    ],
+    "fixed": [
+      "Una linea orizzontale disegnata su un timeframe grande ora finisce sulla candela che tocca quel prezzo anche sui timeframe piccoli, invece che nel vuoto.",
+      "Nell'indicatore SMFX, quando H4 High o Low coincide con un livello giornaliero, settimanale o mensile, le due scritte diventano una sola.",
+      "Un punto messo sul massimo o sul minimo di una candela M30, M15 o M5 ora resta su quello stoppino anche sui timeframe più piccoli."
+    ]
+  },
+  {
     "number": 202612251713,
     "version": "2026.12.25-2",
     "date": "2026-12-25",

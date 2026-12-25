@@ -390,3 +390,114 @@ fn a_positions_levels_stay_on_their_own_sides_of_the_entry() {
         }
     }
 }
+
+#[test]
+fn a_positions_entry_takes_hold_of_a_drawn_line() {
+    for line in [Tool::HorizontalLine, Tool::TrendLine] {
+        for tool in [Tool::LongPosition, Tool::ShortPosition] {
+            let mut rig = Rig::new();
+            let price = 101.23;
+            let anchors = [anchor(0, price), anchor(540_000, price)];
+            let count = if line == Tool::HorizontalLine { 1 } else { 2 };
+            let drawn =
+                Drawing::build(line, 500, &anchors[..count], line.default_style()).unwrap();
+            rig.drawings.push(drawn);
+            let y = scale(false).y(price);
+
+            // Placed 6 px off the line, the entry lands on it.
+            rig.tool = tool;
+            rig.click(pos2(450.0, y + 6.0));
+            assert_eq!(rig.last().anchors()[0].price, price, "{line:?} {tool:?} placed");
+
+            // Dragged away it lets go, and back near it takes hold again, levels with it.
+            let id = rig.last().id();
+            let [entry, target, _] = rig.last().anchors()[..] else {
+                panic!("three anchors");
+            };
+            rig.tool = Tool::Cursor;
+            rig.selected = vec![id];
+            rig.settle();
+            let at = rig.screen_of(id).handles[0].pos;
+            rig.drag(at, at + vec2(0.0, 40.0));
+            assert_ne!(rig.last().anchors()[0].price, price, "{line:?} {tool:?} away");
+            rig.settle();
+            let at = rig.screen_of(id).handles[0].pos;
+            rig.drag(at, pos2(at.x, y - 6.0));
+            assert_eq!(rig.last().anchors()[0].price, price, "{line:?} {tool:?} back");
+            let gap = rig.last().anchors()[1].price - price;
+            assert!((gap - (target.price - entry.price)).abs() < 1e-6, "{line:?} {tool:?}");
+        }
+    }
+}
+
+#[test]
+fn a_positions_target_and_stop_take_hold_of_drawn_lines() {
+    for (tool, win, loss) in [
+        (Tool::LongPosition, 112.34, 91.23),
+        (Tool::ShortPosition, 91.23, 112.34),
+    ] {
+        let mut rig = Rig::new();
+        for (id, price) in [(500, win), (501, loss)] {
+            let style = Tool::HorizontalLine.default_style();
+            let at = [anchor(0, price)];
+            rig.drawings
+                .push(Drawing::build(Tool::HorizontalLine, id, &at, style).unwrap());
+        }
+        rig.tool = tool;
+        rig.click(pos2(450.0, scale(false).y(100.0)));
+        let id = rig.last().id();
+        rig.tool = Tool::Cursor;
+        rig.selected = vec![id];
+        for (index, price) in [(1, win), (2, loss)] {
+            rig.settle();
+            let at = rig.screen_of(id).handles[index].pos;
+            rig.drag(at, pos2(at.x, scale(false).y(price) + 6.0));
+            assert_eq!(rig.last().anchors()[index].price, price, "{tool:?} {index}");
+        }
+    }
+}
+
+#[test]
+fn a_positions_levels_take_hold_of_an_indicators_levels() {
+    for (tool, win, loss) in [
+        (Tool::LongPosition, 112.34, 91.23),
+        (Tool::ShortPosition, 91.23, 112.34),
+    ] {
+        let mut rig = Rig::new();
+        let level = |price| ScriptLevel {
+            from: 2,
+            to: 9,
+            price,
+            extend_left: false,
+            extend_right: true,
+        };
+        rig.levels = vec![level(101.23), level(win), level(loss)];
+        rig.tool = tool;
+        rig.click(pos2(450.0, scale(false).y(101.23) + 6.0));
+        assert_eq!(rig.last().anchors()[0].price, 101.23, "{tool:?} placed");
+        let id = rig.last().id();
+        rig.tool = Tool::Cursor;
+        rig.selected = vec![id];
+        for (index, price) in [(1, win), (2, loss)] {
+            rig.settle();
+            let at = rig.screen_of(id).handles[index].pos;
+            rig.drag(at, pos2(at.x, scale(false).y(price) + 6.0));
+            assert_eq!(rig.last().anchors()[index].price, price, "{tool:?} {index}");
+        }
+    }
+}
+
+#[test]
+fn an_indicators_level_does_not_reach_back_before_it_starts() {
+    let mut rig = Rig::new();
+    rig.levels = vec![ScriptLevel {
+        from: 8,
+        to: 9,
+        price: 101.23,
+        extend_left: false,
+        extend_right: true,
+    }];
+    rig.tool = Tool::LongPosition;
+    rig.click(pos2(150.0, scale(false).y(101.23) + 6.0));
+    assert_ne!(rig.last().anchors()[0].price, 101.23);
+}
