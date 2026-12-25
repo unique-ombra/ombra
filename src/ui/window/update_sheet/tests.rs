@@ -485,12 +485,12 @@ fn a_return_that_reopens_a_dismissed_sheet_does_not_confirm_it() {
     let mut screen = Screen::new(Vec2::new(700.0, 760.0));
     let root = egui::ViewportId::ROOT;
     host.review(root);
-    for events in [vec![], vec![], vec![], vec![key(Key::Escape)]] {
+    for events in [vec![], vec![], vec![]] {
         screen.run(events, |ui| {
             show_review(ui.ctx(), &host, &host.view());
         });
     }
-    assert!(!host.review_open_in(root), "Escape closed it");
+    host.close_review();
     // A frame without the sheet: it is a new one when it comes back.
     screen.run(vec![], |ui| {
         show_review(ui.ctx(), &host, &host.view());
@@ -588,24 +588,32 @@ fn an_offer_that_replaces_the_one_on_screen_is_not_confirmed_in_its_first_frame(
 }
 
 #[test]
-fn cancelling_closes_the_sheet_and_leaves_the_update_on_offer() {
-    let host = UpdateHost::at_phase(&Phase::Available {
-        version: "9.9.9".to_owned(),
-        url: "https://example.test/release".to_owned(),
-        installable: true,
-        note: None,
-        notes: Some(Arc::new(notes())),
-    });
-    let mut screen = Screen::new(Vec2::new(700.0, 760.0));
-    let root = egui::ViewportId::ROOT;
-    host.review(root);
-    for events in [vec![], vec![], vec![key(Key::Escape)]] {
-        screen.run(events, |ui| {
+fn only_an_update_that_cannot_be_installed_here_can_be_put_off() {
+    for installable in [true, false] {
+        let host = UpdateHost::at_phase(&Phase::Available {
+            version: "9.9.9".to_owned(),
+            url: "https://example.test/release".to_owned(),
+            installable,
+            note: None,
+            notes: Some(Arc::new(notes())),
+        });
+        let mut screen = Screen::new(Vec2::new(700.0, 760.0));
+        let root = egui::ViewportId::ROOT;
+        host.review(root);
+        let mut last = None;
+        for events in [vec![], vec![], vec![]] {
+            last = Some(screen.run(events, |ui| {
+                show_review(ui.ctx(), &host, &host.view());
+            }));
+        }
+        let has_cancel = text_at(&last.expect("a frame"), "Cancel").is_some();
+        assert_eq!(has_cancel, !installable);
+        screen.run(vec![key(Key::Escape)], |ui| {
             show_review(ui.ctx(), &host, &host.view());
         });
+        assert_eq!(host.review_open_in(root), installable);
+        assert!(matches!(host.view().phase, Phase::Available { .. }));
     }
-    assert!(!host.review_open_in(root));
-    assert!(matches!(host.view().phase, Phase::Available { .. }));
 }
 
 /// Where the first label reading `text` was painted.
@@ -985,7 +993,7 @@ fn a_sheet_nobody_asked_for_is_not_confirmed_by_a_key() {
     let mut screen = Screen::new(Vec2::new(700.0, 760.0));
     for events in [vec![], vec![], vec![], vec![key(Key::Enter)], vec![key(Key::Space)]] {
         screen.run(events, |ui| {
-            assert_eq!(show_with(ui.ctx(), &view, INSTALLED, false), None);
+            assert_eq!(show_with(ui.ctx(), &view, INSTALLED, false, false), None);
         });
     }
 }

@@ -26145,8 +26145,17 @@ msgstr "पेयर {year} से रीप्ले किए जा सकत
 msgid "You can close this window: it goes on by itself."
 msgstr "आप यह विंडो बंद कर सकते हैं: यह अपने आप चलता रहेगा।"
 
-msgid "Open MetaTrader 5: the download goes on from where it stopped."
-msgstr "MetaTrader 5 खोलें: डाउनलोड वहीं से आगे चलेगा जहाँ रुका था।"
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 is open but not connected: check that it is logged in. The download starts by itself."
+msgstr "MetaTrader 5 खुला है लेकिन कनेक्ट नहीं है: देखें कि उसमें लॉग इन है। डाउनलोड अपने आप शुरू होगा।"
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. Ombra opens it when you press Download; if it is open already, close it."
+msgstr "MetaTrader 5 जवाब नहीं दे रहा। डाउनलोड शुरू करने पर Ombra इसे खोलता है; अगर यह पहले से खुला है, तो इसे बंद करें।"
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. If it is open, close it: it opens again and the download starts by itself."
+msgstr "MetaTrader 5 जवाब नहीं दे रहा। अगर यह खुला है, तो इसे बंद करें: यह फिर खुलेगा और डाउनलोड अपने आप शुरू होगा।"
 
 msgid "History downloaded"
 msgstr "इतिहास डाउनलोड हो गया"

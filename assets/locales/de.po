@@ -26117,8 +26117,17 @@ msgstr "Die Paare lassen sich ab {year} abspielen."
 msgid "You can close this window: it goes on by itself."
 msgstr "Du kannst dieses Fenster schließen: Es läuft von allein weiter."
 
-msgid "Open MetaTrader 5: the download goes on from where it stopped."
-msgstr "Öffne MetaTrader 5: Der Download läuft dort weiter, wo er aufgehört hat."
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 is open but not connected: check that it is logged in. The download starts by itself."
+msgstr "MetaTrader 5 ist offen, aber nicht verbunden: Prüfe, ob es angemeldet ist. Der Download startet von selbst."
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. Ombra opens it when you press Download; if it is open already, close it."
+msgstr "MetaTrader 5 antwortet nicht. Ombra öffnet es, wenn du den Download startest; ist es schon offen, schließe es."
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. If it is open, close it: it opens again and the download starts by itself."
+msgstr "MetaTrader 5 antwortet nicht. Ist es offen, schließe es: Es öffnet sich wieder und der Download startet von selbst."
 
 msgid "History downloaded"
 msgstr "Verlauf heruntergeladen"

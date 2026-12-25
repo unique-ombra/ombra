@@ -11871,10 +11871,28 @@ msgid ""
 "website."
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid ""
+"MetaTrader 5 does not answer. If it is open, close it: it opens again and the "
+"download starts by itself."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid ""
+"MetaTrader 5 does not answer. Ombra opens it when you press Download; if it is"
+" open already, close it."
+msgstr ""
+
 #: src/host/custom/mod.rs
 msgid ""
 "MetaTrader 5 is already set up. To connect it again, use More ▸ New token…"
 " on its card."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid ""
+"MetaTrader 5 is open but not connected: check that it is logged in. The "
+"download starts by itself."
 msgstr ""
 
 #: src/ui/connect/mod.rs
@@ -14037,16 +14055,11 @@ msgid "Open MetaTrader 5"
 msgstr ""
 
 #: src/ui/replay/date_sheet.rs
-#: src/ui/replay/history_sheet.rs
 msgid "Open MetaTrader 5 to download what is missing."
 msgstr ""
 
 #: src/ui/chart/symbol_picker/notice.rs
 msgid "Open MetaTrader 5, wait until it is connected and pick the symbol again."
-msgstr ""
-
-#: src/ui/replay/history_sheet.rs
-msgid "Open MetaTrader 5: the download goes on from where it stopped."
 msgstr ""
 
 #: src/pine_studio/drawer/figures.rs
@@ -17529,7 +17542,8 @@ msgid "Saved templates could not be read"
 msgstr ""
 
 #: src/ui/chart/settings/templates/mod.rs
-msgid "Saved templates could not be read ({error}). They have been left as they are."
+msgid ""
+"Saved templates could not be read ({error}). They have been left as they are."
 msgstr ""
 
 #: src/ui/drawing/properties/templates.rs

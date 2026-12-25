@@ -2,7 +2,7 @@
 //! the bridge (`DegenViewFileBridge.mq5`) writes prices and the economic calendar.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::SystemTime;
 
 /// The `MQL5/Files` folder of every MetaTrader 5 of this computer. On macOS there is one, in the
@@ -83,6 +83,16 @@ pub fn trouble() -> Option<Trouble> {
         .find(|trouble| *trouble as u8 == TROUBLE.load(Ordering::Relaxed))
 }
 
+/// The person asked for something only an open terminal can give.
+static WANTED: AtomicBool = AtomicBool::new(false);
+
+/// Has the terminal opened, even one that was closed on purpose, unless the bridge answers. One that
+/// is open without answering is opened again once it is closed. On the Mac the program that starts
+/// MetaTrader keeps it open by itself.
+pub fn open_again() {
+    WANTED.store(true, Ordering::Relaxed);
+}
+
 /// Puts the bridge in every MetaTrader 5 of this computer, opens the one in use with it, minimised
 /// and without taking the keyboard, and goes on looking whether it answers ([`trouble`]).
 #[cfg(windows)]
@@ -107,7 +117,12 @@ pub fn look_after() {
             ) else {
                     break;
                 };
-                std::thread::sleep(wait);
+                // Not a wait of its own length: someone may ask for the terminal meanwhile.
+                let since = std::time::Instant::now();
+                let was_wanted = WANTED.load(Ordering::Relaxed);
+                while since.elapsed() < wait && (was_wanted || !WANTED.load(Ordering::Relaxed)) {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
             }
         });
 }
@@ -115,7 +130,7 @@ pub fn look_after() {
 /// Starting MetaTrader 5 with the bridge. Compiled for the tests everywhere.
 #[cfg(any(windows, test))]
 mod start {
-    use super::{TROUBLE, Trouble, data_folders};
+    use super::{TROUBLE, Trouble, WANTED, data_folders};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant, SystemTime};
@@ -397,6 +412,8 @@ mod start {
         /// The bridge has answered once.
         settled: bool,
         said_unwritten: bool,
+        /// The person asked for the terminal, which has not answered since.
+        pub(super) wanted: bool,
         /// How often in a row Windows did not say what runs.
         unknown: u8,
     }
@@ -413,8 +430,10 @@ mod start {
             let answers = |keeper: &Self| {
                 preferred(terminals).is_some_and(|terminal| keeper.is_answered(&terminal.data))
             };
-            // Asking Windows what runs costs a process: not while all is well.
-            if self.settled && answers(self) {
+            self.wanted |= !cfg!(test) && WANTED.swap(false, Ordering::Relaxed);
+            // Asking Windows what runs costs a process: not while all is well. What a terminal closed
+            // a moment ago wrote still looks fresh: one that is wanted is asked for.
+            if self.settled && !self.wanted && answers(self) {
                 // A silence before this one, such as a night asleep, is over.
                 self.since = None;
                 self.was_quiet = false;
@@ -486,6 +505,11 @@ mod start {
                     };
                 }
                 Seen::Closed => {
+                    if std::mem::take(&mut self.wanted) {
+                        // As at the start: what was tried before counts no more.
+                        self.opened = 0;
+                        self.settled = false;
+                    }
                     let is_first = self.opened == 0 && !self.settled;
                     if is_first || (self.was_quiet && self.opened < 2) {
                         self.opened += 1;
@@ -801,6 +825,30 @@ mod tests {
         assert_eq!(at(640, Seen::Quiet), (false, Some(Trouble::Silent)));
         // Opened twice for nothing: enough.
         assert_eq!(at(650, Seen::Closed), (false, None));
+    }
+
+    #[test]
+    fn a_terminal_closed_on_purpose_is_opened_again_when_it_is_wanted() {
+        let start = Instant::now();
+        let mut keeper = Keeper::default();
+        let at = |keeper: &mut Keeper, seconds: u64, seen: Seen| {
+            keeper.next(seen, start + Duration::from_secs(seconds)).open
+        };
+        assert!(!at(&mut keeper, 0, Seen::Answering));
+        assert!(!at(&mut keeper, 10, Seen::Closed));
+        keeper.wanted = true;
+        assert!(at(&mut keeper, 20, Seen::Closed));
+        // Once, not at every look while it starts.
+        assert!(!at(&mut keeper, 30, Seen::Closed));
+        assert!(!at(&mut keeper, 40, Seen::Answering));
+        // Stuck: opened again only once it is closed.
+        keeper.wanted = true;
+        assert!(!at(&mut keeper, 50, Seen::Quiet));
+        assert!(at(&mut keeper, 60, Seen::Closed));
+        // It answers already: nothing is left to do when it is closed later.
+        keeper.wanted = true;
+        assert!(!at(&mut keeper, 70, Seen::Answering));
+        assert!(!at(&mut keeper, 80, Seen::Closed));
     }
 
     #[test]

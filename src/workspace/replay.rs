@@ -900,6 +900,8 @@ impl ChartWorkspace {
         match history_sheet::show(ctx, &mut self.replay.history_sheet, &shown) {
             Some(history_sheet::Action::Start { codes, from_year }) => {
                 history_plan::start(codes, from_year);
+                // Always: one closed a moment ago still looks open.
+                crate::service::metatrader::open_again();
             }
             Some(history_sheet::Action::Stop) => history_plan::stop(),
             Some(history_sheet::Action::Close) | None => {}
@@ -947,7 +949,7 @@ impl ChartWorkspace {
                 })
                 .collect(),
             lists,
-            ready: status.is_alive() && status.connected,
+            link: status.link(),
             this_year: year_of(crate::clock::now_ms()),
             plan: history_plan::view(),
         }

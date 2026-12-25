@@ -4,6 +4,7 @@
 
 use crate::i18n::tr;
 use crate::service::history_plan::{FIRST_YEAR, PairState, View};
+use crate::service::metatrader_bridge::Link;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, sheet, size};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
@@ -15,7 +16,7 @@ const ROW: f32 = 30.0;
 /// Nine rows and a half: a list that goes on shows that it does.
 const LIST: f32 = 285.0;
 /// The year proposed.
-const USUAL_YEAR: i64 = 2021;
+const USUAL_YEAR: i64 = 2019;
 /// What a year of one pair takes: seconds to download, and megabytes on the disk.
 const YEAR_SECONDS: f64 = 40.0;
 const YEAR_MB: f64 = 12.0;
@@ -41,8 +42,8 @@ pub struct List {
 pub struct Shown {
     pub pairs: Vec<Offered>,
     pub lists: Vec<List>,
-    /// MetaTrader 5 is open and connected.
-    pub ready: bool,
+    /// Whether MetaTrader 5 is open and connected. A download asked for while it is not waits for it.
+    pub link: Link,
     pub this_year: i64,
     /// The download going on, or what the last one came to.
     pub plan: Option<View>,
@@ -206,7 +207,7 @@ fn choose(ui: &mut Ui, state: &mut HistorySheetState, shown: &Shown) -> Option<A
     ui.add_space(16.0);
     let mut action = None;
     footer(ui, |ui| {
-        let can = shown.ready && !chosen.is_empty();
+        let can = !chosen.is_empty();
         if kit::sheet_button(ui, tr!("Download"), true, can).clicked() {
             action = Some(Action::Start {
                 codes: chosen.clone(),
@@ -222,9 +223,6 @@ fn choose(ui: &mut Ui, state: &mut HistorySheetState, shown: &Shown) -> Option<A
 
 /// What the download will come to at most: what is here already is not downloaded again.
 fn summary(state: &HistorySheetState, shown: &Shown, pairs: usize) -> String {
-    if !shown.ready {
-        return tr!("Open MetaTrader 5 to download what is missing.").to_owned();
-    }
     let others = state
         .source
         .checked_sub(1)
@@ -253,17 +251,37 @@ fn summary(state: &HistorySheetState, shown: &Shown, pairs: usize) -> String {
             others = others
         ));
     }
+    if let Some(waiting) = waiting(shown.link) {
+        text.push(' ');
+        text.push_str(waiting);
+    }
     text
+}
+
+/// What keeps a download from going on now, and what to do about it.
+fn waiting(link: Link) -> Option<&'static str> {
+    match link {
+        Link::Ready => None,
+        Link::Offline => Some(tr!(
+            "MetaTrader 5 is open but not connected: check that it is logged in. The download starts by itself."
+        )),
+        Link::Silent if cfg!(windows) => Some(tr!(
+            "MetaTrader 5 does not answer. Ombra opens it when you press Download; if it is open already, close it."
+        )),
+        Link::Silent => Some(tr!(
+            "MetaTrader 5 does not answer. If it is open, close it: it opens again and the download starts by itself."
+        )),
+    }
 }
 
 fn under_way(ui: &mut Ui, plan: &View, shown: &Shown) -> Option<Action> {
     let over = plan.is_over();
     let detail = if over {
         tr!("The pairs can be replayed from {year}.", year = plan.from_year)
-    } else if shown.ready {
-        tr!("You can close this window: it goes on by itself.").to_owned()
     } else {
-        tr!("Open MetaTrader 5: the download goes on from where it stopped.").to_owned()
+        waiting(shown.link)
+            .unwrap_or(tr!("You can close this window: it goes on by itself."))
+            .to_owned()
     };
     let heading = if over {
         tr!("History downloaded").to_owned()
@@ -444,7 +462,7 @@ mod tests {
                 codes: vec!["GOLD_PRO".to_owned(), "EURUSD_PRO".to_owned()],
                 others: 1,
             }],
-            ready: true,
+            link: Link::Ready,
             this_year: 2026,
             plan: None,
         }
@@ -524,17 +542,20 @@ mod tests {
             click(&mut screen, &mut state, &shown, "Download"),
             Some(Action::Start {
                 codes: vec!["GOLD_PRO".to_owned(), "SILVER_PRO".to_owned()],
-                from_year: 2021,
+                from_year: 2019,
             })
         );
         assert_eq!(click(&mut screen, &mut state, &shown, "Select all"), None);
         assert_eq!(state.ticked.len(), 13);
-        // Nobody to ask.
+        // Nobody to ask now: it is written down, and waits.
         let away = Shown {
-            ready: false,
+            link: Link::Silent,
             ..shown
         };
-        assert_eq!(click(&mut screen, &mut state, &away, "Download"), None);
+        assert!(matches!(
+            click(&mut screen, &mut state, &away, "Download"),
+            Some(Action::Start { .. })
+        ));
         assert_eq!(click(&mut screen, &mut state, &away, "Cancel"), Some(Action::Close));
         assert!(!state.is_open());
     }
@@ -556,10 +577,13 @@ mod tests {
         let _theme = RestoreDefaultTheme;
         for (name, locale) in [("en", Locale::ENGLISH), ("pseudo", Locale::PSEUDO)] {
             with_locale(locale, || {
-                for (what, plan) in [
-                    ("choose", None),
-                    ("running", Some(plan(false))),
-                    ("over", Some(plan(true))),
+                for (what, plan, link) in [
+                    ("choose", None, Link::Ready),
+                    ("silent", None, Link::Silent),
+                    ("offline", None, Link::Offline),
+                    ("running", Some(plan(false)), Link::Ready),
+                    ("waiting", Some(plan(false)), Link::Silent),
+                    ("over", Some(plan(true)), Link::Ready),
                 ] {
                     for (theme_name, app_theme) in
                         [("dark", AppTheme::Dark), ("light", AppTheme::Light)]
@@ -572,6 +596,7 @@ mod tests {
                         state.ticked.insert("EURUSD_PRO".to_owned());
                         let shown = Shown {
                             plan: plan.clone(),
+                            link,
                             ..shown()
                         };
                         let mut last = None;

@@ -7,6 +7,7 @@
 use crate::service::metatrader_bridge::{self, BrokerSymbol, JobState, Status, Year};
 use degenview_market_core::calendar::civil_from_days;
 use degenview_market_core::lock::lock;
+use degenview_market_core::market::custom;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,12 @@ use std::time::{Duration, Instant};
 /// The first year that can be asked for: every count starts there, so that they are shared.
 pub const FIRST_YEAR: i64 = 2015;
 const FILE: &str = "storico-richiesto.json";
+/// Where the history that comes by itself starts, and the file that says it was asked for: once on
+/// a computer, so that who stops it is not asked to stop it again.
+const AUTOMATIC_FROM: i64 = 2019;
+const AUTOMATIC_FILE: &str = "storico-automatico.json";
+/// The currencies whose pairs, each with each, come by themselves, in the order they are quoted.
+const CURRENCIES: [&str; 8] = ["EUR", "GBP", "AUD", "NZD", "USD", "CAD", "CHF", "JPY"];
 /// Years asked for and not finished at one time: few, so that stopping stops soon and a year asked
 /// for by hand does not wait long.
 const AT_ONCE: usize = 3;
@@ -36,6 +43,9 @@ pub struct Plan {
     /// was shut. Not asked for again.
     #[serde(default)]
     finished: Vec<(String, i64)>,
+    /// Nobody asked for it: it leaves no outcome to be put away.
+    #[serde(default)]
+    automatic: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,11 +108,11 @@ pub fn start(codes: Vec<String>, from_year: i64) {
     run(Plan {
         codes,
         from_year: from_year.max(FIRST_YEAR),
-        finished: Vec::new(),
+        ..Plan::default()
     });
 }
 
-/// Takes up what the last run of the app left unfinished.
+/// Takes up what the last run of the app left unfinished, or what comes by itself.
 pub fn resume() {
     let kept = file().and_then(|file| std::fs::read(file).ok());
     if let Some(plan) = kept.and_then(|bytes| serde_json::from_slice::<Plan>(&bytes).ok())
@@ -110,6 +120,70 @@ pub fn resume() {
     {
         run(plan);
     }
+    // For the automatic one, which waits for MetaTrader.
+    keep_looking();
+}
+
+/// The pairs whose history comes by itself: those sent already but the coins, then the broker's
+/// other currency pairs. Empty until the broker's symbols are known.
+fn automatic_codes(status: &Status, symbols: &[BrokerSymbol]) -> Vec<String> {
+    if symbols.is_empty() || status.series.is_empty() {
+        return Vec::new();
+    }
+    let mut codes: Vec<String> = (status.series.iter())
+        .map(|series| series.code.clone())
+        .filter(|code| custom::kind(code) != custom::Kind::Coin)
+        .collect();
+    for (at, base) in CURRENCIES.iter().enumerate() {
+        for quote in &CURRENCIES[at + 1..] {
+            let pair = format!("{base}{quote}");
+            // Some brokers add letters of their own: `EURUSD.pro`, `EURUSDm`.
+            let is_it = |code: &str| {
+                code.strip_prefix(pair.as_str()).is_some_and(|rest| rest.len() <= 4)
+            };
+            if codes.iter().any(|code| is_it(code)) {
+                continue;
+            }
+            // Of OANDA TMS' two, the one with the suffix has the bars.
+            let found = symbols
+                .iter()
+                .filter(|symbol| is_it(&symbol.code))
+                .min_by_key(|symbol| (!symbol.code.ends_with("_PRO"), symbol.code.len()));
+            codes.extend(found.map(|symbol| symbol.code.clone()));
+        }
+    }
+    codes
+}
+
+/// Starts the history that comes by itself, once, as soon as MetaTrader can be asked for it.
+fn start_automatic() {
+    static IS_DONE: AtomicBool = AtomicBool::new(false);
+    if IS_DONE.load(Ordering::Relaxed) || lock(&RUNNING).is_some() {
+        return;
+    }
+    let Some(mark) = file().map(|file| file.with_file_name(AUTOMATIC_FILE)) else {
+        return;
+    };
+    if mark.exists() {
+        IS_DONE.store(true, Ordering::Relaxed);
+        return;
+    }
+    let status = metatrader_bridge::status();
+    if status.link() != metatrader_bridge::Link::Ready {
+        return;
+    }
+    let codes = automatic_codes(&status, &metatrader_bridge::symbols());
+    // Not written down: it would start again at every launch.
+    if codes.is_empty() || std::fs::write(&mark, AUTOMATIC_FROM.to_string()).is_err() {
+        return;
+    }
+    IS_DONE.store(true, Ordering::Relaxed);
+    run(Plan {
+        codes,
+        from_year: AUTOMATIC_FROM,
+        automatic: true,
+        ..Plan::default()
+    });
 }
 
 /// Asks for nothing more. The years being sent now still arrive.
@@ -157,6 +231,11 @@ fn run(plan: Plan) {
             .collect(),
     };
     *lock(&RUNNING) = Some(Running { plan, view });
+    keep_looking();
+}
+
+/// Starts the thread that does the asking, once.
+fn keep_looking() {
     if cfg!(test) || HAS_THREAD.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -166,6 +245,7 @@ fn run(plan: Plan) {
             let (mut asked, mut counted) = (Asked::new(), Counted::new());
             // It stays: a thread that sleeps costs nothing, and one that ends can miss a start.
             loop {
+                start_automatic();
                 look(&mut asked, &mut counted);
                 std::thread::sleep(LOOK_EVERY);
             }
@@ -226,6 +306,9 @@ fn look(asked: &mut Asked, counted: &mut Counted) {
         };
         running.plan = plan.clone();
         running.view = view.clone();
+    }
+    if view.is_over() && plan.automatic {
+        *lock(&RUNNING) = None;
     }
     if view.is_over() {
         forget();
@@ -403,7 +486,7 @@ mod tests {
         let mut plan = Plan {
             codes: ["GOLD", "EURJPY", "GONE"].map(str::to_owned).to_vec(),
             from_year: 2021,
-            finished: vec![],
+            ..Plan::default()
         };
         let gold = [
             year(2020, false),
@@ -467,11 +550,32 @@ mod tests {
     }
 
     #[test]
+    fn every_currency_pair_of_the_broker_comes_by_itself() {
+        let symbol = |code: &str| BrokerSymbol {
+            broker: code.to_owned(),
+            code: code.to_owned(),
+            name: String::new(),
+            path: String::new(),
+            sent: false,
+        };
+        let symbols =
+            ["EURUSD", "EURUSD_PRO", "GBPNZD", "GBPNZD_PRO", "AUDCADM", "USDPLN_PRO", "AAPL_CFD_US"]
+                .map(symbol);
+        let now = status(&["GOLD_PRO", "BCHUSD", "EURUSD_PRO"], vec![]);
+        assert_eq!(
+            automatic_codes(&now, &symbols),
+            ["GOLD_PRO", "EURUSD_PRO", "GBPNZD_PRO", "AUDCADM"]
+        );
+        assert!(automatic_codes(&now, &[]).is_empty());
+    }
+
+    #[test]
     fn what_is_wanted_survives_a_restart() {
         let plan = Plan {
             codes: vec!["GOLD".to_owned()],
             from_year: 2021,
             finished: vec![("GOLD".to_owned(), 2022)],
+            ..Plan::default()
         };
         let file = std::env::temp_dir().join(format!("dv-piano-{}.json", std::process::id()));
         keep(&file, &plan);

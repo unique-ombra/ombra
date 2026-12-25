@@ -25989,8 +25989,17 @@ msgstr "這些商品可從 {year} 年開始回放。"
 msgid "You can close this window: it goes on by itself."
 msgstr "可以關閉此視窗，下載會自動繼續。"
 
-msgid "Open MetaTrader 5: the download goes on from where it stopped."
-msgstr "開啟 MetaTrader 5，下載會從中斷處繼續。"
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 is open but not connected: check that it is logged in. The download starts by itself."
+msgstr "MetaTrader 5 已開啟但未連線：請檢查是否已登入。下載會自動開始。"
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. Ombra opens it when you press Download; if it is open already, close it."
+msgstr "MetaTrader 5 沒有回應。開始下載時 Ombra 會開啟它；如果已經開啟，請將其關閉。"
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. If it is open, close it: it opens again and the download starts by itself."
+msgstr "MetaTrader 5 沒有回應。如果已開啟，請將其關閉：它會重新開啟，下載會自動開始。"
 
 msgid "History downloaded"
 msgstr "歷史資料已下載"

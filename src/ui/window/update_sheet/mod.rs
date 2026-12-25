@@ -90,7 +90,7 @@ pub fn show_review(ctx: &egui::Context, host: &UpdateHost, view: &UpdateView) {
         return;
     };
     let seen = host.note_shown(version);
-    let Some(outcome) = show_with(ctx, view, VERSION, host.review_is_asked()) else {
+    let Some(outcome) = show_with(ctx, view, VERSION, host.review_is_asked(), true) else {
         return;
     };
     if !seen && outcome != Outcome::Cancel {
@@ -116,16 +116,18 @@ pub fn show_review(ctx: &egui::Context, host: &UpdateHost, view: &UpdateView) {
 /// opened the sheet would otherwise confirm it in the same frame.
 #[cfg(test)]
 pub fn show(ctx: &egui::Context, view: &UpdateView, installed: &str) -> Option<Outcome> {
-    show_with(ctx, view, installed, true)
+    show_with(ctx, view, installed, true, false)
 }
 
 /// [`show`]; a sheet the app opened by itself takes no focus (`takes_focus`), so a key pressed for
-/// something else confirms nothing.
+/// something else confirms nothing. Custom build: with `must`, one this app can install has no way
+/// out but Update. One it cannot, or that failed (which ends the offer), never holds anybody.
 fn show_with(
     ctx: &egui::Context,
     view: &UpdateView,
     installed: &str,
     takes_focus: bool,
+    must: bool,
 ) -> Option<Outcome> {
     let Phase::Available {
         version,
@@ -137,6 +139,7 @@ fn show_with(
     else {
         return None;
     };
+    let must = must && *installable;
     let id = Id::unique("update-review");
     let primary_id = id.with("primary");
     let ring = kit::focus::start_on(ctx, id, takes_focus.then_some(primary_id));
@@ -187,7 +190,15 @@ fn show_with(
                     Outcome::ViewRelease
                 });
             }
-            if kit::sheet_button_focusable(ui, id.with("cancel"), ring, tr!("Cancel"), false, true)
+            if !must
+                && kit::sheet_button_focusable(
+                    ui,
+                    id.with("cancel"),
+                    ring,
+                    tr!("Cancel"),
+                    false,
+                    true,
+                )
                 .clicked()
             {
                 outcome = Some(Outcome::Cancel);
@@ -195,7 +206,7 @@ fn show_with(
         });
         remember_chrome(ui, id, ui.min_rect().height() - shown_list);
     });
-    if outcome.is_none() && (outside || ctx.input(|input| input.key_pressed(Key::Escape))) {
+    if !must && outcome.is_none() && (outside || ctx.input(|input| input.key_pressed(Key::Escape))) {
         outcome = Some(Outcome::Cancel);
     }
     outcome

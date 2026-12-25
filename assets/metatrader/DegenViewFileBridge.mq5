@@ -6,7 +6,7 @@
 //| Based on DegenViewBridge.mq5 (GPL-3.0-only).                     |
 //+------------------------------------------------------------------+
 #property copyright "DegenView (adapted)"
-#property version   "2.41"
+#property version   "2.42"
 #property description "Writes candles for DegenView into MQL5\\Files. Uses no trading functions."
 
 enum ENUM_DAYLIGHT
@@ -675,13 +675,22 @@ bool CopyStretch(const Series &series, const ENUM_TIMEFRAMES tf, const datetime 
 
 
 int      g_bf_series = -1;   // the series being backfilled, -1 for none
-int      g_bf_stage = 0;     // next stretch to copy: 0 H1, 1 M15, 2 M1, 3 all sent
+// The stretches in the order they are sent, each from its newest bar back: what is on the chart
+// grows backwards from today, with no hole in it however soon it is interrupted. The minutes, whose
+// days are there in hours already, come last.
+#define BF_H1        0
+#define BF_M15       1
+#define BF_M1        2
+const int BF_ORDER[3] = {BF_M15, BF_H1, BF_M1};
+int      g_bf_at = 0;        // place in BF_ORDER of the next stretch to copy, 3 once all are sent
+int      g_bf_stage = BF_H1; // the stretch in g_bf
 datetime g_bf_m1_from = 0;
 datetime g_bf_m15_from = 0;
 MqlRates g_bf[];
 int      g_bf_n = 0;
-int      g_bf_i = 0;
+int      g_bf_i = 0;         // how many of g_bf are still to be sent, the oldest ones
 datetime g_bf_to = 0;
+datetime g_bf_resume = 0;   // the oldest bar sent before the terminal was closed, 0 for none
 int      g_bf_counts[3];
 
 //--- A new symbol's last year, in hours, before anybody's long history: that one takes minutes a
@@ -770,42 +779,80 @@ void HourStarts(MqlRates &bars[], int &total)
    total = n;
   }
 
+// Where the backfill of a symbol had got to when the terminal was closed: without it a computer
+// that is never on for long enough started from nothing every time.
+#define BF_FROM_M1   "DVFB_BFDA1_"   // where its minutes start
+#define BF_FROM_M15  "DVFB_BFDA15_"  // where its quarters start
+#define BF_DONE_AT   "DVFB_BFPASSO_" // place in BF_ORDER * 1e10 + time of the oldest bar sent, or 0
+
+void ForgetProgress(const string code)
+  {
+   GlobalVariableDel(BF_FROM_M1 + code);
+   GlobalVariableDel(BF_FROM_M15 + code);
+   GlobalVariableDel(BF_DONE_AT + code);
+  }
+
+void KeepProgress(const string code, const int at, const datetime oldest)
+  {
+   GlobalVariableSet(BF_FROM_M1 + code, (double)g_bf_m1_from);
+   GlobalVariableSet(BF_FROM_M15 + code, (double)g_bf_m15_from);
+   GlobalVariableSet(BF_DONE_AT + code, at * 10000000000.0 + (double)(long)oldest);
+  }
+
 // One step of the backfill of series `idx`: 1 finished, 0 more to do, -1 history not ready yet
 // (or a file could not be written): a later event goes on from where this one stopped.
 int BackfillStep(const int idx)
   {
+   string code = g_series[idx].code;
+   // Sent before and then left for a while: only the minutes in between are missing.
+   bool is_gap = GlobalVariableCheck(GAP_TAG + code) && GlobalVariableCheck(BF_TAG + code);
    if(g_bf_series != idx)
      {
       datetime now = TimeTradeServer();
       g_bf_series = idx;
-      g_bf_stage = 0;
+      g_bf_at = 0;
       g_bf_n = 0;
       g_bf_i = 0;
-      g_bf_m1_from = (datetime)(((long)(now - BF_M1_DAYS * 86400) / 86400) * 86400);
-      // Quarters from the broker's first one (whole days), hours only before it.
-      long m15_first = 0;
-      SeriesInfoInteger(g_series[idx].broker, PERIOD_M15, SERIES_SERVER_FIRSTDATE, m15_first);
-      g_bf_m15_from = BF_H1_FROM;
-      if(m15_first > 0 && (datetime)m15_first > BF_H1_FROM)
-         g_bf_m15_from = (datetime)((m15_first / 86400 + 1) * 86400);
-      if(g_bf_m15_from > g_bf_m1_from)
-         g_bf_m15_from = g_bf_m1_from;
+      g_bf_resume = 0;
       ArrayInitialize(g_bf_counts, 0);
-      // Sent before and then left for a while: only the minutes in between are missing.
-      if(GlobalVariableCheck(GAP_TAG + g_series[idx].code) && GlobalVariableCheck(BF_TAG + g_series[idx].code))
+      if(is_gap)
         {
-         g_bf_stage = 2;
-         g_bf_m1_from = (datetime)GlobalVariableGet(GAP_TAG + g_series[idx].code);
+         g_bf_at = 2;
+         g_bf_m1_from = (datetime)GlobalVariableGet(GAP_TAG + code);
+        }
+      else if(GlobalVariableCheck(BF_DONE_AT + code) && GlobalVariableCheck(BF_FROM_M1 + code) &&
+              GlobalVariableCheck(BF_FROM_M15 + code))
+        {
+         long kept = (long)GlobalVariableGet(BF_DONE_AT + code);
+         g_bf_at = (int)(kept / 10000000000);
+         g_bf_resume = (datetime)(kept % 10000000000);
+         g_bf_m1_from = (datetime)GlobalVariableGet(BF_FROM_M1 + code);
+         g_bf_m15_from = (datetime)GlobalVariableGet(BF_FROM_M15 + code);
+         PrintFormat("DegenViewFileBridge: %s older history goes on from %s", g_series[idx].broker,
+                     TimeToString(g_bf_resume));
+        }
+      else
+        {
+         g_bf_m1_from = (datetime)(((long)(now - BF_M1_DAYS * 86400) / 86400) * 86400);
+         // Quarters from the broker's first one (whole days), hours only before it.
+         long m15_first = 0;
+         SeriesInfoInteger(g_series[idx].broker, PERIOD_M15, SERIES_SERVER_FIRSTDATE, m15_first);
+         g_bf_m15_from = BF_H1_FROM;
+         if(m15_first > 0 && (datetime)m15_first > BF_H1_FROM)
+            g_bf_m15_from = (datetime)((m15_first / 86400 + 1) * 86400);
+         if(g_bf_m15_from > g_bf_m1_from)
+            g_bf_m15_from = g_bf_m1_from;
         }
      }
-   if(g_bf_i >= g_bf_n)
+   if(g_bf_i <= 0)
      {
-      if(g_bf_stage == 3)
+      if(g_bf_at >= 3)
         {
          PrintFormat("DegenViewFileBridge: %s older history: %d H1, %d M15, %d M1 bars",
-                     g_series[idx].broker, g_bf_counts[0], g_bf_counts[1], g_bf_counts[2]);
-         GlobalVariableSet(BF_TAG + g_series[idx].code, 1.0);
-         GlobalVariableDel(GAP_TAG + g_series[idx].code);
+                     g_series[idx].broker, g_bf_counts[BF_H1], g_bf_counts[BF_M15], g_bf_counts[BF_M1]);
+         GlobalVariableSet(BF_TAG + code, 1.0);
+         GlobalVariableDel(GAP_TAG + code);
+         ForgetProgress(code);
          g_bf_series = -1;
          ArrayFree(g_bf);
          g_bf_n = 0;
@@ -815,20 +862,21 @@ int BackfillStep(const int idx)
       bool accept = g_series[idx].bf_tries >= 20;
       datetime now = TimeTradeServer();
       bool ok;
+      int stage = BF_ORDER[g_bf_at];
       // The day, not the moment: the same words until the helper has answered.
       datetime end = (datetime)(((long)now / 86400 + 2) * 86400);
-      if(g_bf_stage == 0 && g_bf_m15_from > BF_H1_FROM && !IsFetched(g_series[idx].broker, PERIOD_H1, BF_H1_FROM, g_bf_m15_from))
+      if(stage == BF_H1 && g_bf_m15_from > BF_H1_FROM && !IsFetched(g_series[idx].broker, PERIOD_H1, BF_H1_FROM, g_bf_m15_from))
          return 0;
-      if(g_bf_stage == 1 && !IsFetched(g_series[idx].broker, PERIOD_M15, g_bf_m15_from, g_bf_m1_from))
+      if(stage == BF_M15 && !IsFetched(g_series[idx].broker, PERIOD_M15, g_bf_m15_from, g_bf_m1_from))
          return 0;
-      if(g_bf_stage == 2 && !IsFetched(g_series[idx].broker, PERIOD_M1, g_bf_m1_from, end))
+      if(stage == BF_M1 && !IsFetched(g_series[idx].broker, PERIOD_M1, g_bf_m1_from, end))
          return 0;
-      if(g_bf_stage == 0)
+      if(stage == BF_H1)
         {
          ok = CopyStretch(g_series[idx], PERIOD_H1, BF_H1_FROM, g_bf_m15_from, g_bf, g_bf_n, accept);
          g_bf_to = g_bf_m15_from;
         }
-      else if(g_bf_stage == 1)
+      else if(stage == BF_M15)
         {
          ok = CopyStretch(g_series[idx], PERIOD_M15, g_bf_m15_from, g_bf_m1_from, g_bf, g_bf_n, accept);
          g_bf_to = g_bf_m1_from;
@@ -845,18 +893,31 @@ int BackfillStep(const int idx)
          g_bf_i = 0;
          return -1;
         }
-      if(g_bf_stage > 0 && g_bf_n > 0 && GlobalVariableCheck(FIRST_TAG + g_series[idx].code))
+      if(stage != BF_H1 && g_bf_n > 0 && GlobalVariableCheck(FIRST_TAG + code))
          HourStarts(g_bf, g_bf_n);
-      g_bf_i = 0;
-      g_bf_counts[g_bf_stage] = g_bf_n;
-      g_bf_stage++;
-      if(g_bf_n == 0)
+      // The minutes are always sent whole: those of the days it was closed are among them.
+      if(g_bf_resume > 0 && stage != BF_M1 && g_bf_resume < g_bf_to)
+         g_bf_to = g_bf_resume;
+      g_bf_resume = 0;
+      g_bf_i = g_bf_n;
+      while(g_bf_i > 0 && g_bf[g_bf_i - 1].time >= g_bf_to)
+         g_bf_i--;
+      g_bf_counts[stage] = g_bf_i;
+      g_bf_stage = stage;
+      g_bf_at++;
+      if(g_bf_i == 0)
+        {
+         if(!is_gap)
+            KeepProgress(code, g_bf_at, 0);
          return 0;
+        }
      }
-   int next = SendOlder(g_series[idx], g_bf, g_bf_n, g_bf_i, g_bf_to, BF_BATCHES_PER_STEP, g_bf_stage <= 2);
-   if(next < 0)
+   int start = MathMax(0, g_bf_i - OLDER_BARS);
+   if(SendOlder(g_series[idx], g_bf, g_bf_i, start, g_bf_to, BF_BATCHES_PER_STEP, g_bf_stage != BF_M1) < 0)
       return -1;
-   g_bf_i = next;
+   g_bf_i = start;
+   if(!is_gap)
+      KeepProgress(code, start > 0 ? g_bf_at - 1 : g_bf_at, start > 0 ? g_bf[start].time : 0);
    return 0;
   }
 
@@ -1171,9 +1232,32 @@ datetime FromUtc(const datetime utc) { return (datetime)((long)utc + OffsetAtUtc
 bool IsRunning(const Job &job) { return job.state == "waiting" || job.state == "working"; }
 bool NeedsBackfill(const int i) { return !g_series[i].backfilled && g_series[i].bf_tries < 40; }
 
+// Only the days the terminal was closed are missing: soon sent, and a hole near today until then.
+bool IsGap(const int i)
+  {
+   return g_series[i].synced && NeedsBackfill(i) && GlobalVariableCheck(GAP_TAG + g_series[i].code) &&
+          GlobalVariableCheck(BF_TAG + g_series[i].code);
+  }
+
+// A new symbol's last year, and such days, go before every download: with many symbols added at once, their charts
+// would stay all but empty until years of the others had come.
+bool IsQuickWaiting()
+  {
+   // It waits itself for symbols that are still loading: the downloads go on meanwhile.
+   for(int i = 0; i < ArraySize(g_series); i++)
+      if(!g_series[i].synced && g_series[i].tries < 60)
+         return false;
+   for(int i = 0; i < ArraySize(g_series); i++)
+      if(g_quick_series == i || NeedsQuick(i) || IsGap(i))
+         return true;
+   return false;
+  }
+
 // A download that can go on now: older history waits for it, since the helper does one thing at a time.
 bool IsJobReady()
   {
+   if(IsQuickWaiting())
+      return false;
    for(int i = 0; i < ArraySize(g_jobs); i++)
      {
       int idx = IsRunning(g_jobs[i]) ? SeriesOf(g_jobs[i].code) : -1;
@@ -1295,6 +1379,8 @@ string   g_job_code = "";
 
 void StepJobs()
   {
+   if(IsQuickWaiting())
+      return;
    static uint stepped = 0;
    static uint wait = 0;
    if(GetTickCount() - stepped < wait)
@@ -1582,6 +1668,7 @@ void Forget(const int i)
    GlobalVariableDel(GAP_TAG + code);
    GlobalVariableDel(FIRST_TAG + code);
    GlobalVariableDel(QUICK_TAG + code);
+   ForgetProgress(code);
    if(g_quick_series == i)
       DropQuick();
    g_series[i].quick_tries = 0;
@@ -1692,6 +1779,13 @@ void OnTimer()
          if(NeedsQuick(i))
             quick = i;
       int pick = quick >= 0 ? -1 : g_bf_series;
+      if(quick < 0 && (pick < 0 || !IsGap(pick)))
+         for(int i = 0; i < ArraySize(g_series); i++)
+            if(IsGap(i))
+              {
+               pick = i;
+               break;
+              }
       // A download waits for its series' older history: that one goes first.
       for(int j = 0; j < ArraySize(g_jobs) && pick < 0 && quick < 0; j++)
          if(IsRunning(g_jobs[j]))

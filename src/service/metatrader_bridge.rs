@@ -101,9 +101,28 @@ impl Status {
         (now_ms() - self.at).abs() <= ALIVE_MS
     }
 
+    pub fn link(&self) -> Link {
+        match (self.is_alive(), self.connected) {
+            (true, true) => Link::Ready,
+            (true, false) => Link::Offline,
+            (false, _) => Link::Silent,
+        }
+    }
+
     pub fn sends(&self, code: &str) -> bool {
         self.series.iter().any(|series| series.code == code)
     }
+}
+
+/// Whether MetaTrader can be asked for bars now and, if not, why.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Link {
+    Ready,
+    /// The bridge answers, but the terminal is not connected to the broker.
+    Offline,
+    /// The bridge says nothing: the terminal is closed, stuck or without it.
+    #[default]
+    Silent,
 }
 
 struct Kept<T> {
@@ -549,6 +568,11 @@ mod tests {
         )
         .unwrap();
         assert!(!status.is_alive() && status.sends("GOLD_PRO"));
+        assert_eq!(status.link(), Link::Silent);
+        let now = Status { at: now_ms(), ..status.clone() };
+        assert_eq!(now.link(), Link::Ready);
+        let offline = Status { connected: false, ..now };
+        assert_eq!(offline.link(), Link::Offline);
         let half = progress(&status, "GOLD_PRO", 2024).unwrap();
         assert!((half - 0.75).abs() < 0.01, "{half}");
         assert_eq!(progress(&status, "GOLD_PRO", 2023), None);

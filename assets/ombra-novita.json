@@ -1,5 +1,23 @@
 [
   {
+    "number": 202612252235,
+    "version": "2026.12.25-4",
+    "date": "2026-12-25",
+    "new": [
+      "Lo storico M5 dal 2019 si scarica da solo, senza premere nulla: tutte le coppie forex tra le valute principali, più oro, argento, indici e petrolio. Serve MetaTrader aperto e collegato, e riprende da dove era se lo chiudi. Occupa alcuni GB; si può fermare da Download history.",
+      "Tutti i grafici passano allo sfondo bianco con candele bianche e grigie. L'aspetto che avevi resta tra i tuoi template, con il nome Prima dell'aggiornamento.",
+      "Le posizioni long hanno gli stessi colori delle short: target azzurro e stop grigio. Il long è anche tra i template, con il nome PERSONAL LONG.",
+      "Da questa versione gli aggiornamenti sono obbligatori: quando ne esce uno la finestra si apre da sola e si va avanti con Update. Così tutti hanno sempre la stessa versione.",
+      "Download history si può avviare anche con MetaTrader chiuso: su Windows Ombra lo apre e lo scaricamento parte da solo appena si collega."
+    ],
+    "fixed": [
+      "Lo storico lungo si scarica da oggi all'indietro: sul grafico non resta più un buco tra gli anni vecchi e l'ultimo anno.",
+      "Se chiudi MetaTrader o il PC prima della fine, lo scaricamento dello storico riprende da dov'era. Prima ricominciava ogni volta dal 2015.",
+      "Dopo qualche giorno con MetaTrader spento, i giorni mancanti arrivano per primi sul grafico. Anche i pair appena aggiunti mostrano subito il loro ultimo anno.",
+      "Download history dice cosa non va: MetaTrader non risponde, oppure è aperto ma non è collegato al conto. Prima chiedeva sempre di aprirlo, anche quando era già aperto, e il pulsante Download restava spento."
+    ]
+  },
+  {
     "number": 202612252144,
     "version": "2026.12.25-3",
     "date": "2026-12-25",

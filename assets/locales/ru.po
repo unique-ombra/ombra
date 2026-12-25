@@ -27779,8 +27779,17 @@ msgstr "Пары можно проигрывать с {year} года."
 msgid "You can close this window: it goes on by itself."
 msgstr "Это окно можно закрыть: загрузка продолжится сама."
 
-msgid "Open MetaTrader 5: the download goes on from where it stopped."
-msgstr "Откройте MetaTrader 5: загрузка продолжится с того места, где остановилась."
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 is open but not connected: check that it is logged in. The download starts by itself."
+msgstr "MetaTrader 5 открыт, но не подключён: проверьте, выполнен ли вход. Загрузка начнётся сама."
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. Ombra opens it when you press Download; if it is open already, close it."
+msgstr "MetaTrader 5 не отвечает. Ombra откроет его, когда вы начнёте загрузку; если он уже открыт, закройте его."
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. If it is open, close it: it opens again and the download starts by itself."
+msgstr "MetaTrader 5 не отвечает. Если он открыт, закройте его: он откроется снова, и загрузка начнётся сама."
 
 msgid "History downloaded"
 msgstr "История скачана"

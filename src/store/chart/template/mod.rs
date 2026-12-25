@@ -7,6 +7,7 @@
 //! never written: the sheet says so and the presets keep working.
 
 pub mod default_look;
+mod everyone;
 
 use crate::clock::now_ms;
 use crate::model::ChartAppearance;

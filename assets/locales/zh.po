@@ -25831,8 +25831,17 @@ msgstr "这些品种可从 {year} 年开始回放。"
 msgid "You can close this window: it goes on by itself."
 msgstr "可以关闭此窗口，下载会自动继续。"
 
-msgid "Open MetaTrader 5: the download goes on from where it stopped."
-msgstr "打开 MetaTrader 5，下载会从中断处继续。"
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 is open but not connected: check that it is logged in. The download starts by itself."
+msgstr "MetaTrader 5 已打开但未连接：请检查是否已登录。下载会自动开始。"
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. Ombra opens it when you press Download; if it is open already, close it."
+msgstr "MetaTrader 5 没有响应。开始下载时 Ombra 会打开它；如果已经打开，请将其关闭。"
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 does not answer. If it is open, close it: it opens again and the download starts by itself."
+msgstr "MetaTrader 5 没有响应。如果已打开，请将其关闭：它会重新打开，下载会自动开始。"
 
 msgid "History downloaded"
 msgstr "历史数据已下载"

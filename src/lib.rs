@@ -48,6 +48,12 @@ pub fn run_gui_with(
     crash_report::note("opening the database");
     let store = store::open_default()?;
     crash_report::note("database open");
+    // Before a chart is read.
+    if let Err(error) =
+        degenview_market_core::lock::lock(&store).give_every_chart_the_app_look()
+    {
+        crash_report::note(&format!("the look was not given: {error}"));
+    }
     // Before the first request: every agent and live feed follows the saved network settings.
     service::net::init(&degenview_market_core::lock::lock(&store));
     // Before the first window draws: every label is looked up in this language.
