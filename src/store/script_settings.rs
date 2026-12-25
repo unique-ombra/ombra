@@ -8,7 +8,7 @@ pub const KEY: &str = "scriptSettings.compact";
 pub const AUTO_APPLY_KEY: &str = "scriptSettings.autoApply";
 
 impl Store {
-    /// Whether inputs are listed in compact rows; off until chosen.
+    /// Whether inputs are listed in compact rows; on until turned off.
     pub fn script_inputs_compact(&self) -> bool {
         self.setting(KEY).unwrap_or(true)
     }
@@ -17,8 +17,8 @@ impl Store {
         self.set_setting(KEY, &compact)
     }
 
-    /// Whether the popover sends each edit to the chart as it is made, with no Apply; off until
-    /// chosen.
+    /// Whether the popover sends each edit to the chart as it is made, with no Apply; on until
+    /// turned off.
     pub fn script_inputs_auto_apply(&self) -> bool {
         self.setting(AUTO_APPLY_KEY).unwrap_or(true)
     }
@@ -33,21 +33,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_choice_is_off_until_made_and_then_read_back() {
+    fn the_choice_is_on_until_made_and_then_read_back() {
         let store = Store::open_in_memory().expect("store");
-        assert!(!store.script_inputs_compact());
-        store.set_script_inputs_compact(true).expect("save");
         assert!(store.script_inputs_compact());
         store.set_script_inputs_compact(false).expect("save");
         assert!(!store.script_inputs_compact());
+        store.set_script_inputs_compact(true).expect("save");
+        assert!(store.script_inputs_compact());
     }
 
     #[test]
-    fn auto_apply_is_off_until_chosen_and_apart_from_compact() {
+    fn auto_apply_is_on_until_turned_off_and_apart_from_compact() {
         let store = Store::open_in_memory().expect("store");
-        assert!(!store.script_inputs_auto_apply());
-        store.set_script_inputs_auto_apply(true).expect("save");
         assert!(store.script_inputs_auto_apply());
-        assert!(!store.script_inputs_compact());
+        store.set_script_inputs_auto_apply(false).expect("save");
+        assert!(!store.script_inputs_auto_apply());
+        assert!(store.script_inputs_compact());
     }
 }

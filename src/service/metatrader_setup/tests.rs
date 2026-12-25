@@ -80,10 +80,15 @@ fn the_login_file_holds_the_account_and_goes_away() {
     assert_eq!(
         text,
         "[Common]\nLogin=12345678\nPassword=a b#1\nServer=OANDATMS-MT5\nKeepPrivate=1\n\n\
-         [StartUp]\nExpert=DegenViewFileBridge\nSymbol=EURUSD\nPeriod=M1\n\n\
+         [StartUp]\nExpert=DegenViewFileBridge\nSymbol=EURUSD.pro\nPeriod=M1\n\n\
          [Charts]\nMaxBars=1000000\n"
     );
     assert!(!login_text(&account(), false).contains("[StartUp]"));
+    let elsewhere = Account {
+        server: "Broker-Demo".to_owned(),
+        ..account()
+    };
+    assert!(login_text(&elsewhere, true).contains("Symbol=EURUSD\n"));
 
     let root = scratch("file");
     let file = LoginFile::write(&root, &text).unwrap();

@@ -837,11 +837,10 @@ mod tests {
         assert_eq!(popover.applied_style().len(), 2);
     }
 
-    /// Many inputs, a legend chip half way down the window: the popover takes the window's whole
-    /// height instead of one side of the chip, and stays inside it, with and without the page
-    /// switcher.
+    /// Many inputs, a legend chip half way down the window: the popover takes about half the
+    /// window, so the chart stays in view, and stays inside it, with and without the page switcher.
     #[test]
-    fn a_long_list_of_inputs_takes_the_windows_height() {
+    fn a_long_list_of_inputs_takes_half_the_windows_height() {
         let inputs: String = (0..40)
             .map(|n| format!("i{n} = input.int({n}, \"Input {n}\")\n"))
             .collect();
@@ -866,7 +865,11 @@ mod tests {
             let panel = ctx
                 .memory(|memory| memory.area_rect(id))
                 .expect("the popover");
-            assert!(panel.height() > height - 80.0, "{panel:?}");
+            let half = height / 2.0;
+            assert!(
+                panel.height() > half - 80.0 && panel.height() <= half + 10.0,
+                "{panel:?}"
+            );
             assert!(window.contains_rect(panel), "{panel:?}");
             // Clear of the tab strip and its window buttons.
             assert!(

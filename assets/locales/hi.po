@@ -3958,10 +3958,6 @@ msgstr "अनडॉक करें"
 msgid "Dock beside the charts"
 msgstr "चार्ट के बगल में डॉक करें"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Compact stats"
-msgstr "संक्षिप्त आँकड़े"
-
 #: src/ui/fundamentals/summary/mod.rs
 msgid "Company filings come from the SEC, which asks for your email address first."
 msgstr "कंपनी की फ़ाइलिंग SEC से आती हैं, जो पहले आपका ईमेल पता माँगता है।"
@@ -15685,10 +15681,6 @@ msgstr "शॉर्ट पोज़िशन"
 #: src/ui/fundamentals/labels.rs
 msgid "Short-term debt"
 msgstr "अल्पकालिक कर्ज़"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Shorter tags."
-msgstr "छोटे टैग।"
 
 #: src/ui/market_flow/mod.rs
 msgid "Shorts liquidated"

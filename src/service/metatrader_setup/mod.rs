@@ -293,6 +293,8 @@ const ANSWERS: [&str; 2] = [
 /// Where a terminal keeps the accounts it has logged in to.
 const ACCOUNTS: &str = "config/accounts.dat";
 const LOGIN_FILE: &str = "config/ombra-login.ini";
+/// The number and the server of the account logged in to here, never its password.
+const ACCOUNT_FILE: &str = "config/ombra-conto.ini";
 
 #[derive(Clone, Debug, PartialEq)]
 struct Terminal {
@@ -376,7 +378,7 @@ fn wide_text(bytes: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
-fn is_oanda_tms(server: &str) -> bool {
+pub(super) fn is_oanda_tms(server: &str) -> bool {
     server.trim().to_uppercase().starts_with("OANDATMS")
 }
 
@@ -432,13 +434,22 @@ fn is_from_metaquotes(said: &str) -> bool {
 
 // MARK: The login
 
+/// OANDA TMS' EURUSD. Their plain one is retired: it is not in Market Watch and has no bars, and a
+/// program on its chart can wait for it without end.
+pub(super) const OANDA_TMS_SYMBOL: &str = "EURUSD.pro";
+
 /// What the terminal reads at its start: the account, the bridge on a chart of its own unless a saved
 /// chart has it, and room for years of bars.
 fn login_text(account: &Account, opens_bridge: bool) -> String {
     let bridge = if opens_bridge {
-        "[StartUp]\nExpert=DegenViewFileBridge\nSymbol=EURUSD\nPeriod=M1\n\n"
+        let symbol = if is_oanda_tms(&account.server) {
+            OANDA_TMS_SYMBOL
+        } else {
+            "EURUSD"
+        };
+        format!("[StartUp]\nExpert=DegenViewFileBridge\nSymbol={symbol}\nPeriod=M1\n\n")
     } else {
-        ""
+        String::new()
     };
     format!(
         "[Common]\nLogin={}\nPassword={}\nServer={}\nKeepPrivate=1\n\n{bridge}[Charts]\nMaxBars=1000000\n",
@@ -562,6 +573,43 @@ fn login_said(log: &str, number: &str) -> Option<Login> {
             }
         })
         .last()
+}
+
+/// The lines that make a terminal log in to its account again, with the password it keeps. Logged in
+/// from a file, as here, it does not remember by itself which account to open: started again without
+/// these it stays unconnected. The account is the last one its logs say it got in to.
+pub(super) fn account_lines(data: &Path) -> Option<String> {
+    let mut logs: Vec<PathBuf> = std::fs::read_dir(data.join("logs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|file| file.extension().is_some_and(|extension| extension == "log"))
+        .collect();
+    // Named by the day: the newest first.
+    logs.sort_unstable_by(|a, b| b.cmp(a));
+    let last_login = |file: &PathBuf| -> Option<(String, String)> {
+        let log = text_of(&std::fs::read(file).ok()?);
+        log.lines().rev().find_map(|line| {
+            let (before, after) = line.split_once("': authorized on ")?;
+            let number = before.rsplit('\'').next()?;
+            let server = after.split(" through ").next()?.trim();
+            Some((number.to_owned(), server.to_owned()))
+        })
+    };
+    let found = logs.iter().take(60).find_map(last_login);
+    let Some((number, server)) = found else {
+        return std::fs::read_to_string(data.join(ACCOUNT_FILE)).ok();
+    };
+    let is_whole = !number.is_empty()
+        && number.bytes().all(|byte| byte.is_ascii_digit())
+        && !server.is_empty()
+        && !server.contains(char::is_control);
+    is_whole.then(|| known_account(&number, &server))
+}
+
+fn known_account(number: &str, server: &str) -> String {
+    format!("[Common]\nLogin={number}\nServer={server}\nKeepPrivate=1\n\n")
 }
 
 /// The terminal's daily logs, from where they were when this was made.
@@ -714,6 +762,9 @@ fn connect(computer: &dyn Computer, account: &Account, say: &dyn Fn(State)) -> R
         None if has_failed => return Err(Reason::NoConnection.into()),
         None => return Err(Reason::NoAnswer.into()),
     }
+    // Only for when the logs are gone: without it the next start may need the account typed again.
+    let known = known_account(account.number.trim(), account.server.trim());
+    let _ = std::fs::write(data.join(ACCOUNT_FILE), known);
 
     say(State::WaitingForPrices);
     let mut last = Prices::None;

@@ -252,6 +252,25 @@ mod start {
         })
     }
 
+    /// Whether the terminal is OANDA TMS', by the server it logs in to or by its folder.
+    fn is_oanda_tms(terminal: &Terminal) -> bool {
+        let program = key(&terminal.program);
+        program.contains("oanda tms")
+            || text_of(&terminal.data.join("config/common.ini")).is_some_and(|text| {
+                text.lines()
+                    .filter_map(|line| line.trim().strip_prefix("Server="))
+                    .any(crate::service::metatrader_setup::is_oanda_tms)
+            })
+    }
+
+    /// The symbol of the chart the bridge is started on.
+    fn start_symbol(terminal: &Terminal) -> String {
+        if is_oanda_tms(terminal) {
+            return crate::service::metatrader_setup::OANDA_TMS_SYMBOL.to_owned();
+        }
+        charted_symbol(&terminal.data).unwrap_or_else(|| "EURUSD".to_owned())
+    }
+
     /// Whether the terminal opens a chart with the bridge by itself: someone dragged it there once.
     /// Started from the file below as well, two of them would send the same prices. Read from the
     /// saved charts of the profile in use, which the terminal writes when it closes.
@@ -306,13 +325,14 @@ mod start {
         } else {
             &format!(
                 "[StartUp]\nExpert=DegenViewFileBridge\nSymbol={}\nPeriod=M1\n\n",
-                charted_symbol(&terminal.data).unwrap_or_else(|| "EURUSD".to_owned())
+                start_symbol(terminal)
             )
         };
+        let account = crate::service::metatrader_setup::account_lines(&terminal.data).unwrap_or_default();
         let folder = terminal.data.join("config");
         let file = folder.join("ombra-start.ini");
         let written = std::fs::create_dir_all(&folder).and_then(|()| {
-            std::fs::write(&file, format!("{bridge}[Charts]\nMaxBars=1000000\n"))
+            std::fs::write(&file, format!("{account}{bridge}[Charts]\nMaxBars=1000000\n"))
         });
         let portable = terminal.portable.then(|| "/portable".to_owned());
         let config = written
@@ -715,6 +735,31 @@ mod tests {
             assert!(ini().ends_with("[Charts]\nMaxBars=1000000\n"));
         }
         assert_eq!(opened.borrow().len(), 2);
+
+        // OANDA TMS' plain EURUSD is retired, even where a chart of it was saved.
+        std::fs::write(charts.join("Default/chart01.chr"), utf16("symbol=EURUSD\r\n")).unwrap();
+        let common = "[Common]\r\nServer=OANDATMS-MT5\r\n[Charts]\r\nProfileLast=Default\r\n";
+        std::fs::write(data.join("config/common.ini"), utf16(common)).unwrap();
+        Keeper::default()
+            .look(&found_in(&root), &running, &open)
+            .unwrap();
+        assert!(ini().contains("Symbol=EURUSD.pro\n"));
+        assert!(!ini().contains("Login="));
+
+        // The account it was last in, so that it goes back there by itself.
+        let log = "A\t0\t10:00:00.000\tNetwork\t'111': authorized on Old-Demo through Access Point 1\r\n\
+                   B\t0\t11:00:00.000\tNetwork\t'222': authorized on OANDATMS-MT5 through Access Point 2\r\n\
+                   C\t0\t11:00:01.000\tNetwork\t'222': previous successful authorization performed\r\n";
+        std::fs::create_dir_all(data.join("logs")).unwrap();
+        std::fs::write(data.join("logs/20261224.log"), utf16(log)).unwrap();
+        std::fs::write(data.join("logs/20261225.log"), utf16("nothing\r\n")).unwrap();
+        Keeper::default()
+            .look(&found_in(&root), &running, &open)
+            .unwrap();
+        let written = ini();
+        let common = "[Common]\nLogin=222\nServer=OANDATMS-MT5\nKeepPrivate=1\n\n[StartUp]\n";
+        assert!(written.starts_with(common), "{written}");
+        assert!(!written.contains("Password"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

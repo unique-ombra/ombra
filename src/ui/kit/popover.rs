@@ -254,14 +254,43 @@ fn panel(
         ctx.data_mut(|data| data.insert_temp(left_key, frame));
     }
     let moved = offset != Vec2::ZERO;
-    // Moved, the panel no longer points at its anchor.
-    let arrow = if moved { 0.0 } else { side.arrow_height() };
+    // Above its anchor a panel that gets shorter would drop its top, out from under the pointer
+    // that has just pressed something in it: it keeps the top it had, and lets go of the anchor.
+    let top_key = id.with("top-above");
+    let held_top = (side == Side::Above && !moved)
+        .then(|| {
+            let top = anchor.top() - GAP - ARROW_HEIGHT - measured?;
+            let last = ctx
+                .data(|data| data.get_temp::<(u64, f32, bool)>(top_key))
+                .filter(|(at, ..)| recent(*at));
+            let held = last.and_then(|(_, last_top, was_held)| {
+                let under_pointer = || {
+                    let across = panel_left(window, anchor, width, placement);
+                    let was = Rect::from_x_y_ranges(
+                        across..=across + width,
+                        last_top..=anchor.top() - GAP,
+                    );
+                    ctx.pointer_latest_pos().is_some_and(|at| was.contains(at))
+                };
+                (top > last_top + 0.5 && (was_held || under_pointer())).then_some(last_top)
+            });
+            let kept = (frame, held.unwrap_or(top), held.is_some());
+            ctx.data_mut(|data| data.insert_temp(top_key, kept));
+            held
+        })
+        .flatten();
+    // Moved or held, the panel no longer points at its anchor.
+    let pointing = !moved && held_top.is_none();
+    let arrow = if pointing { side.arrow_height() } else { 0.0 };
     let left = panel_left(window, anchor, width, placement);
     let (mut pivot, mut y) = match side {
         Side::Below => (Align2::LEFT_TOP, anchor.bottom() + GAP),
         Side::Above => (Align2::LEFT_BOTTOM, anchor.top() - GAP),
         Side::Window => (Align2::LEFT_TOP, window.top() + TOP),
     };
+    if let Some(top) = held_top {
+        (pivot, y) = (Align2::LEFT_TOP, top);
+    }
     let (mut left, mut offset) = (left, offset);
     // Where the panel's top-left is with its arrow, kept while unmoved so that a panel moved later
     // is measured from one place, whatever its height does after.
@@ -275,6 +304,7 @@ fn panel(
         let height = measured.unwrap_or(320.0);
         let top = match side {
             Side::Below => y + ARROW_HEIGHT,
+            Side::Above if held_top.is_some() => y,
             Side::Above => y - ARROW_HEIGHT - height,
             Side::Window => y,
         };
@@ -313,7 +343,7 @@ fn panel(
         .show(ctx, |ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            if side == Side::Below && !moved {
+            if side == Side::Below && pointing {
                 ui.add_space(arrow);
             }
             let panel = Frame::new()
@@ -331,10 +361,10 @@ fn panel(
                     ui.set_width(width - 2.0 * f32::from(padding) - 2.0);
                     body(ui);
                 });
-            if side == Side::Above && !moved {
+            if side == Side::Above && pointing {
                 ui.add_space(arrow);
             }
-            if !moved {
+            if pointing {
                 paint_arrow(ui, panel.response.rect, side, arrow_x, fill, border);
             }
         });

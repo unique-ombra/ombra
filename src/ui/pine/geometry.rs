@@ -2612,7 +2612,8 @@ mod tests {
         let future = overlay_future_bars(&outputs);
         let extent = overlay_extent(&outputs, newest(20), future);
         assert_eq!(extent.future_bars, 3);
-        assert!(extent.values.contains(&40.0) && extent.values.contains(&70.0));
+        // Its line asks for room past the last bar, not for its prices on the axis.
+        assert!(!extent.values.contains(&40.0) && !extent.values.contains(&70.0));
         assert!(extent.values.contains(&60.0));
         assert!(
             !extent.values.contains(&1_000.0),
@@ -3340,10 +3341,10 @@ mod tests {
         let back = overlay_extent(&outputs, scrolled(4, 4), 0);
         let mut values = back.values.clone();
         values.sort_by(f64::total_cmp);
-        assert_eq!(values, [98.0, 99.0, 102.0, 103.0, 104.0, 105.0]);
+        // The line drawn on screen (99 to 98) does not stretch the axis; the plot does.
+        assert_eq!(values, [102.0, 103.0, 104.0, 105.0]);
         let at_rest = overlay_extent(&outputs, newest(4), 0);
-        assert!(at_rest.values.contains(&6_000.0) && at_rest.values.contains(&7_100.0));
-        assert!(!at_rest.values.contains(&98.0));
+        assert!(at_rest.values.contains(&6_000.0) && !at_rest.values.contains(&7_100.0));
         assert_eq!(overlay_extent(&outputs, scrolled(0, 4), 2).future_bars, 2);
         assert!(
             overlay_extent(&outputs, scrolled(0, 4), 2)

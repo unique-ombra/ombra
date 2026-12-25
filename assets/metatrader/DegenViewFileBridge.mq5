@@ -6,7 +6,7 @@
 //| Based on DegenViewBridge.mq5 (GPL-3.0-only).                     |
 //+------------------------------------------------------------------+
 #property copyright "DegenView (adapted)"
-#property version   "2.40"
+#property version   "2.41"
 #property description "Writes candles for DegenView into MQL5\\Files. Uses no trading functions."
 
 enum ENUM_DAYLIGHT
@@ -33,6 +33,9 @@ input bool            InpHelper        = false; // Set by the bridge itself on t
 #define BATCH_BARS   2000
 #define FIRST_BARS   1000
 #define GAP_TAG      "DVFB_GAP_"
+#define FIRST_TAG    "DVFB_PRIMA_"  // of a new symbol: the time of the first minute bar sent
+#define QUICK_TAG    "DVFB_ANNO_"   // its last year of hours has been sent
+#define QUICK_DAYS   400
 #define OLDER_BARS   500    // of older history in one go: writing them takes a quarter of a second
 #define OVERLAP_BARS 3
 
@@ -44,6 +47,7 @@ struct Series
    bool     have_sent;
    int      tries;
    int      bf_tries;
+   int      quick_tries;
    long     m5_first;    // the broker's first date, 0 until it is known
    uint     tried_at;    // when its history was last asked for in vain
    bool     backfilled;
@@ -371,8 +375,11 @@ bool Sync(Series &series)
    if(!WriteRequest("PUT", "/v1/symbols/" + series.code, Definition(series)))
       return false;
    PrintFormat("DegenViewFileBridge: %s -> CUSTOM:%s, %d bars", series.broker, series.code, got);
+   bool is_new = !GlobalVariableCheck(gv);
    if(!SendBars(series, bars, got))
       return false;
+   if(is_new)
+      GlobalVariableSet(FIRST_TAG + series.code, (double)bars[0].time);
    series.synced = true;
    return true;
   }
@@ -530,13 +537,16 @@ string g_asked_key = "";
 long   g_asked_id = 0;
 uint   g_asked_at = 0;
 uint   g_helper_opened = 0;
+long   g_helper_chart = 0;
 
 bool IsAlive(const string name)
   {
    return GlobalVariableCheck(name) && MathAbs((double)TimeLocal() - GlobalVariableGet(name)) < 90;
   }
 
-void OpenHelper()
+// On `broker`, whose bars are here. The bridge's own chart may be of a symbol without history (OANDA
+// TMS' plain EURUSD in a new terminal): a chart of it opens, but no program starts on it.
+void OpenHelper(const string broker)
   {
    if(IsAlive(HELPER_ALIVE) || (g_helper_opened != 0 && GetTickCount() - g_helper_opened < 60000))
       return;
@@ -550,7 +560,14 @@ void OpenHelper()
                    "<window>\r\nheight=100.000000\r\nobjects=0\r\n<indicator>\r\nname=Main\r\npath=\r\napply=1\r\n" +
                    "show_data=1\r\n</indicator>\r\n</window>\r\n</chart>\r\n");
    FileClose(h);
-   long chart = ChartOpen(Symbol(), PERIOD_H1);
+   // The one that did not start would stay open, and another beside it every minute.
+   if(g_helper_chart > 0)
+      ChartClose(g_helper_chart);
+   ResetLastError();
+   long chart = ChartOpen(broker, PERIOD_H1);
+   g_helper_chart = chart;
+   if(chart <= 0)
+      Print("DegenViewFileBridge: no chart for the helper (error ", GetLastError(), ")");
    if(chart > 0 && !ChartApplyTemplate(chart, "\\Files\\" + HELPER_TPL))
      {
       Print("DegenViewFileBridge: no helper (error ", GetLastError(), ")");
@@ -559,13 +576,14 @@ void OpenHelper()
   }
 
 // Whether the bars from `from` to `to` can be copied without waiting. False while the helper fetches
-// them: ask again later with the same words. True after two minutes all the same.
+// them: ask again later with the same words. True after two minutes without a helper all the same, and
+// after fifteen with one at work: a new terminal takes three or four for the years of one symbol.
 bool IsFetched(const string broker, const ENUM_TIMEFRAMES tf, const datetime from, const datetime to)
   {
    string key = broker + "|" + IntegerToString((int)tf) + "|" + IntegerToString((long)from) + "|" + IntegerToString((long)to);
    if(key != g_asked_key)
      {
-      OpenHelper();
+      OpenHelper(broker);
       g_asked_key = key;
       g_asked_id = (long)TimeLocal() * 10 + (g_asked_id + 1) % 10;
       g_asked_at = GetTickCount();
@@ -574,8 +592,8 @@ bool IsFetched(const string broker, const ENUM_TIMEFRAMES tf, const datetime fro
      }
    if(GlobalVariableCheck(HELPER_DONE) && (long)GlobalVariableGet(HELPER_DONE) == g_asked_id)
       return true;
-   OpenHelper();
-   return GetTickCount() - g_asked_at > 120000;
+   OpenHelper(broker);
+   return GetTickCount() - g_asked_at > (uint)(IsAlive(HELPER_ALIVE) ? 900000 : 120000);
   }
 
 // The helper's whole work: the request in the file, once.
@@ -606,12 +624,15 @@ void HelperStep()
    // Waits as long as it takes: a first answer may hold only what was here already.
    datetime from = (datetime)StringToInteger(part[3]);
    int before = -1;
+   int same = 0;
    for(int i = 0; i < 40 && !IsStopped(); i++)
      {
       GlobalVariableSet(HELPER_ALIVE, (double)TimeLocal());
       int got = CopyRates(part[1], (ENUM_TIMEFRAMES)StringToInteger(part[2]), from,
                           (datetime)StringToInteger(part[4]), bars);
-      if(got > 0 && (got == before || bars[0].time <= from + 5 * 86400))
+      // The broker may have nothing that old: then the answer that no longer grows is all there is.
+      same = got > 0 && got == before ? same + 1 : 0;
+      if(got > 0 && (same >= 4 || bars[0].time <= from + 5 * 86400))
          break;
       before = got > 0 ? got : -1;
       Sleep(500);
@@ -662,6 +683,92 @@ int      g_bf_n = 0;
 int      g_bf_i = 0;
 datetime g_bf_to = 0;
 int      g_bf_counts[3];
+
+//--- A new symbol's last year, in hours, before anybody's long history: that one takes minutes a
+//--- symbol, in which a chart had sixteen hours of bars. The quarters and the minutes that come
+//--- later replace the hours (HourStarts).
+int      g_quick_series = -1;
+MqlRates g_quick[];
+int      g_quick_n = 0;
+int      g_quick_i = 0;
+
+void DropQuick()
+  {
+   g_quick_series = -1;
+   ArrayFree(g_quick);
+   g_quick_n = 0;
+   g_quick_i = 0;
+  }
+
+bool NeedsQuick(const int i)
+  {
+   return g_series[i].synced && !g_series[i].backfilled && g_bf_series != i && g_series[i].quick_tries < 5 &&
+          GlobalVariableCheck(FIRST_TAG + g_series[i].code) && !GlobalVariableCheck(QUICK_TAG + g_series[i].code);
+  }
+
+void QuickStep(const int idx)
+  {
+   // The hour of the first minute sent is whole in minutes only from there: hours stop before it.
+   datetime to = (datetime)(((long)GlobalVariableGet(FIRST_TAG + g_series[idx].code) / 3600) * 3600);
+   datetime from = (datetime)(((long)to / 86400 - QUICK_DAYS) * 86400);
+   if(g_quick_series != idx)
+     {
+      DropQuick();
+      if(!IsFetched(g_series[idx].broker, PERIOD_H1, from, to))
+         return;
+      ArraySetAsSeries(g_quick, false);
+      int got = CopyRates(g_series[idx].broker, PERIOD_H1, from, to, g_quick);
+      if(got <= 0)
+        {
+         g_series[idx].quick_tries++;
+         g_asked_key = "";
+         return;
+        }
+      g_quick_series = idx;
+      g_quick_n = got;
+     }
+   int next = SendOlder(g_series[idx], g_quick, g_quick_n, g_quick_i, to, 1, true);
+   if(next < 0)
+      return;
+   g_quick_i = next;
+   if(g_quick_i < g_quick_n)
+      return;
+   PrintFormat("DegenViewFileBridge: %s last year: %d H1 bars", g_series[idx].broker, g_quick_n);
+   GlobalVariableSet(QUICK_TAG + g_series[idx].code, 1.0);
+   DropQuick();
+  }
+
+// A shorter bar replaces the hour sent before only if it has the hour's own time. Where nothing was
+// traded in the hour's first minutes no bar has it, and the hour would stay: a flat one goes there.
+void HourStarts(MqlRates &bars[], int &total)
+  {
+   int missing = 0;
+   for(int i = 1; i < total; i++)
+      if((long)bars[i].time % 3600 != 0 && (long)bars[i].time / 3600 != (long)bars[i - 1].time / 3600)
+         missing++;
+   if(missing == 0)
+      return;
+   MqlRates all[];
+   ArrayResize(all, total + missing);
+   int n = 0;
+   for(int i = 0; i < total; i++)
+     {
+      if(i > 0 && (long)bars[i].time % 3600 != 0 && (long)bars[i].time / 3600 != (long)bars[i - 1].time / 3600)
+        {
+         all[n] = bars[i];
+         all[n].time = (datetime)((long)bars[i].time / 3600 * 3600);
+         all[n].high = bars[i].open;
+         all[n].low = bars[i].open;
+         all[n].close = bars[i].open;
+         all[n].tick_volume = 0;
+         all[n].real_volume = 0;
+         n++;
+        }
+      all[n++] = bars[i];
+     }
+   ArraySwap(all, bars);
+   total = n;
+  }
 
 // One step of the backfill of series `idx`: 1 finished, 0 more to do, -1 history not ready yet
 // (or a file could not be written): a later event goes on from where this one stopped.
@@ -738,6 +845,8 @@ int BackfillStep(const int idx)
          g_bf_i = 0;
          return -1;
         }
+      if(g_bf_stage > 0 && g_bf_n > 0 && GlobalVariableCheck(FIRST_TAG + g_series[idx].code))
+         HourStarts(g_bf, g_bf_n);
       g_bf_i = 0;
       g_bf_counts[g_bf_stage] = g_bf_n;
       g_bf_stage++;
@@ -1004,6 +1113,7 @@ bool AddSeries(string n)
    g_series[k].tried_at = 0;
    g_series[k].m5_first = 0;
    g_series[k].bf_tries = 0;
+   g_series[k].quick_tries = 0;
    // Got, not only looked for: MetaTrader forgets a variable nobody has read for four weeks.
    g_series[k].backfilled = GlobalVariableCheck(BF_TAG + code) && GlobalVariableGet(BF_TAG + code) > 0 &&
                             !GlobalVariableCheck(GAP_TAG + code);
@@ -1470,6 +1580,11 @@ void Forget(const int i)
    GlobalVariableDel("DVFB_" + code);
    GlobalVariableDel(BF_TAG + code);
    GlobalVariableDel(GAP_TAG + code);
+   GlobalVariableDel(FIRST_TAG + code);
+   GlobalVariableDel(QUICK_TAG + code);
+   if(g_quick_series == i)
+      DropQuick();
+   g_series[i].quick_tries = 0;
    g_series[i].synced = false;
    g_series[i].have_sent = false;
    g_series[i].tries = 0;
@@ -1572,16 +1687,20 @@ void OnTimer()
          all_synced = false;
    if(all_synced && TerminalInfoInteger(TERMINAL_CONNECTED) && !IsJobReady())
      {
-      int pick = g_bf_series;
+      int quick = g_quick_series;
+      for(int i = 0; i < ArraySize(g_series) && quick < 0; i++)
+         if(NeedsQuick(i))
+            quick = i;
+      int pick = quick >= 0 ? -1 : g_bf_series;
       // A download waits for its series' older history: that one goes first.
-      for(int j = 0; j < ArraySize(g_jobs) && pick < 0; j++)
+      for(int j = 0; j < ArraySize(g_jobs) && pick < 0 && quick < 0; j++)
          if(IsRunning(g_jobs[j]))
            {
             int wanted = SeriesOf(g_jobs[j].code);
             if(wanted >= 0 && g_series[wanted].synced && NeedsBackfill(wanted))
                pick = wanted;
            }
-      for(int pass = 0; pass < 2 && pick < 0; pass++)
+      for(int pass = 0; pass < 2 && pick < 0 && quick < 0; pass++)
          for(int i = 0; i < ArraySize(g_series); i++)
             if(g_series[i].synced && NeedsBackfill(i) &&
                (pass == 1 || StringFind("," + InpFirst + ",", "," + g_series[i].broker + ",") >= 0))
@@ -1589,7 +1708,9 @@ void OnTimer()
                pick = i;
                break;
               }
-      if(pick >= 0)
+      if(quick >= 0)
+         QuickStep(quick);
+      else if(pick >= 0)
         {
          int step = BackfillStep(pick);
          if(step == 1)

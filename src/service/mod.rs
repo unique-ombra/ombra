@@ -17,6 +17,7 @@ pub mod image;
 pub mod keychain;
 pub mod liquidation;
 pub mod live;
+pub mod macro_data;
 pub mod metatrader;
 pub mod metatrader_bridge;
 pub mod metatrader_setup;

@@ -1,10 +1,9 @@
 //! The chart values line through the card's own draw: which bar it names, what it drops when the
 //! plot narrows, and that it never reaches past the plot.
 
-use super::canvas_tests::{Harness, series};
+use super::canvas_tests::{Harness, series, with_values};
 use super::values_line::LINE_HEIGHT;
 use super::*;
-use crate::model::chart::canvas::ChartCanvas;
 use eframe::egui::{Rect, Shape, Vec2};
 
 /// The line's items as written, left to right, and the plot they were written in.
@@ -54,7 +53,7 @@ fn hover(harness: &mut Harness, x_fraction: f64) {
 #[test]
 fn every_chart_type_keeps_the_leading_items_inside_the_plot_at_every_width() {
     for chart_type in ChartType::ALL {
-        let mut wide = Harness::new(ChartCanvas::default());
+        let mut wide = Harness::new(with_values());
         wide.card.set_chart_type(chart_type);
         wide.size = Vec2::new(2000.0, 400.0);
         let (all, _) = line(&mut wide);
@@ -62,7 +61,7 @@ fn every_chart_type_keeps_the_leading_items_inside_the_plot_at_every_width() {
 
         let mut counts = Vec::new();
         for width in (60..=900).step_by(10) {
-            let mut harness = Harness::new(ChartCanvas::default());
+            let mut harness = Harness::new(with_values());
             harness.card.set_chart_type(chart_type);
             harness.size = Vec2::new(width as f32, 400.0);
             let (items, plot) = line(&mut harness);
@@ -99,7 +98,7 @@ fn every_chart_type_keeps_the_leading_items_inside_the_plot_at_every_width() {
 
 #[test]
 fn it_names_the_hovered_bar_and_else_the_last_one() {
-    let mut harness = Harness::new(ChartCanvas::default());
+    let mut harness = Harness::new(with_values());
     let candles = series(300);
     let format = |harness: &Harness, value| harness.card.price_format().format(value);
     let reads = |harness: &mut Harness, candle: &Kline| {
@@ -134,7 +133,7 @@ fn it_names_the_hovered_bar_and_else_the_last_one() {
 
 #[test]
 fn the_last_bar_is_named_while_it_is_panned_out_of_view() {
-    let mut harness = Harness::new(ChartCanvas::default());
+    let mut harness = Harness::new(with_values());
     let (before, _) = line(&mut harness);
     for offset in [150.0, -150.0] {
         harness.card.viewport.horizontal = crate::model::chart::viewport::HorizontalViewport {
@@ -150,7 +149,7 @@ fn the_last_bar_is_named_while_it_is_panned_out_of_view() {
 fn a_cursor_without_a_readout_leaves_it_on_the_last_bar() {
     use crate::model::CursorMode;
     for mode in [CursorMode::Demonstration, CursorMode::Eraser] {
-        let mut harness = Harness::new(ChartCanvas::default());
+        let mut harness = Harness::new(with_values());
         let (last, _) = line(&mut harness);
         harness.card.set_cursor_mode(mode);
         hover(&mut harness, 0.3);
@@ -162,11 +161,11 @@ fn a_cursor_without_a_readout_leaves_it_on_the_last_bar() {
 #[test]
 fn a_flat_card_and_a_switched_off_line_draw_nothing_and_do_not_panic() {
     for height in [10.0, 30.0, 45.0, 60.0] {
-        let mut harness = Harness::new(ChartCanvas::default());
+        let mut harness = Harness::new(with_values());
         harness.size = Vec2::new(600.0, height);
         harness.draw();
     }
-    let mut harness = Harness::new(ChartCanvas::default());
+    let mut harness = Harness::new(with_values());
     harness.card.appearance_mut().canvas.ohlc_readout = false;
     let (items, _) = line(&mut harness);
     assert!(
@@ -177,7 +176,7 @@ fn a_flat_card_and_a_switched_off_line_draw_nothing_and_do_not_panic() {
 
 #[test]
 fn no_candles_name_nothing() {
-    let mut harness = Harness::new(ChartCanvas::default());
+    let mut harness = Harness::new(with_values());
     harness.candles = Vec::new();
     harness.draw();
 }

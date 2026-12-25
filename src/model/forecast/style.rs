@@ -48,6 +48,8 @@ pub struct PositionOptions {
     /// Decimal places of the quantity.
     pub qty_precision: u8,
     /// Shorter stats tags.
+    /// Custom build: read and written for the drawings saved with it; the labels no longer have a
+    /// longer form.
     pub compact: bool,
     /// Show the stats on an unselected position too.
     pub always_stats: bool,

@@ -20,7 +20,7 @@ fn the_default_canvas_follows_the_theme_everywhere() {
     assert_eq!(canvas.watermark.mode, WatermarkMode::Hidden);
     assert_eq!(canvas.crosshair.dash, LineDash::Dashed);
     assert_eq!(canvas.buttons.navigation, ButtonVisibility::OnHover);
-    assert!(canvas.ohlc_readout);
+    assert!(!canvas.ohlc_readout);
     assert!(canvas.bar_countdown);
     assert_eq!(
         canvas.margins,
@@ -45,7 +45,7 @@ fn the_canvas_round_trips_through_json() {
     canvas.scales.text_size = ScaleTextSize::Pt14;
     canvas.buttons.pane = ButtonVisibility::Never;
     canvas.margins.right = 42;
-    canvas.ohlc_readout = false;
+    canvas.ohlc_readout = true;
     canvas.bar_countdown = false;
     let encoded = serde_json::to_string(&canvas).expect("serialize");
     let decoded: ChartCanvas = serde_json::from_str(&encoded).expect("deserialize");
@@ -66,14 +66,18 @@ fn an_old_appearance_without_a_canvas_keeps_its_palette_and_gets_the_default_can
 }
 
 #[test]
-fn a_canvas_saved_before_the_readout_setting_shows_the_readout() {
+fn a_canvas_saved_with_the_values_line_on_by_default_no_longer_shows_it() {
     let mut row = serde_json::to_value(ChartCanvas::default()).expect("serialize");
-    row.as_object_mut()
-        .expect("object")
-        .remove("ohlc_readout")
-        .expect("the key is written");
+    let keys = row.as_object_mut().expect("object");
+    keys.remove("chart_values").expect("the key is written");
+    keys.insert("ohlc_readout".to_owned(), true.into());
+    // The change beside the title too, on a chart that saved its other switches.
+    let status = serde_json::json!({"bar_change": true, "titles": true, "inputs": false});
+    keys.insert("status_line".to_owned(), status);
     let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
-    assert!(restored.ohlc_readout);
+    assert!(!restored.ohlc_readout);
+    assert!(!restored.status_line.bar_change);
+    assert!(!restored.status_line.inputs);
 }
 
 #[test]
@@ -771,9 +775,11 @@ fn status_line_switches_are_written_only_when_changed() {
         StatusItem::Inputs,
         StatusItem::Values,
     ] {
-        assert!(canvas.shows(item), "{item:?} is on from the start");
+        // What follows the pointer is off until asked for.
+        let at_first = !matches!(item, StatusItem::ChartValues | StatusItem::BarChange);
+        assert_eq!(canvas.shows(item), at_first, "{item:?} at first");
         canvas.toggle(item);
-        assert!(!canvas.shows(item));
+        assert_eq!(canvas.shows(item), !at_first);
     }
     let saved = serde_json::to_value(canvas).expect("serializes");
     let read: ChartCanvas = serde_json::from_value(saved).expect("reads back");

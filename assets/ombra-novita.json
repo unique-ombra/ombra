@@ -1,5 +1,22 @@
 [
   {
+    "number": 202612251558,
+    "version": "2026.12.25",
+    "date": "2026-12-25",
+    "new": [
+      "Sotto il nome del pair c'è una riga con i tassi di interesse delle due valute, la differenza, l'inflazione e il prossimo dato importante. Si aggiorna da sola. Oro e DXY mostrano i dati USA. Se un dato non è disponibile trovi scritto \"n.d.\".",
+      "Sotto il nome del mercato non ci sono più apertura, massimo, minimo, chiusura e volume, e accanto al nome non c'è più la variazione della candela. Chi li rivuole li riaccende dal menu del grafico, voci Chart values e Bar change values.",
+      "Tolto dalle posizioni l'interruttore Compact, che non faceva più nulla."
+    ],
+    "fixed": [
+      "Su Windows, dopo un riavvio MetaTrader rientra da solo nel conto: prima poteva restare scollegato e senza prezzi.",
+      "Chi installa Ombra da zero vede subito più di un anno di storico su ogni pair. Prima un grafico H4 poteva mostrare solo 4 candele per molto tempo.",
+      "Su Windows con OANDA il ponte di MetaTrader non resta più bloccato all'avvio e lo storico lungo si scarica molto prima.",
+      "Una posizione short in pari ora segna 0.00, non più -0.00.",
+      "Le impostazioni di un indicatore aperte verso l'alto non si spostano più da sotto il mouse quando cambi pagina."
+    ]
+  },
+  {
     "number": 202612242131,
     "version": "2026.12.24-3",
     "date": "2026-12-24",

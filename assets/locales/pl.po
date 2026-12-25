@@ -4408,10 +4408,6 @@ msgstr "Skrypty społeczności"
 msgid "Compact"
 msgstr "Kompaktowy"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Compact stats"
-msgstr "Kompaktowe statystyki"
-
 #: src/model/watchlist/mod.rs
 msgid "Company Name"
 msgstr "Nazwa spółki"
@@ -17316,10 +17312,6 @@ msgstr "Pozycja krótka (Short)"
 #: src/ui/fundamentals/labels.rs
 msgid "Short-term debt"
 msgstr "Krótkoterminowe zobowiązania"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Shorter tags."
-msgstr "Krótsze tagi"
 
 #: src/ui/market_flow/mod.rs
 msgid "Shorts liquidated"

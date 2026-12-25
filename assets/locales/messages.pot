@@ -4622,12 +4622,7 @@ msgid "Community scripts"
 msgstr ""
 
 #: src/model/editor_theme/typography.rs
-#: src/ui/drawing/layer/menu.rs
 msgid "Compact"
-msgstr ""
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Compact stats"
 msgstr ""
 
 #: src/model/watchlist/mod.rs
@@ -18368,10 +18363,6 @@ msgstr ""
 
 #: src/ui/fundamentals/labels.rs
 msgid "Short-term debt"
-msgstr ""
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Shorter tags."
 msgstr ""
 
 #: src/ui/market_flow/mod.rs

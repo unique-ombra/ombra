@@ -166,7 +166,13 @@ fn money(value: f64) -> String {
     } else {
         format!("{value:.2}")
     };
-    group_thousands(&text)
+    // Nothing, or less than half a cent under it, has no sign: a short that has not moved works out
+    // to -0.
+    let text = match text.strip_prefix('-') {
+        Some(size) if size.chars().all(|c| matches!(c, '0' | '.')) => size,
+        _ => &text,
+    };
+    group_thousands(text)
 }
 
 /// A quantity to `places` decimals, trailing zeros dropped.

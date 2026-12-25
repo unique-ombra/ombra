@@ -317,8 +317,11 @@ pub struct ChartCanvas {
     pub scales: ScaleAppearance,
     pub buttons: ChartButtons,
     pub margins: ChartMargins,
-    /// Whether the box of values (open, high, low, close, volume…) under the crosshair is shown.
+    /// Whether the line of values (open, high, low, close, volume…) under the header is shown.
     /// The crosshair itself is drawn either way.
+    /// Custom build: off until asked for. It was on, and saved so with every chart, under the key
+    /// `ohlc_readout`; the new key turns it off on those charts too.
+    #[serde(rename = "chart_values")]
     pub ohlc_readout: bool,
     /// Whether the last price's tag on the axis also tells how long the forming bar has left.
     /// A row with the setting on is written without the key, so a build that predates it
@@ -345,6 +348,9 @@ pub struct ChartCanvas {
 #[serde(default)]
 pub struct StatusLine {
     /// The bar's change beside the chart's title.
+    /// Custom build: off until asked for, as the line of values, and under a new key for the same
+    /// reason: a chart that saved it as on no longer shows it.
+    #[serde(rename = "title_change")]
     pub bar_change: bool,
     /// The indicators' names in the legend, and with them their inputs ([`StatusItem::parent`]).
     pub titles: bool,
@@ -355,7 +361,7 @@ pub struct StatusLine {
 impl Default for StatusLine {
     fn default() -> Self {
         Self {
-            bar_change: true,
+            bar_change: false,
             titles: true,
             inputs: true,
             values: true,
@@ -451,7 +457,7 @@ impl Default for ChartCanvas {
             scales: ScaleAppearance::default(),
             buttons: ChartButtons::default(),
             margins: ChartMargins::default(),
-            ohlc_readout: true,
+            ohlc_readout: false,
             bar_countdown: true,
             scale_chart_only: false,
             events: EventMarkers::default(),

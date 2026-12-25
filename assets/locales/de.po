@@ -3979,10 +3979,6 @@ msgstr "Andocken aufheben"
 msgid "Dock beside the charts"
 msgstr "Neben den Charts andocken"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Compact stats"
-msgstr "Kompakte Statistiken"
-
 #: src/ui/chart/settings/compare.rs src/ui/chart/settings/mod.rs
 #: src/ui/chart/symbol_picker/list.rs src/ui/chart/symbol_picker/mod.rs
 msgid "Compare"
@@ -14587,10 +14583,6 @@ msgstr "Short"
 #: src/model/drawings/tool.rs
 msgid "Short position"
 msgstr "Short-Position"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Shorter tags."
-msgstr "Kürzere Labels."
 
 #: src/ui/market_flow/mod.rs
 msgid "Shorts liquidated"

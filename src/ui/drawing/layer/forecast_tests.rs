@@ -64,7 +64,7 @@ fn position_progress_waits_for_entry_before_reading_hits() {
             );
             assert_eq!(pending.boxes.len(), 2);
             assert!(pending.styled.is_empty());
-            assert!(pending.labels[2].text.contains("P&L: —"));
+            assert_eq!(pending.labels[2].text, "R 2.00", "no P&L before the entry");
             let open = built_on(
                 tool,
                 &anchors,
@@ -135,7 +135,7 @@ fn open_position_progress_uses_the_close_at_its_right_edge() {
         false,
     );
     assert!(near(screen.styled[0].path[1], pos2(550.0, 160.0)));
-    assert!(screen.labels[2].text.contains("Open P&L: +40.00"));
+    assert_eq!(screen.labels[2].text, "+40.00\nR 2.00");
     let replay = built_on(
         Tool::LongPosition,
         &long(),
@@ -162,7 +162,7 @@ fn position_progress_stays_within_the_drawing() {
     let (zone, progress) = (screen.boxes[0].rect, screen.boxes[2].rect);
     assert!(zone.left() <= progress.left() && progress.right() <= zone.right());
     assert_eq!((progress.left(), progress.right()), (250.0, 450.0));
-    assert!(screen.labels[2].text.contains("Open P&L: +40.00"));
+    assert_eq!(screen.labels[2].text, "+40.00\nR 2.00");
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn a_position_reaching_back_past_the_loaded_bars_says_nothing() {
         let screen = built_on(Tool::LongPosition, &anchors, style, &data, false);
         assert_eq!(screen.boxes.len(), 2);
         assert!(screen.styled.is_empty());
-        assert!(screen.labels[2].text.contains("P&L: —"));
+        assert_eq!(screen.labels[2].text, "R 2.00", "no P&L");
     }
 }
 
@@ -206,7 +206,7 @@ fn positions_and_forecasts_are_judged_on_the_market_not_the_constructed_bars() {
     };
     let position = [at(1, 100.3), at(2, 106.0), at(2, 90.0)];
     let long = screen(Tool::LongPosition, &position, market);
-    assert!(long.labels[2].text.contains("Open P&L: "));
+    assert!(long.labels[2].text.starts_with('+'), "{}", long.labels[2].text);
     assert!(near(long.styled[0].path[1], pos2(250.0, scale.y(100.5))));
     let forecast = [at(1, 100.0), at(2, 106.0)];
     let judged = screen(Tool::PositionForecast, &forecast, market);
@@ -277,20 +277,9 @@ fn a_short_position_has_its_profit_below_the_entry() {
         screen.boxes[1].rect,
         Rect::from_min_max(pos2(250.0, 150.0), pos2(550.0, 200.0))
     );
-    assert!(
-        screen.labels[1].text.starts_with("Stop: 5.00"),
-        "{}",
-        screen.labels[1].text
-    );
-    assert!(
-        screen
-            .labels
-            .last()
-            .unwrap()
-            .text
-            .starts_with("Short (hypothetical)"),
-        "{:?}",
-        texts(&screen)
+    assert_eq!(
+        texts(&screen),
+        ["Target: 100 pips", "Stop: 50 pips", "0.00\nR 2.00"]
     );
 }
 
@@ -302,9 +291,10 @@ fn the_stats_say_what_the_formulas_say() {
     assert_eq!(
         texts(&screen),
         [
-            "Target: 10.00 (10.00%) 1,000, Amount: 1,100",
-            "Stop: 5.00 (5.00%) 500, Amount: 950.00",
-            "Long (hypothetical)\nOpen P&L: 0.00, Qty: 10\nRisk/Reward Ratio: 2.00",
+            // At two decimals ten steps of the price are a pip.
+            "Target: 100 pips",
+            "Stop: 50 pips",
+            "0.00\nR 2.00",
         ]
     );
 }
@@ -320,21 +310,21 @@ fn the_tags_sit_beyond_the_levels_and_the_stats_wait_for_a_selection() {
     assert!(near(screen.labels[2].at, pos2(400.0, 200.0)));
     // Unselected, a position shows its zones and levels and no stats...
     assert!(screen.labels.iter().all(|label| label.on_select));
-    // ...unless it is set to always show them.
+    // ...unless it is set to always show them: the P&L and the ratio, not the levels' pips.
     let mut style = Tool::LongPosition.default_style();
     style.position.always_stats = true;
     let always = built_on(Tool::LongPosition, &long(), style, &flat(), false);
-    assert!(always.labels.iter().all(|label| !label.on_select));
+    let waiting: Vec<bool> = always.labels.iter().map(|label| label.on_select).collect();
+    assert_eq!(waiting, [true, true, false]);
 }
 
 #[test]
-fn a_compact_position_says_less() {
+fn a_position_saved_compact_reads_as_any_other() {
     let mut style = Tool::LongPosition.default_style();
     style.position.compact = true;
     let screen = built_on(Tool::LongPosition, &long(), style, &flat(), false);
-    assert_eq!(screen.labels[0].text, "10.00 (10.00%)");
-    assert_eq!(screen.labels[1].text, "5.00 (5.00%)");
-    assert_eq!(screen.labels[2].text, "Long (hypothetical)\nOpen P&L: 0.00");
+    // The labels are small as they are, and the switch is gone.
+    assert_eq!(texts(&screen), texts(&built(Tool::LongPosition, &long())));
 }
 
 #[test]
@@ -369,8 +359,9 @@ fn the_axis_carries_the_three_prices_in_their_own_colours() {
 
 #[test]
 fn a_position_says_how_it_ended_once_the_bars_have_reached_a_level() {
-    let options = Tool::LongPosition.default_style().position;
-    // A bar after the entry reaches the target (110): closed in profit, in the success colour.
+    const GREEN: Rgba = [31, 122, 74, 255];
+    const RED: Rgba = [192, 57, 43, 255];
+    // A bar after the entry reaches the target (110): closed in profit, in green.
     let mut data = flat();
     data[3].high = 111.0;
     let screen = built_on(
@@ -381,13 +372,9 @@ fn a_position_says_how_it_ended_once_the_bars_have_reached_a_level() {
         false,
     );
     let middle = &screen.labels[2];
-    assert!(
-        middle.text.contains("Closed P&L: +100.00"),
-        "{}",
-        middle.text
-    );
-    assert!(matches!(middle.look, LabelLook::Plate { fill, .. } if fill == options.success));
-    // Or the stop (95): closed at a loss, in the failure colour.
+    assert_eq!(middle.text, "+100.00\nR 2.00");
+    assert!(matches!(middle.look, LabelLook::Compact { first, .. } if first == GREEN));
+    // Or the stop (95): closed at a loss, in red.
     let mut data = flat();
     data[4].low = 94.0;
     let screen = built_on(
@@ -398,12 +385,8 @@ fn a_position_says_how_it_ended_once_the_bars_have_reached_a_level() {
         false,
     );
     let middle = &screen.labels[2];
-    assert!(
-        middle.text.contains("Closed P&L: -50.00"),
-        "{}",
-        middle.text
-    );
-    assert!(matches!(middle.look, LabelLook::Plate { fill, .. } if fill == options.failure));
+    assert_eq!(middle.text, "-50.00\nR 2.00");
+    assert!(matches!(middle.look, LabelLook::Compact { first, .. } if first == RED));
     // Opened above the entry, the entry bar's high may have come before the entry traded; and a
     // bar that is not there yet is not read.
     let mut data = flat();
@@ -417,11 +400,7 @@ fn a_position_says_how_it_ended_once_the_bars_have_reached_a_level() {
         &data[..3],
         false,
     );
-    assert!(
-        ignored.labels[2].text.contains("Open P&L"),
-        "{}",
-        ignored.labels[2].text
-    );
+    assert_eq!(ignored.labels[2].text, "0.00\nR 2.00", "still open");
     // Its low through the stop does count. Nothing is shaded, as the trade ended on the bar it
     // started on.
     data[2].low = 94.0;
@@ -432,11 +411,7 @@ fn a_position_says_how_it_ended_once_the_bars_have_reached_a_level() {
         &data,
         false,
     );
-    assert!(
-        stopped.labels[2].text.contains("Closed P&L: -50.00"),
-        "{}",
-        stopped.labels[2].text
-    );
+    assert_eq!(stopped.labels[2].text, "-50.00\nR 2.00");
     assert_eq!(stopped.boxes.len(), 2);
     assert!(stopped.styled.is_empty());
 }
@@ -449,8 +424,7 @@ fn a_position_with_its_stop_on_the_wrong_side_has_no_size_to_state() {
         &[at(2, 100.0), at(5, 110.0), at(5, 105.0)],
     );
     let middle = &screen.labels[2].text;
-    assert!(middle.contains("P&L: —"), "{middle}");
-    assert!(middle.contains("Risk/Reward Ratio: —"), "{middle}");
+    assert_eq!(middle, "R —");
     assert!(!screen.labels.iter().any(|label| label.text.contains("NaN")));
 }
 

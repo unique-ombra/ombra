@@ -1454,9 +1454,6 @@ fn style_controls(ui: &mut Ui, drawing: &Drawing) -> Option<Drawing> {
         }
     }
     if caps.has(Caps::POSITION) {
-        if kit::value_chip(ui, tr!("Compact"), style.position.compact).clicked() {
-            next.position.compact = !style.position.compact;
-        }
         if kit::value_chip(ui, tr!("Always stats"), style.position.always_stats).clicked() {
             next.position.always_stats = !style.position.always_stats;
         }

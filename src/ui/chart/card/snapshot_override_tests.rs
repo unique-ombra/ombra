@@ -264,7 +264,7 @@ fn scripts_scrolled_back_fit_the_prices_on_screen_not_the_newest_bars() {
 }
 
 #[test]
-fn only_a_level_extended_across_the_screen_is_on_the_scrolled_back_axis() {
+fn a_line_a_script_draws_never_stretches_the_scrolled_back_axis() {
     let maximum_scrolled_back = |extend: &str, rise: f64| {
         let mut harness = Harness::new(ChartCanvas::default());
         let id =
@@ -278,8 +278,8 @@ fn only_a_level_extended_across_the_screen_is_on_the_scrolled_back_axis() {
         geometry(&harness, &input).view.maximum
     };
     assert!(
-        maximum_scrolled_back("left", 0.0) > 4_000.0,
-        "a level's price fits the axis wherever it crosses the bars on screen"
+        maximum_scrolled_back("left", 0.0) < 400.0,
+        "a level far from the bars leaves the axis to them, though it crosses the screen"
     );
     assert!(
         maximum_scrolled_back("none", 0.0) < 400.0,
@@ -853,7 +853,7 @@ fn without_indicators_the_chart_is_the_plain_chart_with_the_whole_height() {
 }
 
 #[test]
-fn without_indicators_an_overlay_script_reserves_no_slots_and_widens_no_scale() {
+fn without_indicators_an_overlay_script_reserves_no_slots() {
     let mut harness = Harness::new(ChartCanvas::default());
     let id = harness
         .card
@@ -867,7 +867,7 @@ fn without_indicators_an_overlay_script_reserves_no_slots_and_widens_no_scale() 
         with.reserved > bare.reserved,
         "the script reaches past the bars"
     );
-    assert!(with.maximum > bare.maximum, "and above the prices");
+    assert_eq!(with.maximum, bare.maximum, "its line leaves the scale alone");
     let mut without = input(&harness, false);
     without.frame.include_indicators = false;
     assert_eq!(

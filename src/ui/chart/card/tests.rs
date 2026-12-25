@@ -824,6 +824,7 @@ fn stock_header_frame(
     let bar = candle(258.50, 266.10);
     let candles = [bar.clone()];
     card.bar_change = BarChange::new(&bar, Some(258.50), theme::UP);
+    card.appearance_mut().canvas.status_line.bar_change = true;
     let mut screen = Screen::new(egui::vec2(width, 60.0));
     let mut output = None;
     for _ in 0..3 {
@@ -902,6 +903,7 @@ fn a_forex_pairs_change_is_written_to_the_places_it_is_quoted_in() {
     let bar = candle(1.14000, 1.14123);
     let candles = [bar.clone()];
     card.bar_change = BarChange::new(&bar, Some(1.14000), theme::UP);
+    card.appearance_mut().canvas.status_line.bar_change = true;
     let mut screen = Screen::new(egui::vec2(700.0, 60.0));
     let output = screen.run(Vec::new(), |ui| {
         card.header(
@@ -1149,6 +1151,7 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
     let mut card = ChartCard::default();
     card.set_closable(true);
     card.bar_change = BarChange::new(&bar, Some(64_000.0), theme::UP);
+    card.appearance_mut().canvas.status_line.bar_change = true;
     let candles = [bar];
     // A wide card's header is one row; a narrow one wraps the change under the name.
     for (width, rows) in [(500.0, 1), (230.0, 2)] {

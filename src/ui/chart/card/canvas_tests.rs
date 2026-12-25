@@ -140,6 +140,14 @@ pub(super) struct Harness {
     pub(super) commands: Vec<crate::model::drawings::DrawingCommand>,
 }
 
+/// The default canvas with the line of values on, which is off until asked for.
+pub(super) fn with_values() -> ChartCanvas {
+    ChartCanvas {
+        ohlc_readout: true,
+        ..ChartCanvas::default()
+    }
+}
+
 impl Harness {
     pub(super) fn new(canvas: ChartCanvas) -> Self {
         let mut card = ChartCard::default();
@@ -1436,7 +1444,7 @@ fn a_chart_reports_the_time_under_its_pointer_only_when_its_slots_are_time() {
 
 #[test]
 fn the_ohlc_readout_hides_without_touching_the_crosshair() {
-    let mut harness = Harness::new(ChartCanvas::default());
+    let mut harness = Harness::new(with_values());
     harness.crosshair = Some(CrosshairInfo {
         frozen: false,
         owner_id: 1,
@@ -1498,7 +1506,7 @@ fn each_cursor_keeps_only_its_own_parts_of_the_crosshair() {
         (CursorMode::Dot, false, true),
         (CursorMode::Arrow, false, false),
     ] {
-        let mut harness = Harness::new(ChartCanvas::default());
+        let mut harness = Harness::new(with_values());
         harness.card.set_cursor_mode(mode);
         harness.crosshair = Some(CrosshairInfo {
             frozen: false,

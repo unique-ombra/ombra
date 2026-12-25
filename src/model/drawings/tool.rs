@@ -1370,7 +1370,7 @@ mod tests {
         assert_eq!(MagnetMode::Weak.next(), MagnetMode::Strong);
         assert_eq!(MagnetMode::Strong.next(), MagnetMode::Off);
         assert_eq!(MagnetMode::Off.inverted(false), MagnetMode::Off);
-        assert_eq!(MagnetMode::Off.inverted(true), MagnetMode::Weak);
+        assert_eq!(MagnetMode::Off.inverted(true), MagnetMode::Strong);
         assert_eq!(MagnetMode::Strong.inverted(true), MagnetMode::Off);
         assert_eq!(MagnetMode::Weak.inverted(false), MagnetMode::Weak);
     }

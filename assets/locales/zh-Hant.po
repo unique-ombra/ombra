@@ -4135,10 +4135,6 @@ msgstr "社群腳本"
 msgid "Compact"
 msgstr "緊湊"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Compact stats"
-msgstr "精簡統計"
-
 #: src/model/watchlist/mod.rs
 msgid "Company Name"
 msgstr "公司名稱"
@@ -16340,10 +16336,6 @@ msgstr "做空部位"
 #: src/ui/fundamentals/labels.rs
 msgid "Short-term debt"
 msgstr "短期債務"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Shorter tags."
-msgstr "使用更短的標籤。"
 
 #: src/ui/market_flow/mod.rs
 msgid "Shorts liquidated"

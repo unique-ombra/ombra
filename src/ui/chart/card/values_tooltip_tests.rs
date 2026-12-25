@@ -448,6 +448,7 @@ fn the_readout_and_the_tooltip_take_the_drawn_types_colours() {
     let up = Color32::from_rgb(10, 200, 30);
     for chart_type in [ChartType::Bars, ChartType::Kagi] {
         let mut harness = hovering();
+        harness.card.appearance_mut().canvas.ohlc_readout = true;
         harness.card.set_chart_type(chart_type);
         let style = harness.card.chart_style_mut();
         (style.bars.up, style.kagi.up) = (Some(UP), Some(UP));

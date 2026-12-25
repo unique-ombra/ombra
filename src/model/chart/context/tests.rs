@@ -872,8 +872,8 @@ fn the_status_line_menu_checks_what_is_on() {
     assert_eq!(
         rows,
         [
-            ("Chart values", true),
-            ("Bar change values", true),
+            ("Chart values", false),
+            ("Bar change values", false),
             ("Indicator titles", true),
             ("Indicator inputs", false),
             ("Indicator values", true),

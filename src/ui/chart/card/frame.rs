@@ -715,6 +715,15 @@ impl ChartCard {
         if values_line {
             projection.header_bottom += values_line::LINE_HEIGHT;
         }
+        // Custom build: the market's interest rates, in a row under the values line.
+        let macro_summary = if main_visible {
+            self.macro_summary(data)
+        } else {
+            None
+        };
+        if macro_summary.is_some() {
+            projection.header_bottom += values_line::LINE_HEIGHT;
+        }
         // A plot with no room can be inside out, which the drawings' geometry is not made for.
         let event_markers = if main_visible {
             layer.paint(&clipped, &projection, drawing);
@@ -817,8 +826,14 @@ impl ChartCard {
             ),
             plot.max,
         );
-        let legend_top = below_header.top()
+        let macro_top = below_header.top()
             + if values_line {
+                values_line::LINE_HEIGHT
+            } else {
+                0.0
+            };
+        let legend_top = macro_top
+            + if macro_summary.is_some() {
                 values_line::LINE_HEIGHT
             } else {
                 0.0
@@ -1034,6 +1049,11 @@ impl ChartCard {
                 (index, &bars[index], previous),
                 show_volume && !volume_listed,
             );
+            status_bottom = status_bottom.max(bottom);
+        }
+        if let Some((summary, now_ms)) = &macro_summary {
+            let area = below_header.with_min_y(macro_top.min(below_header.bottom()));
+            let bottom = macro_line::paint(&main_painter, area, style, summary, *now_ms);
             status_bottom = status_bottom.max(bottom);
         }
         legend.stacks.retain(|stack| !stack.rows.is_empty());

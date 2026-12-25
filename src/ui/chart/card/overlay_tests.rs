@@ -470,6 +470,7 @@ fn many_overlays_draw_and_the_readout_counts_the_rows_it_cannot_fit() {
 #[test]
 fn a_frozen_crosshair_keeps_the_ohlc_box_and_the_card_but_draws_no_lines_or_tags() {
     let mut chart = harness(&[("ETHUSDT", market(300, |n| 4_000.0 + n as f64))]);
+    chart.card.appearance_mut().canvas.ohlc_readout = true;
     let live = crosshair_at(&chart, 0.5);
     chart.crosshair = Some(live);
     let (moving, _) = chart.draw();
@@ -687,6 +688,7 @@ fn a_compared_chart_draws_in_the_pseudo_locale() {
             ("ETHUSDT", market(300, |n| 4_000.0 + n as f64)),
             ("SOLUSDT", market(300, |n| 90.0 + n as f64 / 4.0)),
         ]);
+        chart.card.appearance_mut().canvas.ohlc_readout = true;
         chart.replay_active = true;
         chart.error = Some(ProviderError::refused(
             degenview_market_core::DataSource::Binance,

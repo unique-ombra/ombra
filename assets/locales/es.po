@@ -3979,10 +3979,6 @@ msgstr "Desacoplar"
 msgid "Dock beside the charts"
 msgstr "Acoplar junto a los gráficos"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Compact stats"
-msgstr "Estadísticas compactas"
-
 #: src/ui/chart/settings/compare.rs src/ui/chart/settings/mod.rs
 #: src/ui/chart/symbol_picker/list.rs src/ui/chart/symbol_picker/mod.rs
 msgid "Compare"
@@ -14587,10 +14583,6 @@ msgstr "Short"
 #: src/model/drawings/tool.rs
 msgid "Short position"
 msgstr "Posición corta"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Shorter tags."
-msgstr "Etiquetas más cortas."
 
 #: src/ui/market_flow/mod.rs
 msgid "Shorts liquidated"

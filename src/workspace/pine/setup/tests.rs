@@ -380,17 +380,17 @@ fn a_scripts_settings_popover_opens_as_dense_as_it_was_left() {
     let id = scripts(&workspace)[0].id;
     let anchor = egui::Rect::from_min_size(egui::Pos2::new(100.0, 60.0), egui::vec2(40.0, 20.0));
     workspace.toggle_script_popover(chart, id, anchor);
-    assert!(!workspace.script_popover.as_ref().unwrap().is_compact());
+    assert!(workspace.script_popover.as_ref().unwrap().is_compact());
     workspace.toggle_script_popover(chart, id, anchor);
 
     workspace
         .store
         .lock()
         .unwrap()
-        .set_script_inputs_compact(true)
+        .set_script_inputs_compact(false)
         .unwrap();
     workspace.toggle_script_popover(chart, id, anchor);
-    assert!(workspace.script_popover.as_ref().unwrap().is_compact());
+    assert!(!workspace.script_popover.as_ref().unwrap().is_compact());
 }
 
 #[test]
@@ -402,21 +402,21 @@ fn a_scripts_settings_open_with_auto_apply_as_it_was_left_and_a_docked_panel_fol
     let (first, second) = (scripts(&workspace)[0].id, scripts(&workspace)[1].id);
     let anchor = egui::Rect::from_min_size(egui::Pos2::new(100.0, 60.0), egui::vec2(40.0, 20.0));
     workspace.toggle_script_popover(chart, first, anchor);
-    assert!(!workspace.script_popover.as_ref().unwrap().is_auto_apply());
+    assert!(workspace.script_popover.as_ref().unwrap().is_auto_apply());
     assert!(!workspace.script_popover.as_ref().unwrap().is_docked());
 
     workspace
         .store
         .lock()
         .unwrap()
-        .set_script_inputs_auto_apply(true)
+        .set_script_inputs_auto_apply(false)
         .unwrap();
     workspace.script_popover.as_mut().unwrap().set_docked(true);
     // Another script's chip: the docked panel moves on to it, still docked.
     workspace.toggle_script_popover(chart, second, anchor);
     let popover = workspace.script_popover.as_ref().unwrap();
     assert!(popover.is_for(chart, second) && popover.is_docked());
-    assert!(popover.is_auto_apply());
+    assert!(!popover.is_auto_apply());
 }
 
 #[test]
@@ -431,6 +431,7 @@ fn with_auto_apply_an_edit_reaches_the_script_once_and_the_popover_stays_open() 
 
     // Off: the edit waits for Apply.
     let popover = workspace.script_popover.as_mut().unwrap();
+    popover.set_auto_apply(false);
     popover.edit_for_test("len", InputValue::Int(30));
     frame(&ctx, |ctx| workspace.show_script_popover(ctx));
     assert_ne!(len(&workspace), Some(InputValue::Int(30)));

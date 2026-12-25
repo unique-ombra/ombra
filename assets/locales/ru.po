@@ -4244,10 +4244,6 @@ msgstr "Открепить"
 msgid "Dock beside the charts"
 msgstr "Закрепить рядом с графиками"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Compact stats"
-msgstr "Компактная статистика"
-
 #: src/ui/chart/settings/compare.rs src/ui/chart/settings/mod.rs
 #: src/ui/chart/symbol_picker/list.rs src/ui/chart/symbol_picker/mod.rs
 msgid "Compare"
@@ -15515,10 +15511,6 @@ msgstr "Шорт"
 #: src/model/drawings/tool.rs
 msgid "Short position"
 msgstr "Короткая позиция (Short)"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Shorter tags."
-msgstr "Более короткие метки."
 
 #: src/ui/market_flow/mod.rs
 msgid "Shorts liquidated"

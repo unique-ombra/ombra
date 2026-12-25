@@ -588,7 +588,7 @@ pub const REDO: Shortcut = Shortcut::new(
 mod tests {
     use super::*;
 
-    const ALL: [(&str, Shortcut); 58] = [
+    const ALL: [(&str, Shortcut); 60] = [
         ("object tree", OBJECT_TREE),
         ("reset view", RESET_VIEW),
         ("scroll to latest", SCROLL_TO_LATEST),
@@ -647,6 +647,8 @@ mod tests {
         ("vertical line", TOOL_VERTICAL_LINE),
         ("crossline", TOOL_CROSSLINE),
         ("fib retracement", TOOL_FIB_RETRACEMENT),
+        ("rectangle", TOOL_RECTANGLE),
+        ("add alert", ADD_ALERT),
     ];
 
     #[test]
@@ -654,6 +656,12 @@ mod tests {
         use crate::model::Tool;
         for tool in Tool::GROUPED {
             let shortcut = super::tool(tool);
+            // Its chord has Shift too, which a hotkey's letter does not say.
+            if tool == Tool::Rectangle {
+                let label = shortcut.map(|shortcut| shortcut.label_for(true));
+                assert_eq!(label.as_deref(), Some("⌥⇧R"));
+                continue;
+            }
             assert_eq!(shortcut.is_some(), tool.hotkey().is_some(), "{tool:?}");
             if let (Some(shortcut), Some(letter)) = (shortcut, tool.hotkey()) {
                 // Alt (Option) and the letter, spelled the same on both platforms.

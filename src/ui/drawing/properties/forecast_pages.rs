@@ -155,13 +155,6 @@ impl DrawingProperties {
         page.section(ui, tr!("Stats"), None);
         toggle_row(
             ui,
-            Icon::TextFormat,
-            tr!("Compact stats"),
-            tr!("Shorter tags."),
-            &mut options.compact,
-        );
-        toggle_row(
-            ui,
             Icon::Eye,
             tr!("Always show stats"),
             tr!("Off shows them only while the position is selected."),

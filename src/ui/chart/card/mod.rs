@@ -1159,6 +1159,7 @@ mod indicator_hit;
 mod legend;
 mod legend_change;
 mod live_overlays;
+mod macro_line;
 mod navigation;
 mod overlay_card;
 mod overlays;

@@ -173,6 +173,7 @@ fn a_picture_starts_its_rows_at_the_top_of_the_plot() {
 #[test]
 fn the_volume_is_written_once() {
     let mut harness = with_ema();
+    harness.card.appearance_mut().canvas.ohlc_readout = true;
     let written = |harness: &mut Harness| {
         let (drawn, _) = harness.draw();
         drawn
