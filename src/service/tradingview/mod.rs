@@ -5,6 +5,7 @@
 //! asked for the import (`scan`); at launch only [`installed`] runs, and it checks that a folder
 //! exists. See `docs/tradingview-import.md`.
 
+pub mod broker;
 pub mod cache;
 pub mod locate;
 pub mod matcher;

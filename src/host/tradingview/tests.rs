@@ -124,6 +124,7 @@ fn open(targets: &Targets, folder: PathBuf, ctx: &egui::Context) -> TradingViewI
     let providers = Providers {
         search: search(),
         candles: candles(),
+        broker: Arc::default(),
     };
     TradingViewImport::with_providers(targets.clone(), providers, Some(folder), Start::Choose, ctx)
 }
@@ -334,6 +335,7 @@ fn an_import_opened_by_hand_starts_on_the_welcome() {
     let providers = Providers {
         search: search(),
         candles: candles(),
+        broker: Arc::default(),
     };
     let mut import = TradingViewImport::with_providers(
         targets,
@@ -377,6 +379,7 @@ fn a_welcome_with_nothing_to_bring_says_why() {
     let providers = Providers {
         search: search(),
         candles: candles(),
+        broker: Arc::default(),
     };
     let mut import = TradingViewImport::with_providers(
         targets(&scratch),
@@ -679,6 +682,7 @@ fn a_post_without_candles_is_left_out_and_can_be_tried_again() {
     let providers = Providers {
         search: search(),
         candles: Arc::new(move |spot| flag.load(Ordering::SeqCst).then(|| working(spot)).flatten()),
+        broker: Arc::default(),
     };
     let folder = folder_of(&scratch, with_a_post());
     let mut import =
@@ -832,7 +836,7 @@ fn only_what_is_still_chosen_is_searched_for_a_few_at_a_time() {
         log.lock().unwrap().push(query.to_owned());
         let _ = released.lock().unwrap().recv_timeout(JOB_DEADLINE);
         Ok(Vec::new())
-    }));
+    }), Arc::default());
     let ctx = egui::Context::default();
     let mut mappings = Mappings::default();
     let all: Vec<TvSymbol> = (0..10).map(|n| tv(&format!("BINANCE:Q{n}USDT"))).collect();
@@ -865,7 +869,7 @@ fn only_what_is_still_chosen_is_searched_for_a_few_at_a_time() {
 
 #[test]
 fn a_search_that_dies_leaves_the_symbol_unmatched_not_waiting() {
-    let mut matching = Matching::new(Arc::new(|_, _| panic!("the provider broke")));
+    let mut matching = Matching::new(Arc::new(|_, _| panic!("the provider broke")), Arc::default());
     let ctx = egui::Context::default();
     let mut mappings = Mappings::default();
     let wanted = [tv("BINANCE:BTCUSDT")];
@@ -884,7 +888,7 @@ fn a_search_that_dies_leaves_the_symbol_unmatched_not_waiting() {
 
 #[test]
 fn a_stock_without_an_alpaca_key_is_matched_on_yahoo() {
-    let mut matching = Matching::new(search());
+    let mut matching = Matching::new(search(), Arc::default());
     let ctx = egui::Context::default();
     let mut mappings = Mappings::default();
     let wanted = [tv("NASDAQ:AAPL")];
@@ -953,7 +957,7 @@ fn live_us_stocks_without_an_alpaca_key_match_on_yahoo() {
         "AMEX:XLF",
         "AMEX:DIA",
     ];
-    let mut matching = Matching::new(Arc::new(crate::service::search));
+    let mut matching = Matching::new(Arc::new(crate::service::search), Arc::default());
     let ctx = egui::Context::default();
     let mut mappings = Mappings::default();
     let wanted: Vec<TvSymbol> = TICKERS.iter().map(|text| tv(text)).collect();
@@ -983,5 +987,84 @@ fn live_us_stocks_without_an_alpaca_key_match_on_yahoo() {
         if market.source == degenview_market_core::DataSource::Yahoo {
             assert_eq!(market.symbol, name);
         }
+    }
+}
+
+/// A currency chart comes over onto MetaTrader's market, and not onto a crypto exchange's.
+#[test]
+fn a_brokers_market_wins_over_the_exchanges() {
+    let symbol = |broker: &str| BrokerSymbol {
+        broker: broker.to_owned(),
+        code: broker.replace('.', "_").to_uppercase(),
+        name: String::new(),
+        path: String::new(),
+        sent: true,
+    };
+    let kraken: Arc<Search> = Arc::new(|source, name| Ok(vec![SearchResult::new(source, name, name)]));
+    let mut matching = Matching::new(kraken, Arc::new(vec![symbol("EURUSD.pro"), symbol("GOLD.pro")]));
+    let mut mappings = Mappings::default();
+    let wanted: Vec<TvSymbol> = ["FX:EURUSD", "OANDA:XAUUSD"]
+        .iter()
+        .map(|text| TvSymbol::read(text).unwrap())
+        .collect();
+    assert!(matching.poll(&wanted, &mut mappings, &egui::Context::default()));
+    for (symbol, code) in wanted.iter().zip(["EURUSD_PRO", "GOLD_PRO"]) {
+        let market = mappings.market(symbol).expect("matched");
+        assert_eq!((market.source, market.symbol.as_str()), (DataSource::Custom, code));
+    }
+}
+
+/// The whole import of this computer's own TradingView, into stores that are thrown away.
+#[test]
+#[ignore = "reads the TradingView app of this computer, and the network"]
+fn live_import_of_this_computer() {
+    let scratch = Scratch::new();
+    let targets = targets(&scratch);
+    let ctx = egui::Context::default();
+    let providers = Providers {
+        search: Arc::new(crate::service::search),
+        candles: Arc::new(tradingview::candles_around),
+        broker: metatrader_bridge::symbols_now(),
+    };
+    let mut import =
+        TradingViewImport::with_providers(targets.clone(), providers, None, Start::Choose, &ctx);
+    wait_until("the import", || {
+        import.poll(&ctx);
+        matches!(&import.stage, Stage::Review(review) if review.selection.symbols(&review.library)
+            .iter().all(|(symbol, _)| *review.mappings.status(symbol) != Match::Searching))
+    });
+    import.act(Action::Preview, &ctx);
+    wait_until("the import", || {
+        import.poll(&ctx);
+        matches!(&import.stage, Stage::Review(review) if review.plan.is_some()
+            && !matches!(import.view(), View::Content(Content { placing: true, .. })))
+    });
+    if let Stage::Review(review) = &import.stage {
+        for (symbol, usage) in review.selection.symbols(&review.library) {
+            println!("{symbol} {usage:?} -> {:?}", review.mappings.market(&symbol).map(|m| (m.source, &m.symbol)));
+        }
+        let plan = review.plan.as_ref().unwrap();
+        for layout in &plan.layouts {
+            println!("LAYOUT charts {} drawings {} timeframe {:?}", layout.charts.len(), layout.drawings, layout.timeframe);
+            for left in &layout.left_out {
+                println!("  LEFT {left:?}");
+            }
+        }
+        for list in &plan.watchlists {
+            println!("WATCHLIST markets {} left {:?}", list.markets, list.left_out);
+        }
+        println!("SCRIPTS {}", plan.scripts.len());
+    }
+    import.opened.clear();
+    if let Stage::Review(review) = std::mem::replace(&mut import.stage, Stage::Done(Summary::default())) {
+        let order = Order {
+            library: review.library,
+            selection: review.selection,
+            mappings: review.mappings,
+            placements: review.placements,
+        };
+        let summary = apply::commit(&order, &targets);
+        println!("WRITTEN layouts {} drawings {} watchlists {} scripts {} failures {:?}",
+            summary.layouts.len(), summary.drawings, summary.watchlists.len(), summary.scripts.len(), summary.failures);
     }
 }

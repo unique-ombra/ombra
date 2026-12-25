@@ -353,7 +353,7 @@ impl DegenViewApp {
             )
         };
         let connect = ConnectPrices::new(store.clone());
-        let setup = SetupAssistant::new(store.clone(), forms, sync.clone(), &creation.egui_ctx);
+        let setup = SetupAssistant::new(store.clone(), forms, sync.clone());
         let actions = Arc::new(Mutex::new(Vec::new()));
         let notifier = macos_notifications::default_notifier();
         let alerts = AlertCoordinator::new(

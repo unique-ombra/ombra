@@ -48,6 +48,8 @@ type Answer = Result<Vec<SearchResult>, ProviderError>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PickerTab {
+    /// Custom build: what MetaTrader 5's broker has. Only for a caller that asks for it.
+    MetaTrader,
     Crypto,
     Stocks,
     Predictions,
@@ -58,7 +60,9 @@ impl PickerTab {
 
     /// The section whose search covers `source`: the one a recent market of it belongs to.
     fn searching(source: DataSource) -> Option<Self> {
-        if STOCK_SOURCES.contains(&source) {
+        if source == DataSource::Custom {
+            Some(Self::MetaTrader)
+        } else if STOCK_SOURCES.contains(&source) {
             Some(Self::Stocks)
         } else if CRYPTO_SOURCES.contains(&source) {
             Some(Self::Crypto)
@@ -69,6 +73,7 @@ impl PickerTab {
 
     pub fn title(self) -> &'static str {
         match self {
+            Self::MetaTrader => "MetaTrader",
             Self::Crypto => tr!("Crypto"),
             Self::Stocks => tr!("Stocks"),
             Self::Predictions => tr!("Predictions"),
@@ -78,7 +83,7 @@ impl PickerTab {
     /// The picture at the head of the sheet: the picture of the same section in the picker kit.
     fn scene(self) -> art::Scene {
         match self {
-            Self::Crypto => art::Scene::Crypto,
+            Self::MetaTrader | Self::Crypto => art::Scene::Crypto,
             Self::Stocks => art::Scene::Stocks,
             Self::Predictions => art::Scene::Predictions,
         }
@@ -86,6 +91,7 @@ impl PickerTab {
 
     fn icon(self) -> Icon {
         match self {
+            Self::MetaTrader => Icon::ChartLine,
             Self::Crypto => Icon::BitcoinCircle,
             Self::Stocks => Icon::BuildingColumns,
             Self::Predictions => Icon::Percent,
@@ -94,6 +100,7 @@ impl PickerTab {
 
     pub fn placeholder(self) -> &'static str {
         match self {
+            Self::MetaTrader => tr!("Search MetaTrader 5 (e.g. EURUSD, GOLD, US100)"),
             Self::Crypto => tr!("Ticker symbol (e.g. BTC or PEPE)"),
             Self::Stocks => tr!("US stock symbol or company name (e.g. AAPL)"),
             Self::Predictions => tr!("Search markets (e.g. Bitcoin, Fed, election)"),
@@ -191,6 +198,7 @@ impl AssetPickerState {
     /// The providers the current section asks.
     pub fn sources(&self) -> Vec<DataSource> {
         match self.tab {
+            PickerTab::MetaTrader => vec![DataSource::Custom],
             PickerTab::Crypto => CRYPTO_SOURCES.to_vec(),
             PickerTab::Stocks => STOCK_SOURCES.to_vec(),
             PickerTab::Predictions => vec![self.provider],
@@ -528,6 +536,7 @@ fn idle(ui: &mut Ui, state: &mut AssetPickerState, outcome: &mut Option<AssetPic
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             match state.tab {
+                PickerTab::MetaTrader => {}
                 PickerTab::Crypto => {
                     let items =
                         well_known::COINS.map(|coin| Chip::Logo(coin.ticker, DataSource::Binance));

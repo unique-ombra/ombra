@@ -2214,3 +2214,44 @@ if barstate.islast
         );
     }
 }
+
+/// Every preset on the same chart. Run by hand:
+/// `DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_the_presets -- --ignored`.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_the_presets() {
+    let Some(dir) = std::env::var_os("DEGENVIEW_GALLERY_DIR") else {
+        return;
+    };
+    let mut candles = series(300);
+    let (mut price, mut seed) = (240.0_f64, 7_u64);
+    let mut step = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) as f64 / (1_u64 << 31) as f64 - 0.5
+    };
+    for candle in &mut candles {
+        let close = price + step() * 6.0;
+        (candle.open, candle.close) = (price, close);
+        candle.high = price.max(close) + (step() + 0.5) * 2.0;
+        candle.low = price.min(close) - (step() + 0.5) * 2.0;
+        price = close;
+    }
+    for preset in &crate::model::chart::template::BUILT_INS {
+        let mut harness = Harness::new(ChartCanvas::default());
+        harness.candles.clone_from(&candles);
+        harness.card.set_appearance(preset.appearance());
+        harness.drawings = vec![trend_line()];
+        settled(&mut harness);
+        let size = harness.card.snapshot_size();
+        let dimensions =
+            SnapshotDimensions::fit(size.x, size.y, SnapshotScale::X2).expect("a size");
+        let scene = harness
+            .card
+            .snapshot_scene(&input(&harness, false), dimensions, Color32::BLACK)
+            .expect("a scene");
+        let image = crate::service::snapshot::raster::rasterize(&scene).expect("drawn");
+        let png = crate::service::snapshot::export::encode_png(&image).expect("encoded");
+        let name = format!("{:02}-{}.png", preset.id, preset.name);
+        std::fs::write(std::path::Path::new(&dir).join(name), png).expect("written");
+    }
+}

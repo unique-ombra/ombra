@@ -18,7 +18,9 @@ use crate::model::tradingview::plan::{
 };
 use crate::model::tradingview::{Library, TvSymbol};
 use crate::model::watchlist::new_id;
+use crate::service::discovery::broker;
 use crate::service::system::file_dialog;
+use crate::service::metatrader_bridge::{self, BrokerSymbol};
 use crate::service::tradingview::matcher::{self, Resolution, Search};
 use crate::service::tradingview::{self, Candles, Scan, ScanError};
 use crate::service::work_queue::{self, Pending, PendingMap};
@@ -45,6 +47,8 @@ type Read = Pending<Result<Scan, ScanError>>;
 pub struct Providers {
     pub search: Arc<Search>,
     pub candles: Arc<Candles>,
+    /// Custom build: what MetaTrader 5's broker has.
+    pub broker: Arc<Vec<BrokerSymbol>>,
 }
 
 /// Where an import starts.
@@ -60,15 +64,17 @@ pub enum Start {
 /// The search for the chosen symbols' markets.
 struct Matching {
     search: Arc<Search>,
+    broker: Arc<Vec<BrokerSymbol>>,
     /// Searches begun and not yet answered.
     open: HashMap<TvSymbol, Resolution>,
     requests: PendingMap<TvSymbol, Result<Vec<SearchResult>, ProviderError>>,
 }
 
 impl Matching {
-    fn new(search: Arc<Search>) -> Self {
+    fn new(search: Arc<Search>, broker: Arc<Vec<BrokerSymbol>>) -> Self {
         Self {
             search,
+            broker,
             open: HashMap::new(),
             requests: PendingMap::new(SEARCHES_AT_ONCE),
         }
@@ -93,7 +99,7 @@ impl Matching {
             let resolution = self
                 .open
                 .entry(symbol.clone())
-                .or_insert_with(|| Resolution::new(symbol));
+                .or_insert_with(|| Resolution::with_broker(symbol, &self.broker));
             match resolution.step() {
                 matcher::Step::Done(found) => {
                     mappings.found(symbol.clone(), found.clone());
@@ -214,6 +220,8 @@ pub struct TradingViewImport {
     folder_panel: Option<Pending<Option<PathBuf>>>,
     /// What was chosen and decided before the data was read again.
     carried: Option<(Library, Selection, Mappings)>,
+    /// Custom build: the broker's symbols the import opens, asked for once it is written.
+    opened: Vec<BrokerSymbol>,
     /// Something was written and the tab has not been told yet.
     wrote: bool,
     /// An import added scripts and the tab has not been told yet.
@@ -226,6 +234,7 @@ impl TradingViewImport {
         let providers = Providers {
             search: Arc::new(crate::service::search),
             candles: Arc::new(tradingview::candles_around),
+            broker: metatrader_bridge::symbols_now(),
         };
         Self::with_providers(targets, providers, None, start, ctx)
     }
@@ -245,6 +254,7 @@ impl TradingViewImport {
             chosen: folder,
             folder_panel: None,
             carried: None,
+            opened: Vec::new(),
             wrote: false,
             added_scripts: false,
         }
@@ -317,6 +327,9 @@ impl TradingViewImport {
     /// left some of it written.
     fn finish(&mut self, summary: Option<Summary>) {
         self.wrote = true;
+        for symbol in self.opened.drain(..) {
+            broker::ask_for(&symbol);
+        }
         self.added_scripts = summary
             .as_ref()
             .is_none_or(|summary| !summary.scripts.is_empty());
@@ -344,7 +357,10 @@ impl TradingViewImport {
             contents: scan.library.contents(),
             library: scan.library,
             mappings,
-            matching: Matching::new(Arc::clone(&self.providers.search)),
+            matching: Matching::new(
+                Arc::clone(&self.providers.search),
+                Arc::clone(&self.providers.broker),
+            ),
             placing: Placing::new(Arc::clone(&self.providers.candles)),
             placements: Placements::new(),
             step: Step::Choose,
@@ -456,6 +472,16 @@ impl TradingViewImport {
         let stage = std::mem::replace(&mut self.stage, Stage::Done(Summary::default()));
         self.stage = match stage {
             Stage::Review(review) if review.plan.is_some() => {
+                // The rest of the drawings' markets are asked for when they are charted.
+                self.opened = (review.selection.symbols(&review.library).iter())
+                    .filter(|(_, usage)| usage.charts + usage.watchlists > 0)
+                    .filter_map(|(symbol, _)| review.mappings.market(symbol))
+                    .filter(|market| market.source == DataSource::Custom)
+                    .filter_map(|market| {
+                        (self.providers.broker.iter()).find(|symbol| symbol.code == market.symbol)
+                    })
+                    .cloned()
+                    .collect();
                 let order = Order {
                     library: review.library,
                     selection: review.selection,
@@ -538,15 +564,25 @@ impl Review {
                     .pair()
                     .map_or_else(|| symbol.ticker(), |(base, _)| base);
                 // A TradingView symbol is never a prediction market.
-                let mut picker = AssetPickerState::new(
+                let (search, broker) = (Arc::clone(&self.matching.search), Arc::clone(&self.matching.broker));
+                let mut picker = AssetPickerState::with_search(
                     &title,
                     tr!("Pick the market that stands in for this TradingView symbol."),
                     tr!("Use Market"),
+                    Arc::new(move |source, query| match source {
+                        DataSource::Custom => Ok(tradingview::broker::search(query, &broker)),
+                        _ => search(source, query),
+                    }),
                 )
-                .with_tabs(&[PickerTab::Crypto, PickerTab::Stocks])
+                .with_tabs(&[PickerTab::MetaTrader, PickerTab::Crypto, PickerTab::Stocks])
                 .with_query(query);
                 if symbol.source() == Some(DataSource::Alpaca) {
                     picker.select_tab(PickerTab::Stocks);
+                }
+                if symbol.source() != Some(DataSource::Alpaca)
+                    && symbol.source().is_none_or(DataSource::is_forex)
+                {
+                    picker.select_tab(PickerTab::MetaTrader);
                 }
                 self.picking = Some((symbol, picker));
             }

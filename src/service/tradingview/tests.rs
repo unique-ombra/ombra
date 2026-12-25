@@ -69,3 +69,41 @@ fn a_sandbox_that_finds_nothing_says_to_point_at_the_folder() {
     assert!(matches!(nowhere(true, true), ScanError::NotACache));
     assert!(ScanError::Sandboxed.hint().contains(".config/TradingView"));
 }
+
+/// What an import of this computer's own TradingView would find a market for.
+#[test]
+#[ignore = "reads the TradingView app of this computer, and the network"]
+fn live_what_this_computer_would_import() {
+    let scan = super::scan(None).expect("TradingView's data");
+    let library = &scan.library;
+    println!(
+        "layouts {}, watchlists {}, scripts {}, global drawings {}",
+        library.layouts.len(),
+        library.watchlists.len(),
+        library.scripts.len(),
+        library.global.drawings.len()
+    );
+    for layout in &library.layouts {
+        println!(
+            "layout: charts {}, drawings {}, unreadable {}, rebuilt {}, studies {}",
+            layout.charts.len(),
+            layout.drawings.len(),
+            layout.unreadable,
+            layout.is_rebuilt(),
+            layout.charts.iter().map(|chart| chart.studies.len()).sum::<usize>()
+        );
+    }
+    let selection = crate::model::tradingview::plan::Selection::all(library);
+    let symbols = crate::service::metatrader_bridge::symbols_now();
+    for (symbol, uses) in selection.symbols(library) {
+        let mut resolution = super::matcher::Resolution::with_broker(&symbol, &symbols);
+        let found = loop {
+            let results = match resolution.step() {
+                super::matcher::Step::Done(found) => break found.clone(),
+                super::matcher::Step::Ask(source, name) => crate::service::search(source, name),
+            };
+            resolution.answer(results);
+        };
+        println!("{symbol} ({uses:?}) -> {found:?}");
+    }
+}

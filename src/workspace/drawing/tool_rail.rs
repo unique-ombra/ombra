@@ -73,7 +73,7 @@ impl ChartWorkspace {
                 ToolSidebarAction::OpenAlerts => actions.push(WorkspaceAction::OpenAlerts),
                 ToolSidebarAction::ToggleFavorite(item) => self.toggle_favorite(item),
                 ToolSidebarAction::ToggleChecklist => {
-                    let shown = self.checklist_shown();
+                    let shown = self.checklist_shown() == Some(true);
                     self.edit_pretrade(
                         ui.ctx(),
                         vec![crate::model::pretrade::BoardEdit::SetChecklistHidden(shown)],

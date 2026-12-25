@@ -210,6 +210,11 @@ fn symbol_row(
             format!("{} \u{00B7} {source}", market.name)
         }
     });
+    // A broker's `EURUSD_PRO` reads `EURUSD`, here as everywhere.
+    let ticker = status.market().map_or_else(String::new, |market| match market.source {
+        DataSource::Custom => market.source.display_symbol(&market.symbol).to_string(),
+        _ => market.symbol.clone(),
+    });
     let state = match status {
         Match::Searching => RowState::Searching(tr!("Searching exchanges\u{2026}")),
         Match::Exact(market)
@@ -218,12 +223,15 @@ fn symbol_row(
         | Match::Chosen(market) => {
             RowState::Matched {
                 source: market.source,
-                ticker: &market.symbol,
+                ticker: &ticker,
                 detail: detail.as_deref().unwrap_or(""),
                 badge: match status {
                     Match::Exact(_) => Some((tr!("Auto-matched"), theme::text_secondary())),
                     Match::Substitute(market) if market.source == DataSource::CryptoCap => {
                         Some((tr!("Not the same figure"), theme::REPLAY))
+                    }
+                    Match::Substitute(market) if market.source == DataSource::Custom => {
+                        Some((tr!("From MetaTrader 5"), theme::text_secondary()))
                     }
                     Match::Substitute(_) => Some((tr!("Other exchange"), theme::REPLAY)),
                     Match::OtherProvider { .. } => {

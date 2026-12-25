@@ -5,6 +5,9 @@
 use crate::model::tradingview::TvSymbol;
 use crate::model::tradingview::plan::{Market, Match, Unmatched};
 use crate::model::tradingview::symbol;
+use crate::service::discovery::broker::result_of;
+use crate::service::metatrader_bridge::BrokerSymbol;
+use crate::service::tradingview::broker;
 use degenview_market::error::ProviderError;
 use degenview_market::venue::search::SearchResult;
 use degenview_market_core::DataSource;
@@ -74,6 +77,17 @@ pub struct Resolution {
 }
 
 impl Resolution {
+    /// Custom build: MetaTrader's own market where its broker has it, else as [`Self::new`].
+    pub fn with_broker(tv: &TvSymbol, symbols: &[BrokerSymbol]) -> Self {
+        let mut resolution = Self::new(tv);
+        if let Some(symbol) = broker::market(tv, symbols) {
+            let market = market_of(&result_of(symbol));
+            resolution.requests.clear();
+            resolution.found = Some(Match::Substitute(market));
+        }
+        resolution
+    }
+
     pub fn new(tv: &TvSymbol) -> Self {
         let mut resolution = Self {
             requests: VecDeque::new(),

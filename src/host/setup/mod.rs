@@ -137,18 +137,25 @@ pub struct SetupAssistant {
 }
 
 impl SetupAssistant {
-    /// Starts looking at this computer for something to ask about.
+    /// Custom build: opened by hand only. At launch it asked for keys of providers Ombra does not
+    /// need, right after the prices were connected.
     pub fn new(
         store: SharedStore,
         forms: SharedForms,
         sync: SyncHost,
-        ctx: &egui::Context,
     ) -> Self {
         let (look_store, look_sync) = (store.clone(), sync.clone());
-        Self::with_look(store, forms, sync, ctx, move || {
-            Survey::look(&look_store, &look_sync)
-        })
+        Self {
+            store,
+            forms,
+            sync,
+            look: Arc::new(move || Survey::look(&look_store, &look_sync)),
+            state: Arc::new(Mutex::new(State::Idle)),
+        }
     }
+
+    /// One that looks at the computer from the start and asks by itself.
+    #[cfg(test)]
 
     fn with_look(
         store: SharedStore,

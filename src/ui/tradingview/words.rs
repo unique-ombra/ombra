@@ -174,13 +174,16 @@ pub fn left_out(entry: &LeftOut) -> String {
             source,
             symbol,
             count,
-        } => tr_n!(
+        } => {
+            let symbol = source.display_symbol(symbol);
+            tr_n!(
             *count,
             "{count} drawing is on {symbol} ({exchange}): switch the chart to that market to see it",
             "{count} drawings are on {symbol} ({exchange}): switch the chart to that market to see them",
-            symbol = symbol.as_str(),
+            symbol = symbol,
             exchange = source.display_name()
-        ),
+        )
+        }
         LeftOut::SyncedInLayout(count) => tr_n!(
             *count,
             "{count} drawing is synced in the layout, as in TradingView: every chart of its market shows it",

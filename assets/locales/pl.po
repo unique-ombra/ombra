@@ -28709,3 +28709,11 @@ msgstr "Co nowego w Ombra {version}"
 
 msgid "This is the version you have now."
 msgstr "To wersja, którą masz teraz."
+
+#: src/ui/portfolio/asset_picker.rs
+msgid "Search MetaTrader 5 (e.g. EURUSD, GOLD, US100)"
+msgstr "Szukaj w MetaTrader 5 (np. EURUSD, GOLD, US100)"
+
+#: src/ui/tradingview/choose/symbols.rs
+msgid "From MetaTrader 5"
+msgstr "Z MetaTrader 5"

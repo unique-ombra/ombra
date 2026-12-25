@@ -218,6 +218,19 @@ pub fn symbols() -> Arc<Vec<BrokerSymbol>> {
     Arc::clone(&cache.symbols.value)
 }
 
+/// As [`symbols`], for one who has a single chance to look: read here and now while nothing has been
+/// read yet. Not for a frame.
+pub fn symbols_now() -> Arc<Vec<BrokerSymbol>> {
+    let held = symbols();
+    if !held.is_empty() {
+        return held;
+    }
+    let read = folder()
+        .and_then(|folder| std::fs::read(folder.join(SYMBOLS)).ok())
+        .and_then(|bytes| parse_symbols(&bytes));
+    Arc::new(read.unwrap_or_default())
+}
+
 /// Asks the bridge to send `broker` from now on, with its history. The series appears in the
 /// catalog by itself a few seconds later.
 pub fn add(broker: &str) -> Result<(), String> {

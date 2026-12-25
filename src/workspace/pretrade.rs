@@ -14,9 +14,14 @@ use std::sync::{Mutex, OnceLock};
 /// The `setting` key the board is saved under. Local to this Mac, as unclassified keys are.
 const KEY: &str = "pretrade.board";
 
+/// The `setting` that offers the checklist. It is the owner's own way of trading: nobody else is
+/// shown it, nor its button, whatever board an earlier version saved for them.
+const CHECKLIST_KEY: &str = "pretrade.checklist";
+
 #[derive(Default)]
 struct Held {
     board: Option<Board>,
+    has_checklist: bool,
     /// Changed since it was last written.
     unsaved: bool,
 }
@@ -28,13 +33,14 @@ fn held() -> &'static Mutex<Held> {
 
 fn read(store: &SharedStore) -> Board {
     let mut held = lock(held());
-    held.board
-        .get_or_insert_with(|| {
-            lock(store)
-                .setting::<Board>(KEY)
-                .unwrap_or_default()
-        })
-        .clone()
+    if held.board.is_none() {
+        let store = lock(store);
+        held.board = Some(store.setting::<Board>(KEY).unwrap_or_default());
+        held.has_checklist = store.setting(CHECKLIST_KEY).unwrap_or(false);
+    }
+    let mut board = held.board.clone().unwrap_or_default();
+    board.checklist.hidden |= !held.has_checklist;
+    board
 }
 
 impl ChartWorkspace {
@@ -66,9 +72,10 @@ impl ChartWorkspace {
         }
     }
 
-    /// Whether the checklist shows.
-    pub(in crate::workspace) fn checklist_shown(&self) -> bool {
-        !self.pretrade_board().checklist.hidden
+    /// Whether the checklist shows; `None` for who has none.
+    pub(in crate::workspace) fn checklist_shown(&self) -> Option<bool> {
+        let shown = !self.pretrade_board().checklist.hidden;
+        lock(held()).has_checklist.then_some(shown)
     }
 
     /// Adds an empty note in the middle of the focused chart and puts the cursor in it.

@@ -583,6 +583,7 @@ mod tests {
         let providers = Providers {
             search: Arc::new(|_, _| Ok(Vec::new())),
             candles: Arc::new(|_| None),
+            broker: Arc::default(),
         };
         workspace.tradingview = Some(TradingViewImport::with_providers(
             targets,

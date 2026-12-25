@@ -1,5 +1,19 @@
 [
   {
+    "number": 202612251713,
+    "version": "2026.12.25-2",
+    "date": "2026-12-25",
+    "new": [
+      "Sei template chiari per il grafico, con sfondo chiaro e griglia leggera: Carta, Ghiaccio, Inchiostro, Salvia, Lavanda e Perla.",
+      "Importa da TradingView: quando un simbolo non viene riconosciuto puoi sceglierlo a mano anche tra quelli di MetaTrader."
+    ],
+    "fixed": [
+      "L'importazione da TradingView porta forex, oro, argento, petrolio e indici sui pair di MetaTrader. Prima il forex finiva su un exchange cripto e gli altri si perdevano, con i loro disegni.",
+      "Tolta la finestra Welcome to Ombra, che chiedeva chiavi non necessarie.",
+      "La checklist Prima del limit non compare più sui grafici."
+    ]
+  },
+  {
     "number": 202612251558,
     "version": "2026.12.25",
     "date": "2026-12-25",

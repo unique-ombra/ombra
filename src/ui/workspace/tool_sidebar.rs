@@ -62,8 +62,8 @@ pub struct ToolSidebarInput {
     pub unseen_alerts: usize,
     /// The tools and cursors starred in the menus, in the user's order.
     pub favorites: Arc<Vec<Favorite>>,
-    /// The "Prima del limit" checklist shows over the charts.
-    pub checklist_shown: bool,
+    /// Whether the "Prima del limit" checklist shows over the charts; `None` where there is none.
+    pub checklist_shown: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -471,13 +471,13 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
             toggle(
                 Icon::List,
                 tr!("Checklist"),
-                if input.checklist_shown {
+                if input.checklist_shown == Some(true) {
                     tr!("Hide checklist")
                 } else {
                     tr!("Show checklist")
                 },
                 "checklist",
-                input.checklist_shown,
+                input.checklist_shown == Some(true),
                 true,
                 None,
             ),
@@ -593,6 +593,9 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
         ),
     ];
     for (tile, action) in options {
+        if action == ToolSidebarAction::ToggleChecklist && input.checklist_shown.is_none() {
+            continue;
+        }
         if y + BUTTON > limit {
             break;
         }
@@ -1305,7 +1308,7 @@ mod tests {
                 has_market: market,
                 unseen_alerts: unseen,
                 favorites: Arc::default(),
-                checklist_shown: true,
+                checklist_shown: Some(true),
             };
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 assert!(show(ui, &state).is_empty(), "nothing was clicked");
@@ -1342,7 +1345,7 @@ mod tests {
             has_market: true,
             unseen_alerts: 0,
             favorites: Arc::default(),
-            checklist_shown: true,
+            checklist_shown: Some(true),
         }
     }
 

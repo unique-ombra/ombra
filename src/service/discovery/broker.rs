@@ -39,6 +39,16 @@ pub fn live() -> Broker {
     }
 }
 
+/// Asks the bridge for `symbol`, unless it sends it already.
+pub fn ask_for(symbol: &BrokerSymbol) {
+    if !symbol.sent
+        && awaited(DataSource::Custom, &symbol.code).is_none()
+        && metatrader_bridge::add(&symbol.broker).is_ok()
+    {
+        expect(&symbol.code);
+    }
+}
+
 /// Notes that the series `code` was asked for just now.
 pub fn expect(code: &str) {
     let mut asked = lock(&ASKED);
@@ -255,7 +265,8 @@ impl Unsent {
 }
 
 /// The hit of a symbol, written as the series it becomes will be.
-fn result_of(symbol: &BrokerSymbol) -> SearchResult {
+/// `symbol` as a search lists it.
+pub fn result_of(symbol: &BrokerSymbol) -> SearchResult {
     let name = symbol.name.trim();
     let label = if name.is_empty() || name.eq_ignore_ascii_case(&symbol.code) {
         shown(&symbol.code)

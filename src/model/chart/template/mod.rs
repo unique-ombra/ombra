@@ -359,9 +359,145 @@ fn presentation() -> ChartAppearance {
     }
 }
 
+/// The colours of a light preset: paper, ink of the scales, and the two candles.
+struct Light {
+    paper: [u8; 3],
+    grid: [u8; 3],
+    ink: [u8; 3],
+    axis: [u8; 3],
+    up: [u8; 3],
+    down: [u8; 3],
+    /// The candles' outline and wick, where it is not their own colour.
+    outline: Option<[u8; 3]>,
+}
+
+/// Custom build: a light chart with room to read it. Only level lines, soft, so that the candles
+/// and what is drawn over them stand out; ink dark enough for small text on the paper.
+fn light(look: &Light) -> ChartAppearance {
+    let solid = |[r, g, b]: [u8; 3]| Some([r, g, b, 255]);
+    let mut appearance = ChartAppearance {
+        bullish: look.up,
+        bearish: look.down,
+        canvas: ChartCanvas {
+            background: BackgroundAppearance {
+                mode: BackgroundMode::Solid,
+                solid: solid(look.paper),
+                ..BackgroundAppearance::default()
+            },
+            vertical_grid: LineAppearance {
+                visible: false,
+                ..LineAppearance::default()
+            },
+            horizontal_grid: LineAppearance {
+                color: solid(look.grid),
+                ..LineAppearance::default()
+            },
+            pane_separator: LineAppearance {
+                color: solid(look.axis),
+                ..LineAppearance::default()
+            },
+            crosshair: LineAppearance {
+                color: solid(look.ink),
+                ..LineAppearance::new(LineDash::Dashed)
+            },
+            scales: ScaleAppearance {
+                text_color: solid(look.ink),
+                text_size: ScaleTextSize::Pt12,
+                line_color: solid(look.axis),
+            },
+            margins: ChartMargins {
+                top: 12,
+                bottom: 10,
+                right: 8,
+            },
+            ..ChartCanvas::default()
+        },
+        ..ChartAppearance::default()
+    };
+    let candles = &mut appearance.style.candles;
+    (candles.up_body, candles.down_body) = (solid(look.up), solid(look.down));
+    let (up, down) = (look.outline.unwrap_or(look.up), look.outline.unwrap_or(look.down));
+    (candles.up_border, candles.down_border) = (solid(up), solid(down));
+    (candles.up_wick, candles.down_wick) = (solid(up), solid(down));
+    appearance
+}
+
+fn carta() -> ChartAppearance {
+    light(&Light {
+        paper: [252, 249, 242],
+        grid: [238, 232, 219],
+        ink: [92, 82, 66],
+        axis: [216, 207, 188],
+        up: [47, 133, 110],
+        down: [196, 78, 62],
+        outline: None,
+    })
+}
+
+fn ghiaccio() -> ChartAppearance {
+    light(&Light {
+        paper: [246, 249, 253],
+        grid: [226, 234, 244],
+        ink: [66, 84, 110],
+        axis: [198, 211, 228],
+        up: [47, 111, 224],
+        down: [38, 50, 71],
+        outline: None,
+    })
+}
+
+fn inchiostro() -> ChartAppearance {
+    light(&Light {
+        paper: [255, 255, 255],
+        grid: [237, 237, 239],
+        ink: [70, 70, 76],
+        axis: [206, 206, 211],
+        // Not white: the last price's tag and line take this colour, over a white paper.
+        up: [205, 206, 212],
+        down: [28, 28, 32],
+        outline: Some([28, 28, 32]),
+    })
+}
+
+fn salvia() -> ChartAppearance {
+    light(&Light {
+        paper: [245, 248, 244],
+        grid: [226, 233, 224],
+        ink: [70, 88, 74],
+        axis: [198, 211, 197],
+        up: [74, 139, 104],
+        down: [201, 109, 84],
+        outline: None,
+    })
+}
+
+fn lavanda() -> ChartAppearance {
+    light(&Light {
+        paper: [250, 248, 254],
+        grid: [234, 229, 245],
+        ink: [84, 74, 112],
+        axis: [212, 204, 232],
+        up: [103, 80, 201],
+        down: [222, 92, 137],
+        outline: None,
+    })
+}
+
+fn perla() -> ChartAppearance {
+    light(&Light {
+        paper: [241, 242, 245],
+        grid: [225, 227, 232],
+        ink: [74, 78, 88],
+        axis: [200, 203, 211],
+        up: [20, 146, 128],
+        down: [214, 58, 74],
+        outline: None,
+    })
+}
+
 /// The presets, in the order the menu lists them. Their ids are small and fixed, below any id
 /// [`new_user_id`] hands out.
-pub const BUILT_INS: [BuiltIn; 5] = [
+pub const BUILT_INS: [BuiltIn; 11] = [
     BuiltIn {
         id: 1,
         name: "Default Dark",
@@ -391,6 +527,42 @@ pub const BUILT_INS: [BuiltIn; 5] = [
         name: "Presentation",
         description: "A gradient backdrop, a symbol watermark and larger scale text.",
         build: presentation,
+    },
+    BuiltIn {
+        id: 6,
+        name: "Carta",
+        description: "Carta calda, candele verde bosco e mattone. Riposa gli occhi.",
+        build: carta,
+    },
+    BuiltIn {
+        id: 7,
+        name: "Ghiaccio",
+        description: "Bianco freddo, candele blu e blu notte.",
+        build: ghiaccio,
+    },
+    BuiltIn {
+        id: 8,
+        name: "Inchiostro",
+        description: "Bianco e nero: candele grigie e nere, per far risaltare i disegni.",
+        build: inchiostro,
+    },
+    BuiltIn {
+        id: 9,
+        name: "Salvia",
+        description: "Verde chiarissimo, candele salvia e terracotta.",
+        build: salvia,
+    },
+    BuiltIn {
+        id: 10,
+        name: "Lavanda",
+        description: "Lilla chiarissimo, candele viola e rosa.",
+        build: lavanda,
+    },
+    BuiltIn {
+        id: 11,
+        name: "Perla",
+        description: "Grigio perla, candele verdi e rosse ben leggibili.",
+        build: perla,
     },
 ];
 
