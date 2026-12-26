@@ -16,11 +16,11 @@ use eframe::egui::{self, Id};
 /// What the sheet's title says of the way `trade` closed.
 pub fn title(trade: &TradeRecord) -> &'static str {
     match trade.kind {
-        ExitKind::Target => "Take profit preso",
-        ExitKind::Stop => "Stop loss preso",
+        ExitKind::Target => "Take profit hit",
+        ExitKind::Stop => "Stop loss hit",
         ExitKind::BreakEven => "Break-even",
-        ExitKind::ProfitStop => "Stop in profitto",
-        ExitKind::Manual => "Operazione chiusa",
+        ExitKind::ProfitStop => "Stop in profit",
+        ExitKind::Manual => "Trade closed",
     }
 }
 
@@ -41,8 +41,8 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
     let mut message = format!("{}, {} {} {side}", title(&trade), custom::shown(&trade.symbol), trade.timeframe);
     match waiting {
         0 => {}
-        1 => message.push_str(" (un'altra in attesa)"),
-        more => message.push_str(&format!(" (altre {more} in attesa)")),
+        1 => message.push_str(" (one more waiting)"),
+        more => message.push_str(&format!(" ({more} more waiting)")),
     }
     // The number keys tick the points, as on the checklist page.
     let count = state.journal.strategy.items.len();
@@ -76,7 +76,7 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
             kit::divider(ui);
             ui.add_space(10.0);
             if strategy.items.is_empty() {
-                kit::field_hint(ui, "La checklist è vuota: aggiungi i punti da Conto, Modifica checklist.");
+                kit::field_hint(ui, "The checklist is empty: add points from Account, Edit checklist.");
             }
             let width = ui.available_width();
             let next = ticks.next();
@@ -86,9 +86,9 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
                 }
             }
             ui.add_space(8.0);
-            let picture = if trade.screenshot.is_some() { ", con la foto del grafico" } else { "" };
+            let picture = if trade.screenshot.is_some() { ", with a picture of the chart" } else { "" };
             ui.label(kit::text(
-                format!("{} su {count}{picture}", ticks.done()),
+                format!("{} of {count}{picture}", ticks.done()),
                 size::CALLOUT,
                 REGULAR,
                 theme::text_secondary(),
@@ -98,11 +98,11 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
         sheet::footer_split(
             ui,
             |ui| {
-                aside = super::widgets::line_button(ui, None, "Riguarda il grafico", true)
-                    .on_hover_text("Nasconde la checklist: la compili dopo aver rivisto l'entrata")
+                aside = super::widgets::line_button(ui, None, "Review the chart", true)
+                    .on_hover_text("Hides the checklist: fill it in after reviewing the entry")
                     .clicked();
             },
-            |ui| save |= super::widgets::ink_button(ui, "Salva", true).clicked(),
+            |ui| save |= super::widgets::ink_button(ui, "Save", true).clicked(),
         );
     });
     if save {
@@ -124,8 +124,8 @@ fn strip(ctx: &egui::Context, state: &mut BacktestState, trade: &TradeRecord) {
     let result = super::widgets::r_text(trade.r);
     let waiting = match state.closing.len() - 1 {
         0 => String::new(),
-        1 => " · un'altra in attesa".to_owned(),
-        more => format!(" · altre {more} in attesa"),
+        1 => " · one more waiting".to_owned(),
+        more => format!(" · {more} more waiting"),
     };
     egui::Area::new(Id::unique("backtest_close_strip"))
         .order(egui::Order::Middle)
@@ -150,13 +150,13 @@ fn strip(ctx: &egui::Context, state: &mut BacktestState, trade: &TradeRecord) {
                             crate::ui::theme::text_primary(),
                         ));
                         ui.add_space(4.0);
-                        if super::widgets::line_button(ui, None, "Vai all'entrata", true)
-                            .on_hover_text("Porta il grafico dove sei entrato, senza muovere il replay")
+                        if super::widgets::line_button(ui, None, "Go to entry", true)
+                            .on_hover_text("Takes the chart to where you entered, without moving the replay")
                             .clicked()
                         {
                             state.dashboard.go_to = Some(Box::new(trade.clone()));
                         }
-                        if super::widgets::ink_button(ui, "Compila la checklist", true)
+                        if super::widgets::ink_button(ui, "Fill in the checklist", true)
                             .clicked()
                         {
                             state.resume_close();

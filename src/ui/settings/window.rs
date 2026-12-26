@@ -135,17 +135,17 @@ impl SettingsSection {
     /// name that is the same in both.
     const fn simple_title(self) -> Option<&'static str> {
         Some(match self {
-            Self::Appearance => "Aspetto",
-            Self::Graphics => "Grafica",
+            Self::Appearance => "Appearance",
+            Self::Graphics => "Graphics",
             Self::Brokers => "Broker",
-            Self::DataSources => "Dati e MetaTrader",
-            Self::Ai => "Assistente IA",
-            Self::Notifications => "Notifiche",
-            Self::Snapshots => "Foto",
-            Self::Network => "Rete",
-            Self::Storage => "Archivio",
-            Self::Mcp => "Server MCP",
-            Self::About => "Informazioni",
+            Self::DataSources => "Data and MetaTrader",
+            Self::Ai => "AI Assistant",
+            Self::Notifications => "Notifications",
+            Self::Snapshots => "Snapshots",
+            Self::Network => "Network",
+            Self::Storage => "Storage",
+            Self::Mcp => "MCP Server",
+            Self::About => "About",
             _ => return None,
         })
     }
@@ -173,7 +173,7 @@ impl SettingsSection {
             Self::Snapshots => tr!("Snapshots"),
             Self::Network => tr!("Network"),
             Self::Storage => tr!("Storage"),
-            Self::Advanced => "Avanzate",
+            Self::Advanced => "Advanced",
             Self::Mcp => tr!("MCP Server"),
             Self::Sync => tr!("iCloud Sync"),
             Self::About => tr!("About"),
@@ -791,7 +791,7 @@ pub fn show(
             page_shell(
                 &mut page,
                 section,
-                "Funzioni spente. Accendile se ti servono: non si perde nulla.",
+                "Features that are off. Turn on the ones you need: nothing is lost.",
                 |ui| {
                     if let Some(rare) = advanced_page(ui, &mut actions) {
                         state.section = rare;
@@ -888,7 +888,7 @@ fn advanced_page(
     }
     let mut opened = None;
     ui.add_space(18.0);
-    section(ui, "Altre pagine", None, |ui| {
+    section(ui, "More pages", None, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(8.0);
             for page in rare {
@@ -1551,7 +1551,7 @@ mod tests {
         let titles = || SettingsSection::visible().map(SettingsSection::title).collect::<Vec<_>>();
         assert_eq!(
             titles(),
-            ["Aspetto", "Dati e MetaTrader", "Notifiche", "Foto", "Archivio", "Avanzate", "Informazioni"]
+            ["Appearance", "Data and MetaTrader", "Notifications", "Snapshots", "Storage", "Advanced", "About"]
         );
         features::set(Feature::Webhooks, true);
         assert!(titles().contains(&"Webhooks"));
@@ -1574,7 +1574,7 @@ mod tests {
                 sidebar(&mut ui.new_child(egui::UiBuilder::new().max_rect(side)), &mut state);
                 let rest = Rect::from_min_max(side.right_top(), full.max);
                 let mut page = ui.new_child(egui::UiBuilder::new().max_rect(rest));
-                page_shell(&mut page, SettingsSection::Advanced, "Funzioni spente. Accendile se ti servono: non si perde nulla.", |ui| {
+                page_shell(&mut page, SettingsSection::Advanced, "Features that are off. Turn on the ones you need: nothing is lost.", |ui| {
                     assert!(advanced_page(ui, &mut Vec::new()).is_none(), "nothing was clicked");
                 });
             }));
@@ -1584,7 +1584,7 @@ mod tests {
         for feature in Feature::ALL {
             assert!(words.iter().any(|word| word == feature.title()), "{feature:?}");
         }
-        assert!(words.iter().any(|word| word == "Rete"), "the pages few need are there");
+        assert!(words.iter().any(|word| word == "Network"), "the pages few need are there");
         if crate::ui::render_tests::gallery_dir().is_some() {
             screen.save("settings-avanzate", output);
         }

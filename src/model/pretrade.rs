@@ -10,29 +10,29 @@ use serde::{Deserialize, Serialize};
 /// are kept as written and not translated.
 pub const ITEMS: [ChecklistItem; 5] = [
     ChecklistItem {
-        title: "Bias direzionale chiaro",
+        title: "Clear directional bias",
         short: "Bias",
     },
     ChecklistItem {
-        title: "Zona protetta definita e intatta",
-        short: "Zona",
+        title: "Protected zone defined and intact",
+        short: "Zone",
     },
     ChecklistItem {
-        title: "Liquidità interna già presa",
-        short: "Liquidità",
+        title: "Internal liquidity already taken",
+        short: "Liquidity",
     },
     ChecklistItem {
-        title: "Key level M15 dentro H4",
+        title: "M15 key level inside H4",
         short: "Key level",
     },
     ChecklistItem {
-        title: "Kill zone attiva",
+        title: "Kill zone active",
         short: "Kill zone",
     },
 ];
 
 /// The checklist's heading.
-pub const CHECKLIST_TITLE: &str = "Prima del limit";
+pub const CHECKLIST_TITLE: &str = "Before the limit";
 
 /// The longest note kept, in characters.
 pub const MAX_NOTE_CHARS: usize = 2000;
@@ -178,7 +178,7 @@ mod tests {
         board.apply(BoardEdit::Toggle(0));
         board.apply(BoardEdit::Toggle(2));
         assert_eq!(board.checklist.done(), 2);
-        assert_eq!(board.checklist.next().map(|item| item.short), Some("Zona"));
+        assert_eq!(board.checklist.next().map(|item| item.short), Some("Zone"));
         for index in [1, 3, 4] {
             board.apply(BoardEdit::Toggle(index));
         }

@@ -13,7 +13,7 @@ pub fn mark(trade: &Tracked, balance: f64, risk_percent: f64) -> Option<TradeMar
     let evaluation = &trade.evaluation;
     let (text, standing) = match evaluation.status {
         Status::Invalid => return None,
-        Status::Waiting => ("In attesa".to_owned(), Standing::Waiting),
+        Status::Waiting => ("Waiting".to_owned(), Standing::Waiting),
         Status::Closed { .. } => (String::new(), Standing::Closed),
         Status::Open => {
             let taken_r = evaluation.taken_r(trade.side);
@@ -27,7 +27,7 @@ pub fn mark(trade: &Tracked, balance: f64, risk_percent: f64) -> Option<TradeMar
             }
             let taken = 1.0 - evaluation.remaining();
             if taken > 1e-9 {
-                notes.push(format!("chiuso {:.0}% {}", taken * 100.0, money(taken_r)));
+                notes.push(format!("closed {:.0}% {}", taken * 100.0, money(taken_r)));
             }
             let standing = if r > 0.005 {
                 Standing::Gain

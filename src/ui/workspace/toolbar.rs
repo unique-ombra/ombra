@@ -257,18 +257,18 @@ fn more_popup(
     let tree = shortcut::OBJECT_TREE.label();
     let unseen = match input.unseen_alerts {
         0 => None,
-        1 => Some("1 nuovo".to_owned()),
-        count => Some(format!("{count} nuovi")),
+        1 => Some("1 new".to_owned()),
+        count => Some(format!("{count} new")),
     };
     // The em space stands in for a submenu's chevron.
     let mut rows: Vec<(&str, Option<&str>)> = vec![
-        ("Annulla", Some(&undo)),
-        ("Ripristina", Some(&redo)),
-        ("Confronta simbolo", None),
-        ("Impostazioni del grafico…", Some("\u{2003}")),
-        ("Griglia dei grafici", Some("\u{2003}")),
-        ("Elenco alert", unseen.as_deref()),
-        ("Elenco oggetti", Some(&tree)),
+        ("Undo", Some(&undo)),
+        ("Redo", Some(&redo)),
+        ("Compare symbol", None),
+        ("Chart settings…", Some("\u{2003}")),
+        ("Chart grid", Some("\u{2003}")),
+        ("Alert list", unseen.as_deref()),
+        ("Object list", Some(&tree)),
     ];
     if features::on(Feature::Portfolio) {
         rows.push(("Portfolio", None));
@@ -290,7 +290,7 @@ fn more_popup(
             kit::MenuRow {
                 shortcut: Some(&undo),
                 enabled: input.can_undo,
-                ..row(Icon::Undo, "Annulla")
+                ..row(Icon::Undo, "Undo")
             },
             ToolbarAction::Undo,
         );
@@ -299,7 +299,7 @@ fn more_popup(
             kit::MenuRow {
                 shortcut: Some(&redo),
                 enabled: input.can_redo,
-                ..row(Icon::Redo, "Ripristina")
+                ..row(Icon::Redo, "Redo")
             },
             ToolbarAction::Redo,
         );
@@ -308,7 +308,7 @@ fn more_popup(
             ui,
             kit::MenuRow {
                 enabled: input.chart.is_some_and(|chart| chart.compare),
-                ..row(Icon::PlusCircle, "Confronta simbolo")
+                ..row(Icon::PlusCircle, "Compare symbol")
             },
             ToolbarAction::CompareSymbol,
         );
@@ -319,7 +319,7 @@ fn more_popup(
             ui,
             kit::MenuRow {
                 enabled: types.is_some(),
-                ..row(Icon::ChartLine, "Tipo di grafico")
+                ..row(Icon::ChartLine, "Chart type")
             },
             type_menu::MENU_WIDTH - kit::MENU_FRAME_MARGIN,
             |ui| {
@@ -338,7 +338,7 @@ fn more_popup(
             ui,
             kit::MenuRow {
                 enabled: input.grid.is_some(),
-                ..row(Icon::SplitColumns, "Griglia dei grafici")
+                ..row(Icon::SplitColumns, "Chart grid")
             },
             grid_width,
             |ui| {
@@ -353,7 +353,7 @@ fn more_popup(
             ui,
             kit::MenuRow {
                 enabled: input.chart.is_some() && !input.snapshot.working,
-                ..row(Icon::Camera, "Foto del grafico")
+                ..row(Icon::Camera, "Chart snapshot")
             },
             snapshot_width,
             |ui| {
@@ -369,7 +369,7 @@ fn more_popup(
             ui,
             kit::MenuRow {
                 shortcut: unseen.as_deref(),
-                ..row(Icon::Bell, "Elenco alert")
+                ..row(Icon::Bell, "Alert list")
             },
             ToolbarAction::OpenAlerts,
         );
@@ -379,7 +379,7 @@ fn more_popup(
                 shortcut: Some(&tree),
                 enabled: input.can_list_objects,
                 current: input.object_tree_visible,
-                ..row(Icon::Layers, "Elenco oggetti")
+                ..row(Icon::Layers, "Object list")
             },
             ToolbarAction::ToggleObjectTree,
         );
@@ -408,11 +408,11 @@ fn more_popup(
             ui,
             kit::MenuRow {
                 enabled: input.chart.is_some_and(|chart| chart.settings),
-                ..row(Icon::Sliders, "Impostazioni del grafico…")
+                ..row(Icon::Sliders, "Chart settings…")
             },
             ToolbarAction::OpenChartSettings,
         );
-        pick(ui, row(Icon::Gear, "Impostazioni…"), ToolbarAction::OpenSettings);
+        pick(ui, row(Icon::Gear, "Settings…"), ToolbarAction::OpenSettings);
         actions.extend(picked);
     });
 }
@@ -427,11 +427,11 @@ fn grid_action(pick: grid_menu::Pick) -> ToolbarAction {
 /// Custom build: the simple bar's right end: the layout, the watchlist and everything else.
 fn simple_right_items(input: &ToolbarInput, layout: Button) -> Vec<Item> {
     let watchlist = if input.watchlist_visible {
-        "Nascondi la watchlist"
+        "Hide the watchlist"
     } else {
-        "Mostra la watchlist"
+        "Show the watchlist"
     };
-    let mut more = Button::new("more", "Altro").icon(Icon::Ellipsis);
+    let mut more = Button::new("more", "More").icon(Icon::Ellipsis);
     more.menu = Some(Menu::More);
     vec![
         Item::Button(layout),
@@ -499,7 +499,7 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
     items.push(Item::Button(
         Button::new("indicators", indicators_tip)
             .icon(Icon::Waveform)
-            .label(if full { tr!("Indicators") } else { "Indicatori" })
+            .label(if full { tr!("Indicators") } else { "Indicators" })
             .enabled(input.chart.is_some_and(|chart| chart.indicators))
             .on_click(ToolbarAction::OpenIndicators),
     ));
@@ -528,7 +528,7 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
         "replay",
         replay_tooltip(input.replay_open, input.can_replay),
     )
-    .icon(Icon::Rewind)
+    .label("Backtest")
     .enabled(input.can_replay || input.replay_open)
     .active(input.replay_open)
     .on_click(ToolbarAction::ToggleReplay);
@@ -542,7 +542,6 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
         )
         .on_click(ToolbarAction::CreateAlert);
     if !full {
-        replay = replay.label("Replay");
         alert = alert.label("Alert");
     }
     items.push(Item::Button(replay));
@@ -1146,7 +1145,7 @@ mod tests {
                     "{name}: no bracketed text was drawn"
                 );
                 assert_eq!(
-                    Screen::untranslated(&texts, &["BTCUSDT", "Morning", "1D"]),
+                    Screen::untranslated(&texts, &["BTCUSDT", "Morning", "1D", "Backtest"]),
                     Vec::<&str>::new(),
                     "{name}: text that did not go through tr!"
                 );

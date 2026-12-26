@@ -126,7 +126,7 @@ fn grip(
         } else {
             CursorIcon::Grab
         })
-        .on_hover_text("Trascina per spostare i controlli del replay");
+        .on_hover_text("Drag to move the replay controls");
     if grip.drag_started_by(PointerButton::Primary) {
         let (pressed_at, now) = ui
             .ctx()
@@ -143,7 +143,7 @@ fn grip(
         )));
     }
     grip.context_menu(|ui| {
-        if ui.button("Rimetti i controlli in basso").clicked() {
+        if ui.button("Put the controls back at the bottom").clicked() {
             actions.push(ControlsAction::Reset);
             ui.close();
         }
@@ -171,7 +171,7 @@ fn body(ui: &mut egui::Ui, input: &ControlsInput, actions: &mut Vec<ControlsActi
     for session in Session::SKIPPABLE {
         let response = quiet(ui, session.label(), enabled, Some(widgets::session_color(session)))
             .on_hover_text(format!(
-                "Salta all'apertura di {} ({}): il replay si ferma sulla candela prima",
+                "Jumps to the {} open ({}): the replay stops on the candle before",
                 session.label(),
                 session.hours()
             ));
@@ -182,8 +182,8 @@ fn body(ui: &mut egui::Ui, input: &ControlsInput, actions: &mut Vec<ControlsActi
     divider(ui);
     moment(ui, input, &mut replay);
     divider(ui);
-    if quiet(ui, "Esci", true, None)
-        .on_hover_text("Chiude il replay e torna al mercato di adesso")
+    if quiet(ui, "Exit", true, None)
+        .on_hover_text("Closes the replay and goes back to the live market")
         .clicked()
     {
         replay.push(ReplayBarAction::ReturnToLive);
@@ -194,11 +194,11 @@ fn body(ui: &mut egui::Ui, input: &ControlsInput, actions: &mut Vec<ControlsActi
 /// The time the replay has reached; under it, the timeline, the resolution and another start.
 fn moment(ui: &mut egui::Ui, input: &ControlsInput, replay: &mut Vec<ReplayBarAction>) {
     let text = if input.bar.is_preparing {
-        "Carico lo storico…".to_owned()
+        "Loading history…".to_owned()
     } else {
         input.bar.clock_ms.map_or_else(|| "—".to_owned(), when)
     };
-    let button = quiet(ui, &text, true, None).on_hover_text("Linea del tempo e altro inizio");
+    let button = quiet(ui, &text, true, None).on_hover_text("Timeline and another start");
     const WIDTH: f32 = 340.0;
     kit::menu_popup(&button)
         .align(egui::RectAlign::TOP_START)
@@ -211,11 +211,11 @@ fn moment(ui: &mut egui::Ui, input: &ControlsInput, replay: &mut Vec<ReplayBarAc
             let width = ui.available_width();
             bar::scrubber(ui, &input.bar, width, replay);
             ui.horizontal(|ui| bar::pickers(ui, &input.bar, replay));
-            if widgets::flat_button(ui, "Torna all'inizio", Some(width), input.bar.engine.session.is_some(), None).clicked() {
+            if widgets::flat_button(ui, "Back to the start", Some(width), input.bar.engine.session.is_some(), None).clicked() {
                 replay.push(ReplayBarAction::Restart);
                 ui.close();
             }
-            if widgets::flat_button(ui, "Scegli un altro inizio", Some(width), true, None).clicked() {
+            if widgets::flat_button(ui, "Choose another start", Some(width), true, None).clicked() {
                 replay.push(ReplayBarAction::ChangeStart);
                 ui.close();
             }
@@ -224,9 +224,9 @@ fn moment(ui: &mut egui::Ui, input: &ControlsInput, replay: &mut Vec<ReplayBarAc
 
 /// `gio 1 feb 2024, 19:00` on this computer's clock.
 fn when(ms: i64) -> String {
-    const DAYS: [&str; 7] = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
+    const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const MONTHS: [&str; 12] = [
-        "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic",
+        "Jan", "Feb", "Tue", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
     let Some(local) = session::local_datetime(ms) else {
         return String::new();

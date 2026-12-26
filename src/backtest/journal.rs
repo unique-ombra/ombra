@@ -267,6 +267,25 @@ impl Journal {
         journal
     }
 
+    /// What the app itself wrote in Italian before it spoke English: the checklist it came with, its
+    /// points ticked on trades, and the news beside them. The person's own words stay as they are.
+    fn in_english(mut self) -> Self {
+        self.strategy.translate();
+        for trade in &mut self.trades {
+            for point in &mut trade.checked {
+                if let Some(english) = super::strategy::in_english(point) {
+                    *point = english.to_owned();
+                }
+            }
+            for item in trade.news.iter_mut().flatten() {
+                if let Some((currency, name)) = item.split_once(" · ") {
+                    *item = format!("{currency} · {}", crate::service::calendar_news::in_english(name));
+                }
+            }
+        }
+        self
+    }
+
     /// The copy of the journal before its last save, beside it.
     fn previous_of(path: &Path) -> PathBuf {
         path.with_file_name("journal.precedente.json")
@@ -280,7 +299,7 @@ impl Journal {
             Ok(serde_json::from_slice(&std::fs::read(path)?)?)
         };
         let error = match read(path) {
-            Ok(journal) => return journal,
+            Ok(journal) => return journal.in_english(),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Self::default(),
             Err(error) => error,
         };
@@ -291,16 +310,16 @@ impl Journal {
         let aside = format!("journal.danneggiato-{stamp}.json");
         if std::fs::rename(path, path.with_file_name(&aside)).is_err() {
             return Self {
-                notice: Some("Storico non leggibile: le nuove operazioni non vengono salvate".to_owned()),
+                notice: Some("The history cannot be read: new trades are not being saved".to_owned()),
                 locked: true,
                 ..Self::default()
             };
         }
         let (mut journal, found) = match read(&Self::previous_of(path)) {
-            Ok(journal) => (journal, "recuperata la copia precedente"),
-            Err(_) => (Self::default(), "nessuna copia da recuperare"),
+            Ok(journal) => (journal.in_english(), "the previous copy was recovered"),
+            Err(_) => (Self::default(), "there was no copy to recover"),
         };
-        journal.notice = Some(format!("Storico danneggiato, {found} (originale in {aside})"));
+        journal.notice = Some(format!("The history was damaged, {found} (original in {aside})"));
         // Back in its place, so that every window reads the same one.
         journal.write_to(path);
         journal

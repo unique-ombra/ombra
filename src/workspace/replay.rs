@@ -667,8 +667,8 @@ impl ChartWorkspace {
             }
             self.say(
                 format!(
-                    "Lo storico {} non arriva a questa data: il replay resta dov'era. Torna a un \
-                     timeframe più grande per continuare.",
+                    "The {} history does not reach this date: the replay stays where it was. Go back to a higher \
+                     timeframe to continue.",
                     timeframe.label()
                 ),
                 false,
@@ -1072,7 +1072,7 @@ impl ChartWorkspace {
             });
         if older_needed.is_some() {
             self.replay.pending = older_needed;
-            self.say("Carico lo storico fino alla data scelta\u{2026}", false);
+            self.say("Loading history back to the chosen date\u{2026}", false);
             return;
         }
         let (symbol, timeline) = self.focused_chart_data();
@@ -1113,7 +1113,7 @@ impl ChartWorkspace {
         self.start_replay_on(Some(chart_id), ms, &symbol, timeline);
         if short {
             self.say(
-                "Lo storico non arriva fino a quella data: il replay parte dalla prima candela.",
+                "The history does not go back to that date: the replay starts from the first candle.",
                 false,
             );
         }

@@ -288,7 +288,7 @@ impl ChartCard {
                             ui.painter()
                                 .circle_filled(dot.center(), 3.0, theme::text_tertiary());
                             ui.label(
-                                egui::RichText::new("Mercato chiuso")
+                                egui::RichText::new("Market closed")
                                     .size(12.0)
                                     .color(theme::text_secondary()),
                             );

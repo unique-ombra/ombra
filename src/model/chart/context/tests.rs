@@ -912,7 +912,7 @@ fn the_simple_menu_of_the_plot_has_six_rows_and_trading_with_its_feature() {
     let entries = menu(&context(Some(118_000.0)), &facts());
     let labels: Vec<&str> = items(&entries).iter().map(|item| item.label.as_str()).collect();
     assert_eq!(labels.len(), 6, "{labels:?}");
-    assert_eq!(labels[4], "Rimuovi 17 disegni");
+    assert_eq!(labels[4], "Remove 17 drawings");
     let several = Facts { can_remove: true, ..facts() };
     assert_eq!(items(&menu(&context(None), &several)).len(), 7, "how a chart goes away");
 }

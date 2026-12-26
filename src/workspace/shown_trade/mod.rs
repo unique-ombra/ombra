@@ -49,23 +49,23 @@ impl ChartWorkspace {
         if self.replay.is_active() {
             let view = self.replay_view();
             if view.symbol.as_deref() != Some(trade.symbol.as_str()) {
-                self.say(format!("Esci dal replay per vedere questo trade su {name}."), false);
+                self.say(format!("Exit the replay to see this trade on {name}."), false);
                 return;
             }
             if self.replay.end_ms().is_some_and(|end| trade.entry_ms >= end) {
-                self.say("Il replay è fermo prima di questo trade: esci dal replay per vederlo.", false);
+                self.say("The replay stands before this trade: exit the replay to see it.", false);
                 return;
             }
         }
         if self.chart_of(&trade.symbol).is_none() {
             let Some(item) = self.instrument_of(&trade.symbol) else {
-                self.say(format!("Apri un grafico di {name} per vedere questo trade."), false);
+                self.say(format!("Open a {name} chart to see this trade."), false);
                 return;
             };
             self.open_watchlist_instrument(&item, ctx);
         }
         let Some(chart_id) = self.chart_of(&trade.symbol) else {
-            self.say(format!("Non riesco ad aprire {name}."), true);
+            self.say(format!("{name} could not be opened."), true);
             return;
         };
         self.focus_chart(chart_id);
@@ -184,7 +184,7 @@ impl ChartWorkspace {
         self.veil.stand_in(hidden);
         if too_old {
             self.shown_trade = None;
-            self.say("Le candele di questo timeframe non arrivano fino a questo trade.", false);
+            self.say("The candles of this timeframe do not go back to this trade.", false);
         }
     }
 
@@ -201,7 +201,7 @@ impl ChartWorkspace {
         let said = if shown.placed.is_some() {
             format!("{side} {}, {}", custom::shown(&trade.symbol), session::local_text(trade.entry_ms))
         } else {
-            "Carico le candele del trade\u{2026}".to_owned()
+            "Loading the trade's candles\u{2026}".to_owned()
         };
         let mut close = false;
         egui::Area::new(egui::Id::unique(("shown-trade", self.id)))
@@ -217,7 +217,7 @@ impl ChartWorkspace {
                             ui.spacing_mut().item_spacing.x = 10.0;
                             ui.label(kit::text(&shown.view.result, size::BODY, REGULAR, widgets::result_color(trade.r)));
                             ui.label(kit::text(said, size::BODY, REGULAR, theme::text_primary()));
-                            close = widgets::line_button(ui, None, "Nascondi", true).clicked();
+                            close = widgets::line_button(ui, None, "Hide", true).clicked();
                         });
                     });
             });

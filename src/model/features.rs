@@ -51,29 +51,29 @@ impl Feature {
 
     pub const fn title(self) -> &'static str {
         match self {
-            Self::FullBars => "Barre e menu completi",
+            Self::FullBars => "Full bars and menus",
             Self::Portfolio => "Portfolio",
             Self::Paper => "Paper Trading",
             Self::Checklist => "Checklist",
             Self::Brokers => "Broker",
-            Self::OtherSources => "Altre fonti di dati",
+            Self::OtherSources => "Other data sources",
             Self::Webhooks => "Webhooks",
-            Self::Assistant => "Assistente IA",
-            Self::Mcp => "Server MCP",
+            Self::Assistant => "AI Assistant",
+            Self::Mcp => "MCP Server",
         }
     }
 
     pub const fn hint(self) -> &'static str {
         match self {
-            Self::FullBars => "Tutti i pulsanti in alto e tutte le voci del tasto destro",
-            Self::Portfolio => "Transazioni e statistiche",
-            Self::Paper => "Ordini di prova sul grafico",
-            Self::Checklist => "Il riquadro sul grafico. Quella del backtest resta sempre",
-            Self::Brokers => "Ordini dal vivo",
+            Self::FullBars => "Every button at the top and every right-click item",
+            Self::Portfolio => "Transactions and statistics",
+            Self::Paper => "Practice orders on the chart",
+            Self::Checklist => "The box on the chart. The backtest's one always stays",
+            Self::Brokers => "Live orders",
             Self::OtherSources => "Alpaca, Oanda, Tiingo, CoinMarketCap, SEC EDGAR",
-            Self::Webhooks => "Alert inviati ad altri servizi",
-            Self::Assistant => "Chiavi e modelli per Pine Studio",
-            Self::Mcp => "Accesso da altri programmi",
+            Self::Webhooks => "Alerts sent to other services",
+            Self::Assistant => "Keys and models for Pine Studio",
+            Self::Mcp => "Access from other programs",
         }
     }
 

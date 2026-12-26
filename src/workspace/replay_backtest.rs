@@ -286,7 +286,7 @@ impl ChartWorkspace {
             }
             None => self.say(
                 format!(
-                    "Nessuna apertura di {} più avanti nelle candele caricate.",
+                    "No {} open further on in the loaded candles.",
                     target.label()
                 ),
                 false,

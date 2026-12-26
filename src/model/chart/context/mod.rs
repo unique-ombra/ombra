@@ -854,8 +854,8 @@ fn simple_background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
     let mut act = Vec::new();
     if facts.alerts_supported {
         let label = price.map_or_else(
-            || format!("Alert su {}…", context.title),
-            |p| format!("Alert su {} a {}…", context.title, facts.price_format.format(p)),
+            || format!("Alert on {}…", context.title),
+            |p| format!("Alert on {} at {}…", context.title, facts.price_format.format(p)),
         );
         act.push(
             Item::new(Command::AddAlert, label)
@@ -868,14 +868,14 @@ fn simple_background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         );
     }
     act.push(
-        Item::new(Command::Paste, "Incolla")
+        Item::new(Command::Paste, "Paste")
             .hint(Hint::Paste)
             .disabled_unless(facts.clipboard, nothing_to_paste()),
     );
     let trading = match &facts.live {
         Some(live) if features::on(Feature::Brokers) => live_items(context, facts, live),
         _ if features::on(Feature::Paper) && facts.paper != PaperAccess::Unsupported => vec![
-            Item::new(Command::AddOrder, "Aggiungi un ordine di prova…")
+            Item::new(Command::AddOrder, "Add a paper order…")
                 .disabled_unless(price.is_some(), no_price())
                 .disabled_unless(!facts.replay, in_replay()),
         ],
@@ -885,12 +885,12 @@ fn simple_background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
     template.label = "Template".to_owned();
     let look = vec![
         template,
-        Item::new(Command::ResetChartView, "Reimposta vista").hint(Hint::ResetView),
+        Item::new(Command::ResetChartView, "Reset view").hint(Hint::ResetView),
     ];
     let drawings = match facts.drawings {
-        0 => "Rimuovi disegni".to_owned(),
-        1 => "Rimuovi 1 disegno".to_owned(),
-        count => format!("Rimuovi {count} disegni"),
+        0 => "Remove drawings".to_owned(),
+        1 => "Remove 1 drawing".to_owned(),
+        count => format!("Remove {count} drawings"),
     };
     let mut last = vec![
         Item::new(Command::RemoveDrawings, drawings)
@@ -899,9 +899,9 @@ fn simple_background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
     ];
     // With several charts on the tab this is how one goes away.
     if facts.can_remove {
-        last.push(Item::new(Command::RemoveChart, "Rimuovi grafico"));
+        last.push(Item::new(Command::RemoveChart, "Remove chart"));
     }
-    last.push(Item::new(Command::OpenSettings, "Impostazioni…"));
+    last.push(Item::new(Command::OpenSettings, "Settings…"));
     grouped(vec![act, trading, look, last])
 }
 

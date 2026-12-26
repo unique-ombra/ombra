@@ -2,8 +2,8 @@
 //!
 //! Each person tells the room their whole share of the balance ([`room::Share`]) through public MQTT
 //! relays, sealed with a key only the room's code gives. Every relay is used at once, so one that is
-//! down is not missed; the relays keep the last share, so a friend who comes later finds it. Nothing
-//! else is sent: not the market, not the trades, not a name.
+//! down is not missed; the relays keep the last share, so a friend who comes later finds it. A share
+//! is what the closed trades made and the trades open now; no name, no chart, no history.
 
 pub mod mqtt;
 pub mod room;
@@ -30,6 +30,8 @@ const RELAYS: [(&str, u16, &str); 3] = [
 const SAY_AGAIN: Duration = Duration::from_secs(40);
 /// A friend not heard for this long is away.
 const AWAY_AFTER: Duration = Duration::from_secs(100);
+/// How often a trade that only moves with the price is told again.
+const MOVES_EVERY: Duration = Duration::from_secs(2);
 const PING: Duration = Duration::from_secs(25);
 /// A relay silent for this long, pings included, is gone.
 const SILENT: Duration = Duration::from_secs(70);
@@ -48,8 +50,8 @@ struct Friend {
 struct Inner {
     keys: Keys,
     me: u64,
-    /// My share, and how many times it changed.
-    mine: Mutex<Option<Share>>,
+    /// My share, when it was last told, and how many times it changed.
+    mine: Mutex<Option<(Share, Instant)>>,
     changes: AtomicU64,
     friends: Mutex<BTreeMap<u64, Friend>>,
     /// Relays connected now.
@@ -67,7 +69,7 @@ impl Inner {
         if friends.len() >= MOST_FRIENDS && !friends.contains_key(&share.from) {
             return;
         }
-        let friend = friends.entry(share.from).or_insert(Friend { share, heard: None });
+        let friend = friends.entry(share.from).or_insert_with(|| Friend { share: share.clone(), heard: None });
         if share.seq >= friend.share.seq {
             friend.share = share;
         }
@@ -128,17 +130,32 @@ impl Link {
 
     /// Tells the room my share.
     pub fn say(&self, share: Share) {
-        *lock(&self.inner.mine) = Some(share);
+        *lock(&self.inner.mine) = Some((share, Instant::now()));
         self.inner.changes.fetch_add(1, Ordering::Release);
     }
 
-    /// What I last told: my net and my trades.
-    pub fn said(&self) -> Option<(f64, u32)> {
-        lock(&self.inner.mine).map(|share| (share.net, share.trades))
+    /// Whether the room is to be told `share`: at once when a trade was opened or closed, and every
+    /// couple of seconds while an open one only moves with the price.
+    pub fn is_news(&self, share: &Share) -> bool {
+        let mine = lock(&self.inner.mine);
+        let Some((said, when)) = &*mine else {
+            return true;
+        };
+        let (before, now) = (said.open.as_deref().unwrap_or_default(), share.open.as_deref().unwrap_or_default());
+        (said.net, said.trades) != (share.net, share.trades)
+            || before.len() != now.len()
+            || before.iter().zip(now).any(|(a, b)| !a.is_same(b))
+            || (before != now && when.elapsed() >= MOVES_EVERY)
+    }
+
+    /// What I last told.
+    #[cfg(test)]
+    pub fn said(&self) -> Option<Share> {
+        lock(&self.inner.mine).as_ref().map(|(share, _)| share.clone())
     }
 
     pub fn shares(&self) -> Vec<Share> {
-        lock(&self.inner.friends).values().map(|friend| friend.share).collect()
+        lock(&self.inner.friends).values().map(|friend| friend.share.clone()).collect()
     }
 
     /// A relay is connected.
@@ -147,11 +164,18 @@ impl Link {
     }
 
     /// Friends in the room now.
-    pub fn present(&self) -> usize {
+    pub fn present(&self) -> Vec<u64> {
         lock(&self.inner.friends)
-            .values()
-            .filter(|friend| friend.heard.is_some_and(|at| at.elapsed() < AWAY_AFTER))
-            .count()
+            .iter()
+            .filter(|(_, friend)| friend.heard.is_some_and(|at| at.elapsed() < AWAY_AFTER))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// Goes on the real relays, which a test otherwise never does.
+    #[cfg(test)]
+    pub fn go_live(&self) {
+        self.start();
     }
 
     /// Hears `share` as if a relay had brought it.
@@ -236,7 +260,7 @@ fn visit((host, port, path): (&str, u16, &str), inner: &Inner, joined: &mut bool
         }
         let changes = inner.changes.load(Ordering::Acquire);
         if told.is_none_or(|(at, when)| at != changes || when.elapsed() >= SAY_AGAIN)
-            && let Some(share) = *lock(&inner.mine)
+            && let Some(share) = lock(&inner.mine).as_ref().map(|(share, _)| share.clone())
         {
             send(&mut socket, mqtt::publish(&mine, &inner.keys.seal(&share)))?;
             told = Some((changes, Instant::now()));
@@ -246,6 +270,13 @@ fn visit((host, port, path): (&str, u16, &str), inner: &Inner, joined: &mut bool
             pinged = Instant::now();
         }
     }
+    // Out of the replay, out of its trades: said on the way out, or they would seem open for a while.
+    let last = lock(&inner.mine).as_ref().map(|(share, _)| share.clone());
+    if let Some(mut share) = last.filter(|share| *joined && share.open.as_ref().is_some_and(|open| !open.is_empty())) {
+        share.open = Some(Vec::new());
+        share.seq += 1;
+        send(&mut socket, mqtt::publish(&mine, &inner.keys.seal(&share)))?;
+    }
     let _ = socket.close(None);
     Ok(())
 }
@@ -253,6 +284,7 @@ fn visit((host, port, path): (&str, u16, &str), inner: &Inner, joined: &mut bool
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::room::Open;
 
     fn link(me: u64) -> Link {
         Link::open(&Code::parse(&Code::new(10_000.0).text()).unwrap(), me, Notify::new(|| {}))
@@ -261,11 +293,35 @@ mod tests {
     #[test]
     fn a_share_replaces_the_one_before_it_and_never_a_newer_one() {
         let link = link(1);
-        link.hear(&Share { from: 2, seq: 5, net: 100.0, trades: 1 });
-        link.hear(&Share { from: 2, seq: 4, net: 50.0, trades: 1 });
-        link.hear(&Share { from: 1, seq: 9, net: 999.0, trades: 1 });
-        assert_eq!(link.shares(), [Share { from: 2, seq: 5, net: 100.0, trades: 1 }]);
-        assert_eq!(link.present(), 1);
+        link.hear(&Share { from: 2, seq: 5, net: 100.0, trades: 1, open: None });
+        link.hear(&Share { from: 2, seq: 4, net: 50.0, trades: 1, open: None });
+        link.hear(&Share { from: 1, seq: 9, net: 999.0, trades: 1, open: None });
+        assert_eq!(link.shares(), [Share { from: 2, seq: 5, net: 100.0, trades: 1, open: None }]);
+        assert_eq!(link.present(), [2]);
+    }
+
+    #[test]
+    fn a_trade_opened_or_closed_is_news_at_once_and_a_price_only_now_and_then() {
+        let link = link(1);
+        let open = |worth: f64| Open {
+            symbol: "GOLD_PRO".to_owned(),
+            long: true,
+            entry: 100.0,
+            risk: 500.0,
+            r: worth / 500.0,
+            worth,
+        };
+        let share = |open: Vec<Open>| Share { from: 1, open: Some(open), ..Share::default() };
+        assert!(link.is_news(&share(vec![])));
+        link.say(share(vec![]));
+        assert!(!link.is_news(&share(vec![])));
+        assert!(link.is_news(&share(vec![open(0.0)])));
+        link.say(share(vec![open(0.0)]));
+        assert!(!link.is_news(&share(vec![open(20.0)])), "a price just told waits");
+        lock(&link.inner.mine).as_mut().unwrap().1 -= MOVES_EVERY;
+        assert!(link.is_news(&share(vec![open(20.0)])));
+        assert!(!link.is_news(&share(vec![open(0.0)])), "nothing moved");
+        assert!(link.is_news(&share(vec![])), "closed");
     }
 
     /// Two people on the real relays: each hears the other, and one who comes back later finds what
@@ -289,28 +345,28 @@ mod tests {
         };
         let (mac, windows) = (enter(1), enter(2));
         until("connected", &|| mac.is_up() && windows.is_up());
-        mac.say(Share { from: 1, seq: 1, net: 120.0, trades: 1 });
-        windows.say(Share { from: 2, seq: 1, net: -40.0, trades: 1 });
+        mac.say(Share { from: 1, seq: 1, net: 120.0, trades: 1, open: None });
+        windows.say(Share { from: 2, seq: 1, net: -40.0, trades: 1, open: None });
         until("each hears the other", &|| {
             mac.shares().iter().any(|share| share.net == -40.0)
                 && windows.shares().iter().any(|share| share.net == 120.0)
         });
-        assert_eq!((mac.present(), windows.present()), (1, 1));
+        assert_eq!((mac.present().len(), windows.present().len()), (1, 1));
         std::thread::sleep(Duration::from_secs(2));
         // One who comes in later is told at once that the other is there, not at their next word.
         let late = enter(3);
-        late.say(Share { from: 3, seq: 1, net: 0.0, trades: 0 });
-        until("a late friend sees both", &|| late.present() == 2);
+        late.say(Share { from: 3, seq: 1, net: 0.0, trades: 0, open: None });
+        until("a late friend sees both", &|| late.present().len() == 2);
         assert!(mac.inner.changes.load(Ordering::Relaxed) <= 3, "no answering for ever");
         drop(late);
         println!("relays up: {}", mac.inner.up.load(Ordering::Relaxed));
         drop(windows);
-        mac.say(Share { from: 1, seq: 2, net: 300.0, trades: 2 });
+        mac.say(Share { from: 1, seq: 2, net: 300.0, trades: 2, open: None });
         std::thread::sleep(Duration::from_secs(2));
         drop(mac);
         let windows = enter(2);
         until("what was said while away", &|| windows.shares().iter().any(|share| share.net == 300.0));
-        assert_eq!(windows.present(), 0, "kept, not said now");
+        assert!(windows.present().is_empty(), "kept, not said now");
     }
 
     /// The friend of a room open in the app, to try it alone: DEGENVIEW_ROOM is its code,
@@ -328,11 +384,11 @@ mod tests {
             let made = if second < 12 { 0.0 } else { net };
             if second == 0 || second == 12 {
                 let seq = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
-                friend.say(Share { from: 0xF, seq, net: made, trades: 1 });
+                friend.say(Share { from: 0xF, seq, net: made, trades: 1, open: None });
             }
             std::thread::sleep(Duration::from_secs(1));
         }
-        println!("heard {:?}, present {}", friend.shares(), friend.present());
+        println!("heard {:?}, present {:?}", friend.shares(), friend.present());
         assert!(!friend.shares().is_empty());
     }
 }

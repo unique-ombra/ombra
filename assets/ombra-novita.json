@@ -1,5 +1,18 @@
 [
   {
+    "number": 202612261814,
+    "version": "2026.12.26-2",
+    "date": "2026-12-26",
+    "new": [
+      "Backtest con un amico: nella barra in basso vedi la sua posizione in corso, con pair, long o short, quanto rischia e quanto sta facendo. Un avviso ti dice quando entra. Lui vede la tua allo stesso modo.",
+      "La versione di Ombra è scritta in alto a destra.",
+      "Tutta l'app è in inglese, comprese le news del calendario e i consigli del backtest.",
+      "Saldo e percentuale del backtest sono molto più grandi.",
+      "In alto il replay si apre dal pulsante Backtest, al posto della freccia."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202612261729,
     "version": "2026.12.26",
     "date": "2026-12-26",

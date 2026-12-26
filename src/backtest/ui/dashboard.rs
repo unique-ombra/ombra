@@ -41,9 +41,9 @@ enum Tab {
 
 impl Tab {
     const ALL: [(Self, &'static str); 3] = [
-        (Self::Summary, "Riepilogo"),
-        (Self::Trades, "Trade"),
-        (Self::Calendar, "Calendario"),
+        (Self::Summary, "Summary"),
+        (Self::Trades, "Trades"),
+        (Self::Calendar, "Calendar"),
     ];
 }
 
@@ -173,7 +173,7 @@ fn header(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     right.spacing_mut().item_spacing = vec2(8.0, 0.0);
-    if widgets::ink_button(&mut right, "Torna al grafico", true).on_hover_text("Esc").clicked() {
+    if widgets::ink_button(&mut right, "Back to the chart", true).on_hover_text("Esc").clicked() {
         state.dashboard.open = false;
     }
     if !state.journal.trades.is_empty() {
@@ -211,9 +211,9 @@ fn header(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
 /// The backtest shown: every one, or one run.
 fn run_picker(ui: &mut Ui, state: &mut BacktestState) {
     let runs = state.journal.runs_with_trades();
-    let mut labels = vec!["Tutti i backtest".to_owned()];
+    let mut labels = vec!["All backtests".to_owned()];
     labels.extend(runs.iter().map(|run| {
-        if run.saved { run.label() } else { format!("{} (in corso)", run.label()) }
+        if run.saved { run.label() } else { format!("{} (running)", run.label()) }
     }));
     let current = state
         .dashboard
@@ -253,7 +253,7 @@ fn shortened(name: &str) -> String {
 /// Side, session and symbol behind one button, which says how many are on.
 fn filter_button(ui: &mut Ui, state: &mut BacktestState) {
     let on = state.dashboard.filters_on();
-    let label = if on == 0 { "Filtri".to_owned() } else { format!("Filtri ({on})") };
+    let label = if on == 0 { "Filters".to_owned() } else { format!("Filters ({on})") };
     let button = widgets::line_button(ui, Some(Icon::Sliders), &label, true);
     let mut symbols: Vec<String> = Vec::new();
     for trade in &state.journal.trades {
@@ -267,12 +267,12 @@ fn filter_button(ui: &mut Ui, state: &mut BacktestState) {
         ui.set_width(WIDTH - 20.0);
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         let width = ui.available_width();
-        widgets::caption(ui, "Lato");
-        if let Some(index) = widgets::segmented(ui, &["Tutti", "Long", "Short"], filter.side, width) {
+        widgets::caption(ui, "Side");
+        if let Some(index) = widgets::segmented(ui, &["All", "Long", "Short"], filter.side, width) {
             filter.side = index;
         }
-        widgets::caption(ui, "Sessione");
-        let mut labels = vec!["Tutte le sessioni".to_owned()];
+        widgets::caption(ui, "Session");
+        let mut labels = vec!["All sessions".to_owned()];
         labels.extend(Session::ALL.iter().map(|session| session.label().to_owned()));
         let current = filter
             .session
@@ -283,7 +283,7 @@ fn filter_button(ui: &mut Ui, state: &mut BacktestState) {
         }
         if symbols.len() > 1 || filter.symbol.is_some() {
             widgets::caption(ui, "Pair");
-            let mut labels = vec!["Tutti i pair".to_owned()];
+            let mut labels = vec!["All pairs".to_owned()];
             labels.extend(symbols.iter().map(|symbol| custom::shown(symbol)));
             let current = filter
                 .symbol
@@ -294,7 +294,7 @@ fn filter_button(ui: &mut Ui, state: &mut BacktestState) {
                 filter.symbol = index.checked_sub(1).map(|index| symbols[index].clone());
             }
         }
-        if widgets::flat_button(ui, "Togli i filtri", Some(width), on > 0, None).clicked() {
+        if widgets::flat_button(ui, "Clear filters", Some(width), on > 0, None).clicked() {
             filter.side = 0;
             filter.session = None;
             filter.symbol = None;
@@ -304,8 +304,8 @@ fn filter_button(ui: &mut Ui, state: &mut BacktestState) {
 }
 
 fn more_menu(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
-    let button = widgets::line_button(ui, None, "…", true).on_hover_text("Esporta, checklist, azzera");
-    let rows = ["Esporta CSV in Download", "Modifica la checklist", "Azzera lo storico…"];
+    let button = widgets::line_button(ui, None, "…", true).on_hover_text("Export, checklist, reset");
+    let rows = ["Export CSV to Downloads", "Edit the checklist", "Reset history…"];
     kit::fitted_menu(ui, &button, egui::RectAlign::BOTTOM_END, &rows, |ui| {
         if kit::menu_item(ui, Icon::Download, rows[0], !trades.is_empty(), false) {
             state.dashboard.notice = Some(export(trades));
@@ -325,7 +325,7 @@ fn more_menu(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
 
 fn export(trades: &[&TradeRecord]) -> String {
     let Some(home) = std::env::var_os("HOME") else {
-        return "Cartella Download non trovata".to_owned();
+        return "Downloads folder not found".to_owned();
     };
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -334,8 +334,8 @@ fn export(trades: &[&TradeRecord]) -> String {
         .join("Downloads")
         .join(format!("backtest-{stamp}.csv"));
     match std::fs::write(&path, Journal::csv(trades)) {
-        Ok(()) => format!("Salvato in Download: {}", path.file_name().unwrap_or_default().to_string_lossy()),
-        Err(error) => format!("Non salvato: {error}"),
+        Ok(()) => format!("Saved to Downloads: {}", path.file_name().unwrap_or_default().to_string_lossy()),
+        Err(error) => format!("Not saved: {error}"),
     }
 }
 
@@ -348,10 +348,9 @@ fn confirm_reset(ctx: &egui::Context, state: &mut BacktestState) {
         Id::unique("backtest_reset_confirm"),
         &kit::Confirm {
             icon: Icon::Trash,
-            title: "Azzerare lo storico del backtest?",
-            message: "Tutte le operazioni e i backtest salvati vengono cancellati. La checklist e \
-                      le impostazioni restano.",
-            destructive: "Azzera",
+            title: "Reset the backtest history?",
+            message: "All trades and saved backtests will be deleted. The checklist and the settings stay.",
+            destructive: "Reset",
         },
     );
     match answer {
@@ -359,7 +358,7 @@ fn confirm_reset(ctx: &egui::Context, state: &mut BacktestState) {
             state.reset_history();
             state.dashboard.run = None;
             state.dashboard.confirm_reset = false;
-            state.dashboard.notice = Some("Storico azzerato".to_owned());
+            state.dashboard.notice = Some("History reset".to_owned());
         }
         Some(kit::ConfirmOutcome::Cancelled) => state.dashboard.confirm_reset = false,
         None => {}
@@ -372,9 +371,9 @@ fn empty(ui: &mut Ui, state: &BacktestState) {
     ui.vertical_centered(|ui| {
         ui.label(kit::text(
             if filtered {
-                "Nessuna operazione con questi filtri"
+                "No trades with these filters"
             } else {
-                "Ancora nessuna operazione chiusa"
+                "No closed trades yet"
             },
             size::BODY,
             MEDIUM,
@@ -383,10 +382,9 @@ fn empty(ui: &mut Ui, state: &BacktestState) {
         ui.add_space(6.0);
         ui.label(kit::text(
             if filtered {
-                "Cambia backtest o filtri qui sopra."
+                "Change the backtest or the filters above."
             } else {
-                "Avvia il replay e disegna una posizione Long o Short: ogni trade che tocca TP, SL \
-                 o break-even finisce qui."
+                "Start the replay and draw a Long or Short position: every trade that hits TP, SL or break-even ends up here."
             },
             size::CALLOUT,
             REGULAR,
@@ -441,7 +439,7 @@ fn summary_page(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord],
             column(ui, columns[0], &mut |ui| advise(ui, columns[0]));
         }
         column(ui, columns[1], &mut |ui| {
-            heading(ui, "Sessioni");
+            heading(ui, "Sessions");
             let rows: Vec<Bar> = stats::by_session(trades, risk)
                 .into_iter()
                 .filter(|group| group.summary.trades > 0)
@@ -454,7 +452,7 @@ fn summary_page(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord],
             widgets::diverging(ui, columns[1], &rows);
         });
         column(ui, columns[2], &mut |ui| {
-            heading(ui, "Giorni");
+            heading(ui, "Days");
             let rows: Vec<Bar> = stats::by_weekday(trades, risk)
                 .into_iter()
                 .filter(|group| group.key < 5 || group.summary.trades > 0)
@@ -471,7 +469,7 @@ fn summary_page(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord],
     ui.add_space(26.0);
     rule(ui, width);
     ui.add_space(8.0);
-    if fold(ui, state.dashboard.more_analysis, "Altre analisi", "Ore, pair, long e short, distribuzione, durata, uscite") {
+    if fold(ui, state.dashboard.more_analysis, "More analysis", "Hours, pairs, long and short, distribution, duration, exits") {
         state.dashboard.more_analysis = !state.dashboard.more_analysis;
     }
     if state.dashboard.more_analysis {
@@ -480,7 +478,7 @@ fn summary_page(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord],
     }
 }
 
-const DAYS: [&str; 7] = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 fn rule(ui: &mut Ui, width: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 1.0), Sense::hover());
@@ -509,20 +507,20 @@ fn fold(ui: &mut Ui, open: bool, title: &str, note: &str) -> bool {
 fn figures(ui: &mut Ui, summary: &Summary, risk: f64, balance: f64, width: f32) {
     let known = |value: Option<f64>| value.map_or("—".to_owned(), widgets::r_text);
     let size_of = |value: Option<f64>| {
-        value.map_or("—".to_owned(), |r| stats::italian(format!("{:.2}R", r.abs())))
+        value.map_or("—".to_owned(), |r| stats::typeset(format!("{:.2}R", r.abs())))
     };
     let items: [(&str, String, String); 4] = [
         (
-            "Winrate",
+            "Win rate",
             widgets::percent_text(summary.win_rate),
-            format!("{} vinti, {} persi, {} pari", summary.wins, summary.losses, summary.break_evens),
+            format!("{} won, {} lost, {} even", summary.wins, summary.losses, summary.break_evens),
         ),
-        ("Profit factor", widgets::pf_text(summary.profit_factor), "vinto diviso perso".to_owned()),
-        ("Perdita massima", widgets::r_text(-summary.max_drawdown), "dal punto più alto".to_owned()),
+        ("Profit factor", widgets::pf_text(summary.profit_factor), "won divided by lost".to_owned()),
+        ("Max loss", widgets::r_text(-summary.max_drawdown), "from the highest point".to_owned()),
         (
-            "Media per trade",
+            "Average per trade",
             known(summary.expectancy),
-            format!("vinci {}, perdi {}", size_of(summary.avg_win), size_of(summary.avg_loss)),
+            format!("win {}, lose {}", size_of(summary.avg_win), size_of(summary.avg_loss)),
         ),
     ];
     let small = |ui: &Ui, x: f32, y: f32, align: Align2, text: &str| {
@@ -530,17 +528,17 @@ fn figures(ui: &mut Ui, summary: &Summary, risk: f64, balance: f64, width: f32) 
     };
     let result = |ui: &mut Ui, width: f32| {
         let (rect, response) = ui.allocate_exact_size(vec2(width, 92.0), Sense::hover());
-        let trades = if summary.trades == 1 { "1 trade".to_owned() } else { format!("{} trade", summary.trades) };
-        small(ui, rect.left(), rect.top(), Align2::LEFT_TOP, &format!("Risultato di {trades}"));
+        let trades = if summary.trades == 1 { "1 trade".to_owned() } else { format!("{} trades", summary.trades) };
+        small(ui, rect.left(), rect.top(), Align2::LEFT_TOP, &format!("Result of {trades}"));
         widgets::paint_text(ui, pos2(rect.left() - 2.0, rect.top() + 43.0), Align2::LEFT_CENTER, &widgets::r_text(summary.net_r), 44.0, REGULAR, widgets::result_color(summary.net_r));
         let note = format!(
-            "{} · {} con rischio {}%",
+            "{} · {} at {}% risk",
             widgets::signed_percent(summary.net_percent),
             widgets::money_text(balance * summary.net_percent / 100.0, true),
-            stats::italian(risk.to_string()),
+            stats::typeset(risk.to_string()),
         );
         small(ui, rect.left(), rect.bottom(), Align2::LEFT_BOTTOM, &note);
-        response.on_hover_text(format!("Conto simulato di {}", widgets::money_text(balance, false)));
+        response.on_hover_text(format!("Simulated account of {}", widgets::money_text(balance, false)));
     };
     let four = |ui: &mut Ui, width: f32| {
         let (rect, _) = ui.allocate_exact_size(vec2(width, 92.0), Sense::hover());
@@ -574,10 +572,10 @@ fn first_advice(
     more: &mut bool,
     width: f32,
 ) {
-    ui.label(kit::text("Il consiglio più importante", size::CALLOUT, REGULAR, theme::text_secondary()));
+    ui.label(kit::text("The most important advice", size::CALLOUT, REGULAR, theme::text_secondary()));
     ui.add_space(6.0);
     let Some(first) = advice.first() else {
-        ui.label(kit::text("Niente da segnalare per ora.", size::BODY, REGULAR, theme::text_primary()));
+        ui.label(kit::text("Nothing to report for now.", size::BODY, REGULAR, theme::text_primary()));
         return;
     };
     widgets::wrapped(ui, kit::text(&first.title, 19.0, REGULAR, theme::text_primary()));
@@ -597,14 +595,14 @@ fn first_advice(
                 widgets::paint_text(ui, pos2(x, y), align, value, size::BODY, REGULAR, color);
             };
             text(rect.left(), Align2::LEFT_CENTER, group.key.label(), theme::text_primary());
-            text(rect.left() + width * 0.46, Align2::LEFT_CENTER, &format!("{} trade", group.summary.trades), theme::text_secondary());
+            text(rect.left() + width * 0.46, Align2::LEFT_CENTER, &format!("{} trades", group.summary.trades), theme::text_secondary());
             text(rect.left() + width * 0.65, Align2::LEFT_CENTER, &widgets::percent_text(group.summary.win_rate), theme::text_secondary());
             text(rect.right(), Align2::RIGHT_CENTER, &widgets::r_text(group.summary.net_r), widgets::result_color(group.summary.net_r));
         }
     }
     if advice.len() > 1 {
         ui.add_space(8.0);
-        if fold(ui, *more, "Altri consigli", &(advice.len() - 1).to_string()) {
+        if fold(ui, *more, "More advice", &(advice.len() - 1).to_string()) {
             *more = !*more;
         }
         if *more {
@@ -648,9 +646,9 @@ fn stat_rows(ui: &mut Ui, width: f32, title: &str, rows: &[StatRow]) {
     let head = |x: f32, align: Align2, text: &str| {
         widgets::paint_text(ui, pos2(x, rect.center().y), align, text, size::CAPTION, REGULAR, theme::text_tertiary());
     };
-    head(rect.left() + name + count - 4.0, Align2::RIGHT_CENTER, "Trade");
-    head(rect.left() + name + count + 12.0, Align2::LEFT_CENTER, "Winrate");
-    head(rect.right(), Align2::RIGHT_CENTER, "Netto");
+    head(rect.left() + name + count - 4.0, Align2::RIGHT_CENTER, "Trades");
+    head(rect.left() + name + count + 12.0, Align2::LEFT_CENTER, "Win rate");
+    head(rect.right(), Align2::RIGHT_CENTER, "Net");
     for row in rows {
         let (rect, response) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
         let painter = ui.painter();
@@ -701,7 +699,7 @@ fn stat_rows(ui: &mut Ui, width: f32, title: &str, rows: &[StatRow]) {
 
 fn tip_of(name: &str, s: &Summary) -> String {
     format!(
-        "{name}: {} trade · winrate {} · PF {} · expectancy {}",
+        "{name}: {} trades · win rate {} · PF {} · expectancy {}",
         s.trades,
         widgets::percent_text(s.win_rate),
         widgets::pf_text(s.profit_factor),
@@ -734,7 +732,7 @@ fn more_analysis(ui: &mut Ui, trades: &[&TradeRecord], summary: &Summary, risk: 
                     StatRow { label: name.to_owned(), tip: tip_of(name, &group.summary), summary: group.summary }
                 })
                 .collect();
-            stat_rows(ui, column, "Lato", &rows);
+            stat_rows(ui, column, "Side", &rows);
         });
         ui.allocate_ui_with_layout(vec2(column, 0.0), along, |ui| {
             ui.set_width(column);
@@ -757,7 +755,7 @@ fn side_name(side: Side) -> &'static str {
 }
 
 fn hours(ui: &mut Ui, trades: &[&TradeRecord], risk: f64, width: f32) {
-    section_title(ui, "Ore", "ora italiana, dall'entrata");
+    section_title(ui, "Hours", "your local time, by entry");
     ui.add_space(8.0);
     let cells: Vec<(f64, usize, String)> = stats::by_hour(trades, risk)
         .into_iter()
@@ -767,7 +765,7 @@ fn hours(ui: &mut Ui, trades: &[&TradeRecord], risk: f64, width: f32) {
                 s.net_r,
                 s.trades,
                 format!(
-                    "{:02}:00 · {} trade · winrate {} · {}",
+                    "{:02}:00 · {} trades · win rate {} · {}",
                     group.key,
                     s.trades,
                     widgets::percent_text(s.win_rate),
@@ -794,7 +792,7 @@ fn hours(ui: &mut Ui, trades: &[&TradeRecord], risk: f64, width: f32) {
 }
 
 fn distribution(ui: &mut Ui, trades: &[&TradeRecord], width: f32) {
-    section_title(ui, "Risultati", "trade per R, a passi di 0,5R");
+    section_title(ui, "Results", "trades by R, in steps of 0.5R");
     ui.add_space(8.0);
     let histogram = stats::r_histogram(trades);
     let last = histogram.len() - 1;
@@ -804,9 +802,9 @@ fn distribution(ui: &mut Ui, trades: &[&TradeRecord], width: f32) {
         .map(|(index, (edge, count))| {
             let whole = edge.fract().abs() < 1e-9;
             let label = if index == last {
-                stats::italian(format!("{edge:.0}+"))
+                stats::typeset(format!("{edge:.0}+"))
             } else if whole {
-                stats::italian(format!("{edge:.0}"))
+                stats::typeset(format!("{edge:.0}"))
             } else {
                 String::new()
             };
@@ -815,9 +813,9 @@ fn distribution(ui: &mut Ui, trades: &[&TradeRecord], width: f32) {
                 value: *count as f64,
                 top: if *count > 0 { count.to_string() } else { String::new() },
                 tip: if index == last {
-                    stats::italian(format!("{count} trade da {edge:+.1}R in su"))
+                    stats::typeset(format!("{count} trades from {edge:+.1}R up"))
                 } else {
-                    stats::italian(format!("{count} trade tra {edge:+.1}R e {:+.1}R", edge + 0.5))
+                    stats::typeset(format!("{count} trades between {edge:+.1}R and {:+.1}R", edge + 0.5))
                 },
                 color: Some(if *edge < -1e-9 {
                     widgets::down()
@@ -834,45 +832,45 @@ fn distribution(ui: &mut Ui, trades: &[&TradeRecord], width: f32) {
 
 /// The figures under the headline ones, as a list of names and values.
 fn details(ui: &mut Ui, trades: &[&TradeRecord], summary: &Summary, width: f32) {
-    section_title(ui, "Dettagli", "");
+    section_title(ui, "Details", "");
     ui.add_space(8.0);
     let count = |kind: &str| trades.iter().filter(|t| t.kind.label() == kind).count();
     let partials = trades.iter().filter(|t| !t.partials.is_empty()).count();
     let rows = [
-        ("Media vincita", summary.avg_win.map_or("—".to_owned(), widgets::r_text), widgets::up()),
-        ("Media perdita", summary.avg_loss.map_or("—".to_owned(), widgets::r_text), widgets::down()),
+        ("Average win", summary.avg_win.map_or("—".to_owned(), widgets::r_text), widgets::up()),
+        ("Average loss", summary.avg_loss.map_or("—".to_owned(), widgets::r_text), widgets::down()),
         (
-            "R:R pianificato",
-            summary.avg_planned_rr.map_or("—".to_owned(), |rr| stats::italian(format!("1 : {rr:.2}"))),
+            "Planned R:R",
+            summary.avg_planned_rr.map_or("—".to_owned(), |rr| stats::typeset(format!("1 : {rr:.2}"))),
             theme::text_primary(),
         ),
         (
-            "MFE medio",
-            summary.avg_mfe.map_or("—".to_owned(), |r| stats::italian(format!("{r:.2}R"))),
+            "Average MFE",
+            summary.avg_mfe.map_or("—".to_owned(), |r| stats::typeset(format!("{r:.2}R"))),
             theme::text_primary(),
         ),
         (
-            "Serie massime",
-            format!("{} vinti · {} persi", summary.longest_win_streak, summary.longest_loss_streak),
+            "Longest streaks",
+            format!("{} won · {} lost", summary.longest_win_streak, summary.longest_loss_streak),
             theme::text_primary(),
         ),
         (
-            "Durata media",
+            "Average duration",
             summary.avg_hold_ms.map_or("—".to_owned(), widgets::duration_text),
             theme::text_primary(),
         ),
         (
-            "Uscite",
+            "Exits",
             format!(
-                "TP {} · SL {} · BE {} · a mano {}",
+                "TP {} · SL {} · BE {} · by hand {}",
                 count("TP"),
-                count("SL") + count("SL in profitto"),
+                count("SL") + count("SL in profit"),
                 count("BE"),
-                count("Chiuso")
+                count("Closed")
             ),
             theme::text_primary(),
         ),
-        ("Con parziali", partials.to_string(), theme::text_primary()),
+        ("With partials", partials.to_string(), theme::text_primary()),
     ];
     for (name, value, color) in rows {
         let (rect, _) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
@@ -885,11 +883,11 @@ fn details(ui: &mut Ui, trades: &[&TradeRecord], summary: &Summary, width: f32) 
 
 /// The columns of the list and where each starts, as a share of the width; the result ends it.
 const COLUMNS: [(&str, f32); 6] = [
-    ("Entrata", 0.0),
+    ("Entry", 0.0),
     ("Pair", 0.18),
-    ("Lato", 0.35),
-    ("Sessione", 0.47),
-    ("Uscita", 0.64),
+    ("Side", 0.35),
+    ("Session", 0.47),
+    ("Exit", 0.64),
     ("Checklist", 0.80),
 ];
 
@@ -898,8 +896,8 @@ fn exit_name(kind: ExitKind) -> &'static str {
         ExitKind::Target => "Target",
         ExitKind::Stop => "Stop",
         ExitKind::BreakEven => "Break-even",
-        ExitKind::ProfitStop => "Stop in profitto",
-        ExitKind::Manual => "A mano",
+        ExitKind::ProfitStop => "Stop in profit",
+        ExitKind::Manual => "By hand",
     }
 }
 
@@ -913,7 +911,7 @@ fn trade_list(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], w
     for (title, share) in COLUMNS {
         head(rect.left() + width * share, Align2::LEFT_CENTER, title);
     }
-    head(rect.right(), Align2::RIGHT_CENTER, "Risultato");
+    head(rect.right(), Align2::RIGHT_CENTER, "Result");
     let mut removed = None;
     for trade in trades.iter().rev() {
         let open = state.dashboard.trade == Some(trade.uid);
@@ -962,21 +960,21 @@ fn trade_details(ui: &mut Ui, state: &mut BacktestState, trade: &TradeRecord, wi
     let parts: Vec<String> = trade
         .partials
         .iter()
-        .map(|part| format!("{:.0}% a {}", part.fraction * 100.0, widgets::r_text(part.r)))
+        .map(|part| format!("{:.0}% at {}", part.fraction * 100.0, widgets::r_text(part.r)))
         .collect();
     let mut facts = vec![
-        ("Entrata", widgets::trim(trade.entry)),
+        ("Entry", widgets::trim(trade.entry)),
         ("Stop", widgets::trim(trade.stop)),
         ("Target", widgets::trim(trade.target)),
-        ("Uscita", widgets::trim(trade.exit)),
-        ("Durata", widgets::duration_text(trade.exit_ms - trade.entry_ms)),
+        ("Exit", widgets::trim(trade.exit)),
+        ("Duration", widgets::duration_text(trade.exit_ms - trade.entry_ms)),
         ("Pips", widgets::pips_text(trade.pips)),
-        ("R:R previsto", stats::italian(format!("1 : {:.2}", trade.planned_rr))),
-        ("Più avanti", widgets::r_text(trade.mfe_r)),
-        ("Più indietro", widgets::r_text(trade.mae_r)),
+        ("Planned R:R", stats::typeset(format!("1 : {:.2}", trade.planned_rr))),
+        ("Best point", widgets::r_text(trade.mfe_r)),
+        ("Worst point", widgets::r_text(trade.mae_r)),
     ];
     if !parts.is_empty() {
-        facts.push(("Parziali", parts.join(", ")));
+        facts.push(("Partials", parts.join(", ")));
     }
     ui.add_space(12.0);
     let per_row = 5;
@@ -995,9 +993,9 @@ fn trade_details(ui: &mut Ui, state: &mut BacktestState, trade: &TradeRecord, wi
     }
     if let Some(news) = &trade.news {
         said.push(if news.is_empty() {
-            "Nessuna news ad alto impatto vicino all'entrata.".to_owned()
+            "No high-impact news near the entry.".to_owned()
         } else {
-            format!("News vicino all'entrata: {}.", news.join(", "))
+            format!("News near the entry: {}.", news.join(", "))
         });
     }
     for line in said {
@@ -1008,15 +1006,15 @@ fn trade_details(ui: &mut Ui, state: &mut BacktestState, trade: &TradeRecord, wi
     let mut remove = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        if widgets::line_button(ui, Some(Icon::ChartLine), "Mostra sul grafico", true).clicked() {
+        if widgets::line_button(ui, Some(Icon::ChartLine), "Show on chart", true).clicked() {
             state.dashboard.go_to = Some(Box::new(trade.clone()));
         }
         if let Some(name) = trade.screenshot.as_deref()
-            && widgets::line_button(ui, Some(Icon::Camera), "Apri la foto", true).clicked()
+            && widgets::line_button(ui, Some(Icon::Camera), "Open picture", true).clicked()
         {
             Journal::open_screenshot(name);
         }
-        remove = widgets::line_button(ui, Some(Icon::Trash), "Togli dal backtest", true).clicked();
+        remove = widgets::line_button(ui, Some(Icon::Trash), "Remove from backtest", true).clicked();
     });
     ui.add_space(16.0);
     remove
@@ -1025,8 +1023,8 @@ fn trade_details(ui: &mut Ui, state: &mut BacktestState, trade: &TradeRecord, wi
 // MARK: Calendar
 
 const MONTHS: [&str; 12] = [
-    "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto",
-    "Settembre", "Ottobre", "Novembre", "Dicembre",
+    "January", "February", "March", "April", "May", "June", "July", "August",
+    "September", "October", "November", "December",
 ];
 
 /// The performance calendar, one month at a time: every day a trade closed on, green or red with
@@ -1063,20 +1061,20 @@ fn calendar(
             *month = first.checked_add(jiff::ToSpan::months(months)).ok();
         }
     };
-    turn(&mut row, Icon::ChevronLeft, "Mese prima", -1);
+    turn(&mut row, Icon::ChevronLeft, "Previous month", -1);
     row.label(kit::text(
         format!("{} {}", MONTHS[(first.month() - 1) as usize], first.year()),
         size::HEADLINE + 2.0,
         REGULAR,
         theme::text_primary(),
     ));
-    turn(&mut row, Icon::ChevronRight, "Mese dopo", 1);
-    if month.is_some() && widgets::flat_button(&mut row, "Ultimo mese", None, true, None).clicked() {
+    turn(&mut row, Icon::ChevronRight, "Next month", 1);
+    if month.is_some() && widgets::flat_button(&mut row, "Last month", None, true, None).clicked() {
         *month = None;
     }
     if count > 0 {
         let right = widgets::paint_text(ui, pos2(rect.right(), rect.center().y), Align2::RIGHT_CENTER, &widgets::r_text(total), size::HEADLINE + 2.0, REGULAR, widgets::result_color(total));
-        let note = format!("{} in {count} trade", widgets::money_text(stats::money(total, balance, risk), true));
+        let note = format!("{} in {count} trades", widgets::money_text(stats::money(total, balance, risk), true));
         widgets::paint_text(ui, pos2(right.left() - 12.0, rect.center().y), Align2::RIGHT_CENTER, &note, size::BODY, REGULAR, theme::text_secondary());
     }
     ui.add_space(14.0);

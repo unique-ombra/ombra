@@ -20,7 +20,7 @@ pub struct TradeView {
     pub exit: f64,
     /// How it ended, `BE` say; empty when it was closed by hand.
     pub ended: &'static str,
-    /// The result, `+2,00R`.
+    /// The result, `+2.00R`.
     pub result: String,
     pub won: Option<bool>,
     /// The time and price of the parts closed before the rest.
@@ -118,11 +118,11 @@ impl ChartCard {
         };
         let mut labels = vec![
             (target, format!("TP {}", price(trade.target)), GREEN),
-            (entry.y, format!("ENTRATA {side} {}", price(trade.entry)), Color32::from_rgb(20, 24, 30)),
+            (entry.y, format!("ENTRY {side} {}", price(trade.entry)), Color32::from_rgb(20, 24, 30)),
             (stop, format!("SL {}", price(trade.stop)), RED),
         ];
         // The exit is on its own level, unless it was one of those.
-        let left_at = format!("USCITA {}", trade.result);
+        let left_at = format!("EXIT {}", trade.result);
         match labels.iter_mut().find(|(y, ..)| (*y - exit.y).abs() < 2.0) {
             Some((_, text, _)) => *text = format!("{text} · {left_at}"),
             None => labels.push((exit.y, format!("{} {}", format!("{left_at} · {}", trade.ended).trim_end_matches([' ', '·']), price(trade.exit)), ink)),
@@ -186,7 +186,7 @@ mod tests {
             target: 1.1352,
             exit: 1.1352,
             ended: "TP",
-            result: "+2,34R".to_owned(),
+            result: "+2.34R".to_owned(),
             won: Some(true),
             partials: vec![(212 * HOUR, 1.1301)],
             profit: colors.profit,
@@ -196,7 +196,7 @@ mod tests {
             exit_ms: long.entry_ms,
             exit: long.stop,
             ended: "SL",
-            result: "-1,00R".to_owned(),
+            result: "-1.00R".to_owned(),
             won: Some(false),
             partials: vec![],
             ..long.clone()
@@ -204,13 +204,13 @@ mod tests {
         let by_hand = TradeView {
             exit: 1.1290,
             ended: "",
-            result: "+0,93R".to_owned(),
+            result: "+0.93R".to_owned(),
             ..long.clone()
         };
         for (name, trade, words) in [
-            ("win", long, ["TP 1.1352", "ENTRATA LONG 1.1249", "SL 1.1205", "USCITA +2,34R"]),
-            ("same-bar", quick, ["TP 1.1352", "ENTRATA LONG 1.1249", "SL 1.1205", "USCITA -1,00R"]),
-            ("by-hand", by_hand, ["TP 1.1352", "ENTRATA LONG 1.1249", "SL 1.1205", "USCITA +0,93R"]),
+            ("win", long, ["TP 1.1352", "ENTRY LONG 1.1249", "SL 1.1205", "EXIT +2.34R"]),
+            ("same-bar", quick, ["TP 1.1352", "ENTRY LONG 1.1249", "SL 1.1205", "EXIT -1.00R"]),
+            ("by-hand", by_hand, ["TP 1.1352", "ENTRY LONG 1.1249", "SL 1.1205", "EXIT +0.93R"]),
         ] {
             for (look, theme) in [("light", AppTheme::Light), ("dark", AppTheme::Dark)] {
                 let mut card = ChartCard::default();

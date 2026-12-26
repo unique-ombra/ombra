@@ -174,7 +174,7 @@ fn gallery_of_the_backtest() {
             last = Some(screen.run(vec![], |ui| window(ui, &mut state, !editor && !review && !sheet)));
         }
         let output = last.unwrap();
-        let button = Screen::rect_of(&output, "Salva");
+        let button = Screen::rect_of(&output, "Save");
         screen.save(name, output);
         if sheet && !name.contains("aside") {
             let button = button.expect("the checklist sheet is drawn");
@@ -258,22 +258,22 @@ fn the_statistics_page_is_read_by_clicking() {
     for _ in 0..3 {
         clicks.frame(vec![], draw!());
     }
-    let back = clicks.rects_of("Torna al grafico")[0];
+    let back = clicks.rects_of("Back to the chart")[0];
     assert!(back.right() <= 960.0, "{back:?}");
-    let tabs = clicks.rects_of("Calendario")[0];
-    let filters = clicks.rects_of("Tutti i backtest")[0];
+    let tabs = clicks.rects_of("Calendar")[0];
+    let filters = clicks.rects_of("All backtests")[0];
     assert!(tabs.right() < filters.left(), "the tabs run under the filters");
-    assert!(clicks.words().iter().any(|word| word == "Risultato di 50 trade"));
+    assert!(clicks.words().iter().any(|word| word == "Result of 50 trades"));
 
-    clicks.click_text("Altre analisi", draw!());
+    clicks.click_text("More analysis", draw!());
     clicks.frame(vec![], draw!());
-    assert!(clicks.words().iter().any(|word| word == "Durata media"));
-    clicks.click_text("Trade", draw!());
+    assert!(clicks.words().iter().any(|word| word == "Average duration"));
+    clicks.click_text("Trades", draw!());
     clicks.frame(vec![], draw!());
     let first = clicks.rects_of("EURUSD")[0].center();
     clicks.click_at(first, draw!());
     clicks.frame(vec![], draw!());
-    clicks.click_text("Mostra sul grafico", draw!());
+    clicks.click_text("Show on chart", draw!());
     let trade = state.dashboard.go_to.take().expect("the way to its chart");
     assert_eq!(trade.symbol, "EURUSD_PRO");
 
@@ -345,6 +345,9 @@ fn gallery_of_the_accounts() {
         ("prop-bar-dark", false, 0.0),
         ("prop-bar-light", true, 0.0),
         ("room-bar-dark", false, 0.0),
+        ("room-bar-in-light", true, 0.0),
+        ("room-bar-in-dark", false, 0.0),
+        ("room-bar-out-light", true, 0.0),
         ("milestone-climb-dark", false, 0.8),
         ("milestone-one-dark", false, 3.1),
         ("milestone-two-light", true, 3.1),
@@ -366,6 +369,24 @@ fn gallery_of_the_accounts() {
             "start-going-dark" => state.choosing = Some(super::start::StartState::of(&state)),
             "prop-rules-dark" => state.showing_rules = true,
             "room-bar-dark" => state.choose(Choice::Room(Code::new(10_000.0))),
+            _ if name.starts_with("room-bar") => {
+                use crate::service::notify::Notify;
+                use crate::service::shared_balance::room::{Open, Share};
+                state.choose(Choice::Room(Code::new(50_000.0)));
+                state.meet(|| Notify::new(|| {}));
+                let long = name.ends_with("light");
+                let trade = Open {
+                    symbol: "GOLD_PRO".into(),
+                    long,
+                    entry: 3_636.24,
+                    risk: 500.0,
+                    r: if long { 0.85 } else { -0.4 },
+                    worth: if long { 425.0 } else { -200.0 },
+                };
+                let open = if name.contains("-in-") { vec![trade] } else { vec![] };
+                state.link.as_ref().unwrap().hear(&Share { from: 5, seq: 1, open: Some(open), ..Share::default() });
+                state.meet(|| Notify::new(|| {}));
+            }
             "milestone-climb-dark" | "milestone-one-dark" => state.milestones.push_back(passed(Phase::One)),
             "milestone-two-light" => state.milestones.push_back(passed(Phase::Two)),
             "milestone-funded-dark" => state.milestones.push_back(funded.clone()),
@@ -405,10 +426,10 @@ fn an_account_is_chosen_by_clicking_and_typing() {
 
     state.follow(Some(("EURUSD_PRO", 60)));
     settle(&mut clicks, &mut state);
-    clicks.click_text("Altro saldo", &mut |ui| window(ui, &mut state, false));
+    clicks.click_text("Other balance", &mut |ui| window(ui, &mut state, false));
     clicks.frame(typed("100"), &mut |ui| window(ui, &mut state, false));
     settle(&mut clicks, &mut state);
-    clicks.click_text("Inizia", &mut |ui| window(ui, &mut state, false));
+    clicks.click_text("Start", &mut |ui| window(ui, &mut state, false));
     assert_eq!(state.run_account(), Some(&RunAccount::Broker { start: 100.0 }));
     assert!(state.choosing.is_none());
 
@@ -416,24 +437,24 @@ fn an_account_is_chosen_by_clicking_and_typing() {
     settle(&mut clicks, &mut state);
     clicks.click_text("Goat Funded", &mut |ui| window(ui, &mut state, false));
     settle(&mut clicks, &mut state);
-    clicks.click_text("Regole", &mut |ui| window(ui, &mut state, false));
+    clicks.click_text("Rules", &mut |ui| window(ui, &mut state, false));
     settle(&mut clicks, &mut state);
-    let tile = clicks.rects_of("25.000 $")[0].center();
+    let tile = clicks.rects_of("$25,000")[0].center();
     clicks.click_at(tile, &mut |ui| window(ui, &mut state, false));
     settle(&mut clicks, &mut state);
-    assert!(clicks.words().iter().any(|word| word == "Obiettivo di profitto"), "its rules show");
-    clicks.click_text("Inizia", &mut |ui| window(ui, &mut state, false));
+    assert!(clicks.words().iter().any(|word| word == "Profit target"), "its rules show");
+    clicks.click_text("Start", &mut |ui| window(ui, &mut state, false));
     assert_eq!(state.account_name(), "Goat 25K");
 
     state.follow(Some(("EURUSD_PRO", 180)));
     settle(&mut clicks, &mut state);
-    clicks.click_text("Con un amico", &mut |ui| window(ui, &mut state, false));
+    clicks.click_text("With a friend", &mut |ui| window(ui, &mut state, false));
     settle(&mut clicks, &mut state);
     clicks.click_text("K7P4-9QXM-2LTC-10000", &mut |ui| window(ui, &mut state, false));
     let code = Code::new(5_000.0).text();
     clicks.frame(typed(&code), &mut |ui| window(ui, &mut state, false));
     settle(&mut clicks, &mut state);
-    clicks.click_text("Inizia", &mut |ui| window(ui, &mut state, false));
+    clicks.click_text("Start", &mut |ui| window(ui, &mut state, false));
     assert_eq!(state.run_account(), Some(&RunAccount::Shared { room: code }));
     assert_eq!(state.account().balance, 5_000.0);
 
@@ -444,7 +465,7 @@ fn an_account_is_chosen_by_clicking_and_typing() {
         failure: Failure { rule: Rule::MaxLoss, at_ms: 0, equity: 9_000.0, floor: 9_000.0 },
     });
     settle(&mut clicks, &mut state);
-    clicks.click_text("Riprova da capo", &mut |ui| window(ui, &mut state, false));
+    clicks.click_text("Start over", &mut |ui| window(ui, &mut state, false));
     assert_eq!((state.account_name().as_str(), state.account().balance), ("Goat 10K", 10_000.0));
     assert!(state.milestones.is_empty());
 }

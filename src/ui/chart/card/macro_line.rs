@@ -13,19 +13,19 @@ const LEFT: f32 = 8.0;
 const ITEM_GAP: f32 = 16.0;
 const PATCH_PAD: f32 = 4.0;
 const MONTHS: [&str; 12] = [
-    "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic",
+    "Jan", "Feb", "Tue", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
 /// A piece of an item, and whether it is a figure (in the chart's text colour) or its label.
 type Piece = (String, bool);
 
 fn number(value: f64, decimals: usize) -> String {
-    format!("{value:.decimals$}").replace('.', ",")
+    format!("{value:.decimals$}")
 }
 
 fn percent(value: Option<f64>, decimals: usize) -> Piece {
     let text = value.map_or_else(
-        || "n.d.".to_owned(),
+        || "n/a".to_owned(),
         |value| format!("{}%", number(value, decimals)),
     );
     (text, value.is_some())
@@ -35,12 +35,12 @@ fn label(text: &str) -> Piece {
     (text.to_owned(), false)
 }
 
-/// `8 gen`, or `oggi 14:30` on the day itself.
+/// `8 Jan`, or `today 14:30` on the day itself.
 fn day(at_ms: i64, now_ms: i64, zone: &jiff::tz::TimeZone) -> Option<String> {
     let local = |ms| Some(zone.to_datetime(jiff::Timestamp::from_millisecond(ms).ok()?));
     let (at, now) = (local(at_ms)?, local(now_ms)?);
     Some(if at.date() == now.date() {
-        format!("oggi {:02}:{:02}", at.hour(), at.minute())
+        format!("today {:02}:{:02}", at.hour(), at.minute())
     } else {
         format!("{} {}", at.day(), MONTHS[at.month() as usize - 1])
     })
@@ -62,28 +62,28 @@ fn items(summary: &Summary, now_ms: i64, zone: &jiff::tz::TimeZone) -> Vec<Vec<P
             });
             let known = difference.is_some();
             vec![
-                vec![label(&format!("Tassi {one} ")), percent(rate, 2)],
+                vec![label(&format!("Rates {one} ")), percent(rate, 2)],
                 vec![label(&format!("{two} ")), percent(other_rate, 2)],
                 vec![
-                    label("Differenza "),
-                    (difference.unwrap_or_else(|| "n.d.".to_owned()), known),
+                    label("Difference "),
+                    (difference.unwrap_or_else(|| "n/a".to_owned()), known),
                 ],
                 vec![
-                    label("Inflazione "),
+                    label("Inflation "),
                     percent(inflation, 1),
-                    label(" e "),
+                    label(" and "),
                     percent(other_inflation, 1),
                 ],
             ]
         }
         Market::Dollar => {
             let mut items = vec![
-                vec![label("Tasso Fed "), percent(rate, 2)],
-                vec![label("Inflazione USA "), percent(inflation, 1)],
+                vec![label("Fed rate "), percent(rate, 2)],
+                vec![label("US inflation "), percent(inflation, 1)],
             ];
             if summary.real_yield.is_some() {
                 items.push(vec![
-                    label("Rendimento reale 10 anni "),
+                    label("10-year real yield "),
                     percent(summary.real_yield, 2),
                 ]);
             }
@@ -93,7 +93,7 @@ fn items(summary: &Summary, now_ms: i64, zone: &jiff::tz::TimeZone) -> Vec<Vec<P
     if let Some((name, at)) = &summary.next
         && let Some(day) = day(*at, now_ms, zone)
     {
-        items.push(vec![label(&format!("Prossimo: {name} ")), (day, true)]);
+        items.push(vec![label(&format!("Next: {name} ")), (day, true)]);
     }
     items
 }
@@ -185,23 +185,23 @@ mod tests {
             rates: [Some(2.75), Some(4.25)],
             inflation: [Some(3.7), None],
             real_yield: Some(2.87),
-            next: Some(("tasso BCE".to_owned(), release.as_millisecond())),
+            next: Some(("ECB rate".to_owned(), release.as_millisecond())),
         };
         assert_eq!(
             written(&pair),
             [
-                "Tassi EUR 2,75%",
-                "USD 4,25%",
-                "Differenza −1,50",
-                "Inflazione 3,7% e n.d.",
-                "Prossimo: tasso BCE oggi 14:30",
+                "Rates EUR 2.75%",
+                "USD 4.25%",
+                "Difference −1.50",
+                "Inflation 3.7% and n/a",
+                "Next: ECB rate today 14:30",
             ]
         );
         let gold = Summary {
             market: Market::Dollar,
             rates: [Some(4.25), None],
             next: Some((
-                "disoccupazione USA".to_owned(),
+                "US unemployment".to_owned(),
                 release.as_millisecond() + 14 * 86_400_000,
             )),
             ..pair
@@ -209,10 +209,10 @@ mod tests {
         assert_eq!(
             written(&gold),
             [
-                "Tasso Fed 4,25%",
-                "Inflazione USA 3,7%",
-                "Rendimento reale 10 anni 2,87%",
-                "Prossimo: disoccupazione USA 8 gen",
+                "Fed rate 4.25%",
+                "US inflation 3.7%",
+                "10-year real yield 2.87%",
+                "Next: US unemployment 8 Jan",
             ]
         );
     }

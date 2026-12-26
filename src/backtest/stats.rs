@@ -4,9 +4,9 @@ use super::journal::{Outcome, TradeRecord};
 use super::session::{Session, local_hour_and_weekday};
 use crate::model::forecast::position::Side;
 
-/// Custom build: a number as it is written in Italian: a comma, and a real minus sign.
-pub fn italian(text: String) -> String {
-    text.replace('.', ",").replace('-', "−")
+/// Custom build: a number with a real minus sign.
+pub fn typeset(text: String) -> String {
+    text.replace('-', "−")
 }
 
 /// The headline figures of a set of trades.
@@ -247,9 +247,9 @@ impl Checklist {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Complete => "Checklist completa",
-            Self::Partial => "Checklist incompleta",
-            Self::None => "Senza checklist",
+            Self::Complete => "Full checklist",
+            Self::Partial => "Partial checklist",
+            Self::None => "No checklist",
         }
     }
 }

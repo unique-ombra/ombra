@@ -648,7 +648,7 @@ pub(crate) fn speed_picker(
     if let Some(index) = picker_chip(
         ui,
         PickerChip {
-            caption: "Velocità",
+            caption: "Speed",
             value: speed.unwrap_or(ReplaySpeed::Normal).label(),
             tip: tr!("Playback speed"),
             options: &labels,

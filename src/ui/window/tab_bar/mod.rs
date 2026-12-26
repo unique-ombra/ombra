@@ -200,6 +200,17 @@ struct Look {
     opacity: f32,
 }
 
+/// Custom build: which version this is, at the right end of the strip, where the tabs leave it room.
+fn paint_version(ui: &Ui, strip: Rect, used: f32) {
+    let text = format!("Ombra {}", crate::build_info::VERSION);
+    let ink = theme::text_tertiary();
+    let galley = kit::galley(ui, &text, kit::size::SUBHEADLINE, kit::REGULAR, ink, f32::INFINITY);
+    let left = strip.right() - 12.0 - galley.size().x;
+    if left > used + 16.0 {
+        ui.painter().galley(pos2(left, strip.center().y - galley.size().y / 2.0), galley, ink);
+    }
+}
+
 impl TabBar<'_> {
     pub fn show(&self, ui: &mut Ui) -> TabBarOutput {
         let mut events = Vec::new();
@@ -319,6 +330,7 @@ impl TabBar<'_> {
             fade_edge(&painter, tabs_clip, false);
         }
         paint_outline(&painter, full, tabs_clip, standing);
+        paint_version(ui, strip, strip.left() + plus_left + NEW_BUTTON_WIDTH);
         let new_rect = Rect::from_min_size(
             pos2(strip.left() + plus_left, strip.top() + 5.0),
             vec2(NEW_BUTTON_WIDTH - 4.0, strip.height() - 8.0),

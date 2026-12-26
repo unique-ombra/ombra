@@ -117,8 +117,8 @@ fn checklist(
                 ui.add_space(3.0);
                 ui.horizontal(|ui| {
                     let footer = match list.next() {
-                        Some(item) => format!("Prossimo: {}", item.short),
-                        None => "Pronto per il limit".to_owned(),
+                        Some(item) => format!("Next: {}", item.short),
+                        None => "Ready for the limit".to_owned(),
                     };
                     ui.label(egui::RichText::new(footer).size(10.0).color(MUTED));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

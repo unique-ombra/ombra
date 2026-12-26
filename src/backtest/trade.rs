@@ -48,8 +48,8 @@ impl ExitKind {
             Self::Target => "TP",
             Self::Stop => "SL",
             Self::BreakEven => "BE",
-            Self::ProfitStop => "SL in profitto",
-            Self::Manual => "Chiuso",
+            Self::ProfitStop => "SL in profit",
+            Self::Manual => "Closed",
         }
     }
 }

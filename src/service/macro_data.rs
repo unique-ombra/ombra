@@ -53,11 +53,11 @@ struct Country {
 }
 
 const COUNTRIES: [Country; 6] = [
-    country("USD", "US", "US", "Fed", "USA"),
-    country("EUR", "EU", "XM", "BCE", "euro"),
+    country("USD", "US", "US", "Fed", "US"),
+    country("EUR", "EU", "XM", "ECB", "eurozone"),
     country("GBP", "GB", "GB", "BoE", "UK"),
-    country("JPY", "JP", "JP", "BoJ", "Giappone"),
-    country("CHF", "CH", "CH", "BNS", "Svizzera"),
+    country("JPY", "JP", "JP", "BoJ", "Japan"),
+    country("CHF", "CH", "CH", "SNB", "Swiss"),
     country("AUD", "AU", "AU", "RBA", "Australia"),
 ];
 
@@ -273,9 +273,9 @@ fn next(news: &[News], market: Market, now_ms: i64) -> Option<(String, i64)> {
         .find_map(|item| {
             let country = country_of(&item.cur)?;
             let name = match figure(item)? {
-                Figure::Rate => format!("tasso {}", country.bank),
-                Figure::Inflation => format!("inflazione {}", country.adjective),
-                Figure::Unemployment => format!("disoccupazione {}", country.adjective),
+                Figure::Rate => format!("{} rate", country.bank),
+                Figure::Inflation => format!("{} inflation", country.adjective),
+                Figure::Unemployment => format!("{} unemployment", country.adjective),
             };
             Some((name, item.t))
         })
@@ -557,7 +557,7 @@ fn parse_oecd(text: &str) -> Option<HashMap<String, Dated>> {
     let mut latest: HashMap<String, Dated> = HashMap::new();
     for row in lines.map(fields) {
         let currency = match row.get(area) {
-            Some(&"USA") => "USD",
+            Some(&"US") => "USD",
             Some(&"GBR") => "GBP",
             Some(&"AUS") => "AUD",
             _ => continue,
@@ -680,7 +680,7 @@ mod tests {
         let summary = summarize(&news, None, pair, at("2026-12-25T12:00:00Z")).unwrap();
         assert_eq!(summary.rates, [Some(4.25), Some(1.25)]);
         assert_eq!(summary.inflation, [Some(3.7), Some(2.6)]);
-        let next = ("disoccupazione USA".to_owned(), at("2027-01-08T13:30:00Z"));
+        let next = ("US unemployment".to_owned(), at("2027-01-08T13:30:00Z"));
         assert_eq!(summary.next, Some(next));
     }
 

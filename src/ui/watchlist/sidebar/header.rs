@@ -474,7 +474,7 @@ fn options_menu(
                 kit::MenuRow {
                     icon: Some(Icon::Magnifier),
                     current: state.filter_visible,
-                    ..kit::MenuRow::new("Cerca nella lista")
+                    ..kit::MenuRow::new("Search the list")
                 },
             );
             if find.clicked() {

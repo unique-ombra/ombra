@@ -81,21 +81,21 @@ pub fn editor(ctx: &egui::Context, state: &mut BacktestState) {
                 let width = 520.0 - 48.0;
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                ui.label(kit::text("Strategia", size::TITLE2 + 3.0, SEMIBOLD, theme::text_primary()));
+                ui.label(kit::text("Strategy", size::TITLE2 + 3.0, SEMIBOLD, theme::text_primary()));
                 ui.add_space(4.0);
                 ui.label(kit::text(
-                    "I punti da spuntare. Nel replay, a ogni TP, SL o break-even si apre la \
-                     checklist: spunti i punti rispettati e salvi il trade nel journal.",
+                    "The points to tick. In the replay, every TP, SL or break-even opens the checklist: tick the \
+                     points you respected and save the trade in the journal.",
                     size::CALLOUT,
                     REGULAR,
                     theme::text_secondary(),
                 ));
                 ui.add_space(18.0);
                 let strategy = &mut state.journal.strategy;
-                changed |= kit::field(ui, "strategy_name", "Nome", None, "Prima del limit", &mut strategy.name, false)
+                changed |= kit::field(ui, "strategy_name", "Name", None, "Before the limit", &mut strategy.name, false)
                     .changed();
                 ui.add_space(18.0);
-                kit::field_title(ui, "Punti");
+                kit::field_title(ui, "Points");
                 let mut action = None;
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 420.0).max(200.0))
@@ -124,7 +124,7 @@ pub fn editor(ctx: &egui::Context, state: &mut BacktestState) {
                                                 ui,
                                                 ui.scope_id().with(("strategy_item_title", index)),
                                                 &mut item.title,
-                                                "Punto",
+                                                "Point",
                                                 size::BODY,
                                                 MEDIUM,
                                                 fields,
@@ -137,7 +137,7 @@ pub fn editor(ctx: &egui::Context, state: &mut BacktestState) {
                                                 ui,
                                                 ui.scope_id().with(("strategy_item_detail", index)),
                                                 &mut item.detail,
-                                                "Dettaglio (facoltativo)",
+                                                "Detail (optional)",
                                                 size::CALLOUT,
                                                 REGULAR,
                                                 fields,
@@ -146,21 +146,21 @@ pub fn editor(ctx: &egui::Context, state: &mut BacktestState) {
                                         });
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                                             ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                                            if panel_header::glyph_response(ui, ui.scope_id().with(("strategy_remove", index)), Icon::Trash, false, "Togli questo punto").clicked() {
+                                            if panel_header::glyph_response(ui, ui.scope_id().with(("strategy_remove", index)), Icon::Trash, false, "Remove this point").clicked() {
                                                 action = Some(ItemAction::Remove(index));
                                             }
                                             // A missing arrow keeps its room, so the arrows of
                                             // every point stand in one column.
                                             let glyph = panel_header::CONTROL_HEIGHT + ui.spacing().item_spacing.x;
                                             if index + 1 < count {
-                                                if panel_header::glyph_response(ui, ui.scope_id().with(("strategy_down", index)), Icon::ChevronDown, false, "Sposta giù").clicked() {
+                                                if panel_header::glyph_response(ui, ui.scope_id().with(("strategy_down", index)), Icon::ChevronDown, false, "Move down").clicked() {
                                                     action = Some(ItemAction::Swap(index, index + 1));
                                                 }
                                             } else {
                                                 ui.add_space(glyph);
                                             }
                                             if index > 0 {
-                                                if panel_header::glyph_response(ui, ui.scope_id().with(("strategy_up", index)), Icon::ChevronUp, false, "Sposta su").clicked() {
+                                                if panel_header::glyph_response(ui, ui.scope_id().with(("strategy_up", index)), Icon::ChevronUp, false, "Move up").clicked() {
                                                     action = Some(ItemAction::Swap(index, index - 1));
                                                 }
                                             } else {
@@ -172,7 +172,7 @@ pub fn editor(ctx: &egui::Context, state: &mut BacktestState) {
                         }
                     });
                 ui.add_space(8.0);
-                if kit::push_button(ui, Some(Icon::Plus), "Aggiungi punto", strategy.items.len() < 12).clicked() {
+                if kit::push_button(ui, Some(Icon::Plus), "Add point", strategy.items.len() < 12).clicked() {
                     action = Some(ItemAction::Add);
                 }
                 match action {
@@ -194,7 +194,7 @@ pub fn editor(ctx: &egui::Context, state: &mut BacktestState) {
                 }
                 ui.add_space(18.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if kit::sheet_button(ui, "Fine", true, true).clicked() {
+                    if kit::sheet_button(ui, "Done", true, true).clicked() {
                         done = true;
                     }
                 });

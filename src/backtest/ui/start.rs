@@ -22,7 +22,7 @@ const ROW: f32 = 40.0;
 const LISTED: usize = 3;
 
 const BALANCES: [f64; 7] = [500.0, 1_000.0, 5_000.0, 10_000.0, 25_000.0, 50_000.0, 100_000.0];
-pub const RISK: [(&str, f64); 4] = [("0,25%", 0.25), ("0,5%", 0.5), ("1%", 1.0), ("2%", 2.0)];
+pub const RISK: [(&str, f64); 4] = [("0.25%", 0.25), ("0.5%", 0.5), ("1%", 1.0), ("2%", 2.0)];
 
 /// What is lit.
 #[derive(Clone, Debug, PartialEq)]
@@ -79,13 +79,17 @@ pub struct StartState {
 
 /// The amount in `text`: digits, with the points and spaces people put between them.
 fn amount(text: &str) -> Option<f64> {
-    let whole = text.split(',').next().unwrap_or_default();
-    let digits: String = whole.chars().filter(|c| !matches!(c, '.' | ' ' | '\'' | '€' | '$')).collect();
+    // Cents after a point or a comma, which three digits after one are not: `10,000` and `10.000`.
+    let whole = match text.trim().rsplit_once(['.', ',']) {
+        Some((whole, cents)) if cents.len() < 3 => whole,
+        _ => text,
+    };
+    let digits: String = whole.chars().filter(|c| !matches!(c, '.' | ',' | ' ' | '\'' | '€' | '$')).collect();
     digits.parse::<u64>().ok().map(|value| value as f64).filter(|value| (1.0..=MOST).contains(value))
 }
 
 fn plain(value: f64) -> String {
-    widgets::money_text(value, false).trim_end_matches(" $").to_owned()
+    widgets::money_text(value, false).trim_start_matches('$').to_owned()
 }
 
 impl StartState {
@@ -210,7 +214,7 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
         |run| {
             (
                 custom::shown(&run.symbol),
-                format!("dal {}", crate::backtest::session::local_text(run.start_ms)),
+                format!("from {}", crate::backtest::session::local_text(run.start_ms)),
             )
         },
     );
@@ -229,7 +233,7 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
             ui.add_space(16.0);
             let width = ui.available_width();
             let page = Page::ALL.iter().position(|page| *page == start.page).unwrap_or(0);
-            if let Some(index) = widgets::segmented(ui, &["Broker", FIRM, "Con un amico"], page, width)
+            if let Some(index) = widgets::segmented(ui, &["Broker", FIRM, "With a friend"], page, width)
                 && index != page
             {
                 start.turn(Page::ALL[index]);
@@ -251,7 +255,7 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
             });
         // Always in view, however long the page is.
         sheet::inset(ui, |ui| {
-            section(ui, "Rischio", "per trade, sul saldo al momento dell'entrata");
+            section(ui, "Risk", "per trade, on the balance at entry");
             let width = ui.available_width();
             let labels = RISK.map(|(label, _)| label);
             let lit = RISK
@@ -263,11 +267,11 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
         });
         let choice = start.choice();
         sheet::footer(ui, |ui| {
-            let pressed = widgets::ink_button(ui, "Inizia", choice.is_some()).clicked();
+            let pressed = widgets::ink_button(ui, "Start", choice.is_some()).clicked();
             if (pressed || entered) && choice.is_some() {
                 chosen = choice;
             }
-            cancelled = widgets::line_button(ui, None, "Annulla", true).clicked();
+            cancelled = widgets::line_button(ui, None, "Cancel", true).clicked();
         });
     });
     if let Some(risk) = risk {
@@ -297,7 +301,7 @@ fn section(ui: &mut Ui, title: &str, note: &str) {
 }
 
 fn broker_page(ui: &mut Ui, start: &mut StartState) {
-    section(ui, "Saldo iniziale", "nessuna regola");
+    section(ui, "Starting balance", "no rules");
     let lit = match start.pick {
         Pick::Broker(value) => Lit::Value(value),
         Pick::BrokerTyped => Lit::Typed,
@@ -312,7 +316,7 @@ fn broker_page(ui: &mut Ui, start: &mut StartState) {
 
 fn prop_page(ui: &mut Ui, start: &mut StartState, put_away: &mut Option<u64>) {
     if !start.going.is_empty() {
-        section(ui, "Continua", "le sfide in corso");
+        section(ui, "Continue", "challenges under way");
         for (index, going) in start.going.iter().enumerate() {
             if index > 0 {
                 ui.add_space(GAP);
@@ -326,12 +330,12 @@ fn prop_page(ui: &mut Ui, start: &mut StartState, put_away: &mut Option<u64>) {
             }
         }
     }
-    section(ui, "Nuova sfida", "Standard in 2 fasi");
+    section(ui, "New challenge", "2-phase Standard");
     let width = (ui.available_width() - GAP * 3.0) / 4.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
         for size in SIZES {
-            if tile(ui, width, &format!("{} $", plain(size)), start.pick == Pick::NewChallenge(size)).clicked() {
+            if tile(ui, width, &format!("${}", plain(size)), start.pick == Pick::NewChallenge(size)).clicked() {
                 start.pick = Pick::NewChallenge(size);
             }
         }
@@ -341,13 +345,13 @@ fn prop_page(ui: &mut Ui, start: &mut StartState, put_away: &mut Option<u64>) {
     let y = rect.center().y;
     let whole = |share: f64| format!("{:.0}%", share * 100.0);
     let line = format!(
-        "Obiettivo {}, perdita al giorno {}, massima {}",
+        "Target {}, daily loss {}, max loss {}",
         Phase::One.target().map_or_else(|| "—".to_owned(), whole),
         whole(DAILY_LOSS),
         whole(MAX_LOSS),
     );
     widgets::paint_text(ui, pos2(rect.left(), y), Align2::LEFT_CENTER, &line, size::BODY, REGULAR, theme::text_secondary());
-    let word = if start.rules { "Nascondi" } else { "Regole" };
+    let word = if start.rules { "Hide" } else { "Rules" };
     let link = widgets::paint_text(ui, pos2(rect.right(), y), Align2::RIGHT_CENTER, word, size::BODY, REGULAR, theme::text_secondary());
     ui.painter().hline(link.x_range(), link.bottom(), Stroke::new(1.0, theme::text_tertiary()));
     let response = ui.interact(link.expand(4.0), ui.scope_id().with("rules"), Sense::click());
@@ -368,14 +372,16 @@ fn friend_page(ui: &mut Ui, start: &mut StartState) {
     widgets::wrapped(
         ui,
         kit::text(
-            "Ognuno fa il suo backtest sul suo computer. Solo il saldo è in comune: ogni trade chiuso da uno muove il saldo di tutti e due.",
+            "You each backtest on your own computer. The balance is shared: every trade one of you closes \
+                     moves it for both. While one is in a trade, the other sees the pair, long or short, the risk \
+                     and how it stands.",
             size::CALLOUT,
             REGULAR,
             theme::text_secondary(),
         ),
     );
     if let Some(room) = start.room.clone() {
-        section(ui, "Continua", "la stanza dell'ultima volta");
+        section(ui, "Continue", "the room you used last time");
         let lit = start.pick == Pick::Room(room.clone());
         let (rect, response) = plate(ui, ui.available_width(), ROW, lit);
         widgets::paint_text(ui, pos2(rect.left() + 14.0, rect.center().y), Align2::LEFT_CENTER, &room, size::BODY, MEDIUM, theme::text_primary());
@@ -384,7 +390,7 @@ fn friend_page(ui: &mut Ui, start: &mut StartState) {
         }
     }
 
-    section(ui, "Crea una stanza", "scegli il saldo e manda il codice");
+    section(ui, "Create a room", "choose the balance and send the code");
     let lit = match start.pick {
         Pick::NewRoom(value) => Lit::Value(value),
         Pick::NewRoomTyped => Lit::Typed,
@@ -401,7 +407,7 @@ fn friend_page(ui: &mut Ui, start: &mut StartState) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
             ui.label(kit::text(&text, size::TITLE2, SEMIBOLD, theme::text_primary()));
-            let label = if start.copied { "Copiato" } else { "Copia codice" };
+            let label = if start.copied { "Copied" } else { "Copy code" };
             if widgets::flat_button(ui, label, None, true, None).clicked() {
                 ui.ctx().copy_text(text.clone());
                 start.copied = true;
@@ -409,7 +415,7 @@ fn friend_page(ui: &mut Ui, start: &mut StartState) {
         });
     }
 
-    section(ui, "Entra con un codice", "quello che ti ha mandato il tuo amico");
+    section(ui, "Join with a code", "the one your friend sent you");
     let id = ui.scope_id().with("code");
     let focused = ui.memory(|memory| memory.has_focus(id));
     let mut edit = None;
@@ -426,8 +432,8 @@ fn friend_page(ui: &mut Ui, start: &mut StartState) {
     }
     if start.pick == Pick::Join && !start.code.trim().is_empty() {
         match Code::parse(&start.code) {
-            Some(code) => kit::field_hint(ui, &format!("Saldo iniziale {}", widgets::money_text(code.start(), false))),
-            None => kit::field_hint(ui, "Il codice non è completo o ha un errore: copialo e incollalo tutto."),
+            Some(code) => kit::field_hint(ui, &format!("Starting balance {}", widgets::money_text(code.start(), false))),
+            None => kit::field_hint(ui, "The code is incomplete or has a mistake: copy and paste all of it."),
         }
     }
 }
@@ -447,7 +453,7 @@ fn balances(ui: &mut Ui, lit: Lit, typed: &mut String) -> Option<Lit> {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             for value in values {
-                if tile(ui, width, &format!("{} $", plain(*value)), lit == Lit::Value(*value)).clicked() {
+                if tile(ui, width, &format!("${}", plain(*value)), lit == Lit::Value(*value)).clicked() {
                     picked = Some(Lit::Value(*value));
                 }
             }
@@ -460,7 +466,7 @@ fn balances(ui: &mut Ui, lit: Lit, typed: &mut String) -> Option<Lit> {
                         .layout(egui::Layout::left_to_right(egui::Align::Center)),
                 );
                 let room = inside.available_width();
-                let edit = kit::plain_field(&mut inside, id, typed, "Altro saldo", size::BODY, MEDIUM, room);
+                let edit = kit::plain_field(&mut inside, id, typed, "Other balance", size::BODY, MEDIUM, room);
                 if response.clicked() {
                     edit.request_focus();
                 }
@@ -474,7 +480,7 @@ fn balances(ui: &mut Ui, lit: Lit, typed: &mut String) -> Option<Lit> {
         }
     }
     if lit == Lit::Typed && !typed.trim().is_empty() && amount(typed).is_none() {
-        kit::field_hint(ui, "Scrivi un importo intero, da 1 a 10.000.000.");
+        kit::field_hint(ui, "Type a whole amount, from 1 to 10,000,000.");
     }
     picked
 }
@@ -505,11 +511,11 @@ fn tile(ui: &mut Ui, width: f32, label: &str, lit: bool) -> Response {
 fn going_row(ui: &mut Ui, going: &Going, lit: bool) -> (Response, bool) {
     let (rect, response) = plate(ui, ui.available_width(), ROW, lit);
     let middle = rect.center().y;
-    widgets::paint_text(ui, pos2(rect.left() + 14.0, middle), Align2::LEFT_CENTER, &format!("Continua {}", going.name), size::BODY, MEDIUM, theme::text_primary());
+    widgets::paint_text(ui, pos2(rect.left() + 14.0, middle), Align2::LEFT_CENTER, &format!("Continue {}", going.name), size::BODY, MEDIUM, theme::text_primary());
     let close = egui::Rect::from_center_size(pos2(rect.right() - 20.0, middle), vec2(24.0, 24.0));
     let removed = ui
         .interact(close, kit::child_button_id(response.id, "away"), Sense::click())
-        .on_hover_text("Togli la sfida da questo elenco. I suoi trade restano nelle statistiche.");
+        .on_hover_text("Remove the challenge from this list. Its trades stay in the statistics.");
     crate::ui::icons::paint(
         ui.painter(),
         egui::Rect::from_center_size(close.center(), vec2(10.0, 10.0)),

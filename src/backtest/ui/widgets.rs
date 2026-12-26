@@ -2,7 +2,7 @@
 //! the app's theme; colour only for data (green and red for results, one per session).
 
 use crate::backtest::session::Session;
-use crate::backtest::stats::italian;
+use crate::backtest::stats::typeset;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
@@ -44,13 +44,13 @@ pub fn session_color(session: Session) -> Color32 {
 
 pub fn r_text(r: f64) -> String {
     if r.abs() < 0.005 {
-        "0,00R".to_owned()
+        "0.00R".to_owned()
     } else {
-        italian(format!("{r:+.2}R"))
+        typeset(format!("{r:+.2}R"))
     }
 }
 
-/// Custom build: an amount of the simulated account, signed, with thousands: `+1.234 $`.
+/// Custom build: an amount of the simulated account, signed, with thousands: `+$1,234`.
 /// Under a thousand the cents show too, where there are any: a small account moves by them.
 pub fn money_text(value: f64, signed: bool) -> String {
     let cents = (value.abs() * 100.0).round() as i64;
@@ -62,14 +62,14 @@ pub fn money_text(value: f64, signed: bool) -> String {
         } else {
             ""
         };
-        return format!("{sign}{},{:02} $", cents / 100, cents % 100);
+        return format!("{sign}${}.{:02}", cents / 100, cents % 100);
     }
     let rounded = value.round();
     let digits = format!("{}", rounded.abs() as i64);
     let mut grouped = String::new();
     for (index, digit) in digits.chars().enumerate() {
         if index > 0 && (digits.len() - index) % 3 == 0 {
-            grouped.push('.');
+            grouped.push(',');
         }
         grouped.push(digit);
     }
@@ -80,10 +80,10 @@ pub fn money_text(value: f64, signed: bool) -> String {
     } else {
         ""
     };
-    format!("{sign}{grouped} $")
+    format!("{sign}${grouped}")
 }
 
-/// [`money_text`] to the cent whatever its size: `+1.234,50 $`.
+/// [`money_text`] to the cent whatever its size: `+$1,234.50`.
 pub fn money_exact(value: f64, signed: bool) -> String {
     let cents = (value.abs() * 100.0).round() as i64;
     let whole = money_text((cents / 100) as f64, false);
@@ -93,10 +93,10 @@ pub fn money_exact(value: f64, signed: bool) -> String {
         _ if signed => "+",
         _ => "",
     };
-    format!("{sign}{},{:02} $", whole.trim_end_matches(" $"), cents % 100)
+    format!("{sign}{whole}.{:02}", cents % 100)
 }
 
-/// A signed % with a comma, beside [`money_exact`].
+/// A signed %, beside [`money_exact`].
 pub fn percent_exact(value: f64) -> String {
     signed_percent(value)
 }
@@ -121,9 +121,9 @@ pub fn percent_text(fraction: Option<f64>) -> String {
 
 pub fn signed_percent(value: f64) -> String {
     if value.abs() < 0.005 {
-        "0,00%".to_owned()
+        "0.00%".to_owned()
     } else {
-        italian(format!("{value:+.2}%"))
+        typeset(format!("{value:+.2}%"))
     }
 }
 
@@ -131,7 +131,7 @@ pub fn pf_text(pf: Option<f64>) -> String {
     match pf {
         None => "—".to_owned(),
         Some(pf) if pf.is_infinite() => "∞".to_owned(),
-        Some(pf) => italian(format!("{pf:.2}")),
+        Some(pf) => typeset(format!("{pf:.2}")),
     }
 }
 
@@ -139,7 +139,7 @@ pub fn pips_text(pips: f64) -> String {
     if pips.abs() < 0.05 {
         "0".to_owned()
     } else {
-        italian(format!("{pips:+.1}"))
+        typeset(format!("{pips:+.1}"))
     }
 }
 
@@ -150,7 +150,7 @@ pub fn duration_text(ms: i64) -> String {
     } else if minutes < 60 * 48 {
         format!("{}h {:02}m", minutes / 60, minutes % 60)
     } else {
-        format!("{}g {}h", minutes / 1440, (minutes % 1440) / 60)
+        format!("{}d {}h", minutes / 1440, (minutes % 1440) / 60)
     }
 }
 
@@ -445,10 +445,10 @@ pub fn equity_chart(ui: &mut Ui, size: Vec2, points: &[(f64, f64)]) {
         painter.circle_filled(at, 4.0, theme::text_primary());
         let (equity, drawdown) = points[index];
         let text = if index == 0 {
-            "Inizio".to_owned()
+            "Start".to_owned()
         } else {
             format!(
-                "Trade {index}: {}, {} dal punto più alto",
+                "Trade {index}: {}, {} from the highest point",
                 r_text(equity),
                 r_text(-drawdown)
             )
@@ -616,15 +616,15 @@ pub fn meter(ui: &Ui, rect: Rect, fraction: f64, color: Color32) {
 mod tests {
     #[test]
     fn money_reads_with_thousands_and_a_sign() {
-        assert_eq!(super::money_text(1234.4, true), "+1.234 $");
-        assert_eq!(super::money_text(-250.0, true), "−250 $");
-        assert_eq!(super::money_text(10_000.0, false), "10.000 $");
-        assert_eq!(super::money_text(0.2, true), "+0,20 $");
-        assert_eq!(super::money_text(-0.001, true), "0 $");
-        assert_eq!(super::money_text(-7.456, true), "−7,46 $");
-        assert_eq!(super::money_text(999.999, false), "1.000 $");
-        assert_eq!(super::money_exact(50_420.0, false), "50.420,00 $");
-        assert_eq!(super::money_exact(-1_234.567, true), "−1.234,57 $");
-        assert_eq!(super::money_exact(-0.001, true), "0,00 $");
+        assert_eq!(super::money_text(1234.4, true), "+$1,234");
+        assert_eq!(super::money_text(-250.0, true), "−$250");
+        assert_eq!(super::money_text(10_000.0, false), "$10,000");
+        assert_eq!(super::money_text(0.2, true), "+$0.20");
+        assert_eq!(super::money_text(-0.001, true), "$0");
+        assert_eq!(super::money_text(-7.456, true), "−$7.46");
+        assert_eq!(super::money_text(999.999, false), "$1,000");
+        assert_eq!(super::money_exact(50_420.0, false), "$50,420.00");
+        assert_eq!(super::money_exact(-1_234.567, true), "−$1,234.57");
+        assert_eq!(super::money_exact(-0.001, true), "$0.00");
     }
 }

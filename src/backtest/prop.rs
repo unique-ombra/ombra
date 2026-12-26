@@ -54,8 +54,8 @@ impl Phase {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::One => "Fase 1",
-            Self::Two => "Fase 2",
+            Self::One => "Phase 1",
+            Self::Two => "Phase 2",
             Self::Funded => "Funded",
         }
     }
@@ -125,8 +125,8 @@ pub enum Rule {
 impl Rule {
     pub fn label(self) -> &'static str {
         match self {
-            Self::DailyLoss => "Perdita giornaliera",
-            Self::MaxLoss => "Perdita massima",
+            Self::DailyLoss => "Daily loss",
+            Self::MaxLoss => "Max loss",
             Self::GoatGuard => "Goat Guard",
         }
     }

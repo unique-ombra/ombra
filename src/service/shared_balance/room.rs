@@ -71,7 +71,7 @@ fn check(letters: &str, start: u64) -> char {
 
 /// What one person tells the others: their whole share of the balance each time, so a message lost
 /// is made good by the next, and an old one never undoes a newer.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Share {
     pub from: u64,
     /// Grows with every change.
@@ -79,7 +79,34 @@ pub struct Share {
     /// What their closed trades made or lost.
     pub net: f64,
     pub trades: u32,
+    /// The trades they are in now; `None` from an app that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Vec<Open>>,
 }
+
+/// A trade someone in the room is in.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Open {
+    pub symbol: String,
+    pub long: bool,
+    pub entry: f64,
+    /// What it loses at the stop it was entered with, in money.
+    pub risk: f64,
+    /// What it stands at now, in R and in money.
+    pub r: f64,
+    pub worth: f64,
+}
+
+impl Open {
+    /// Whether `other` is this trade, however it stands.
+    pub fn is_same(&self, other: &Self) -> bool {
+        (&self.symbol, self.long, self.entry) == (&other.symbol, other.long, other.entry)
+    }
+}
+
+/// The most trades told, and the longest name of a market.
+pub const MOST_OPEN: usize = 6;
+const LONGEST_SYMBOL: usize = 40;
 
 /// The topic and the key of a room.
 pub struct Keys {
@@ -139,7 +166,16 @@ impl Keys {
                 &mut sealed,
             )
             .ok()?;
-        serde_json::from_slice::<Share>(plain).ok().filter(|share| share.net.abs() <= MOST * 1_000.0)
+        let share = serde_json::from_slice::<Share>(plain).ok()?;
+        let sane = |value: f64| value.abs() <= MOST * 1_000.0;
+        let open = share.open.as_deref().unwrap_or_default();
+        (sane(share.net)
+            && open.len() <= MOST_OPEN
+            && open.iter().all(|trade| {
+                trade.symbol.len() <= LONGEST_SYMBOL
+                    && [trade.entry, trade.risk, trade.r, trade.worth].into_iter().all(sane)
+            }))
+        .then_some(share)
     }
 }
 
@@ -166,7 +202,15 @@ mod tests {
     #[test]
     fn only_the_same_room_reads_a_message() {
         let code = Code::new(5_000.0);
-        let share = Share { from: 7, seq: 3, net: -120.5, trades: 4 };
+        let trade = Open {
+            symbol: "GOLD_PRO".to_owned(),
+            long: true,
+            entry: 3_636.24,
+            risk: 500.0,
+            r: 0.85,
+            worth: 425.0,
+        };
+        let share = Share { from: 7, seq: 3, net: -120.5, trades: 4, open: Some(vec![trade.clone()]) };
         let sealed = Keys::of(&code).seal(&share);
         assert_eq!(Keys::of(&code).open(&sealed), Some(share));
         assert_eq!(Keys::of(&Code::new(5_000.0)).open(&sealed), None);
@@ -174,5 +218,11 @@ mod tests {
         let mut changed = sealed;
         *changed.last_mut().unwrap() ^= 1;
         assert_eq!(Keys::of(&code).open(&changed), None);
+        // More than a person can be in is not believed.
+        let many = Share { open: Some(vec![trade; MOST_OPEN + 1]), ..Share::default() };
+        assert_eq!(Keys::of(&code).open(&Keys::of(&code).seal(&many)), None);
+        // An app from before says nothing of its trades, and is still understood.
+        let old: Share = serde_json::from_str(r#"{"from":7,"seq":3,"net":1.0,"trades":4}"#).unwrap();
+        assert_eq!((old.trades, old.open), (4, None));
     }
 }

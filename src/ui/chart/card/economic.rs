@@ -407,9 +407,9 @@ pub(super) fn pointer(
         ui.spacing_mut().item_spacing.y = 2.0;
         if count > 4 {
             let hint = if interactive {
-                format!("{count} notizie · scorri per vederle tutte")
+                format!("{count} news · scroll to see them all")
             } else {
-                format!("{count} notizie · clicca la bandierina per scorrerle")
+                format!("{count} news · click the flag to scroll")
             };
             ui.label(RichText::new(hint).size(10.5).color(theme::text_secondary()));
             ui.add_space(4.0);
@@ -497,9 +497,9 @@ fn news_body(ui: &mut egui::Ui, news: &News, now: i64) {
     };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 18.0;
-        value(ui, "Attuale", &shown_actual, actual);
-        value(ui, "Previsto", &news.f, theme::text_primary());
-        value(ui, "Precedente", &news.p, theme::text_primary());
+        value(ui, "Actual", &shown_actual, actual);
+        value(ui, "Forecast", &news.f, theme::text_primary());
+        value(ui, "Previous", &news.p, theme::text_primary());
     });
 }
 
@@ -511,26 +511,26 @@ fn when(news: &News, now: i64) -> String {
     let minutes = local.rem_euclid(86_400_000) / 60_000;
     let (year, month, day) = civil(days);
     let _ = year;
-    const WEEKDAYS: [&str; 7] = ["gio", "ven", "sab", "dom", "lun", "mar", "mer"];
+    const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
     const MONTHS: [&str; 12] = [
-        "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic",
+        "Jan", "Feb", "Tue", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
     let weekday = WEEKDAYS[days.rem_euclid(7) as usize];
     let date = format!("{weekday} {day} {}", MONTHS[(month - 1) as usize]);
     let time = match news.mode {
-        1 => "tutto il giorno".to_owned(),
-        2 | 3 => format!("{:02}:{:02} (indicativo)", minutes / 60, minutes % 60),
+        1 => "all day".to_owned(),
+        2 | 3 => format!("{:02}:{:02} (tentative)", minutes / 60, minutes % 60),
         _ => format!("{:02}:{:02}", minutes / 60, minutes % 60),
     };
     let left = news.t - now;
     let relative = if left > 0 {
         let minutes = (left + 59_999) / 60_000;
         if minutes < 60 {
-            format!(" · tra {minutes} min")
+            format!(" · in {minutes} min")
         } else if minutes < 48 * 60 {
-            format!(" · tra {} h {} min", minutes / 60, minutes % 60)
+            format!(" · in {} h {} min", minutes / 60, minutes % 60)
         } else {
-            format!(" · tra {} giorni", minutes / (24 * 60))
+            format!(" · in {} days", minutes / (24 * 60))
         }
     } else {
         String::new()

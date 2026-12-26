@@ -28,21 +28,21 @@ pub struct Insight {
 }
 
 const DAYS: [&str; 7] = [
-    "il lunedì",
-    "il martedì",
-    "il mercoledì",
-    "il giovedì",
-    "il venerdì",
-    "il sabato",
-    "la domenica",
+    "on Mondays",
+    "on Tuesdays",
+    "on Wednesdays",
+    "on Thursdays",
+    "on Fridays",
+    "on Saturdays",
+    "on Sundays",
 ];
 
 fn session_phrase(session: Session) -> &'static str {
     match session {
         Session::Asia => "in Asia",
-        Session::London => "a Londra",
-        Session::NewYork => "a New York",
-        Session::Off => "fuori sessione",
+        Session::London => "in London",
+        Session::NewYork => "in New York",
+        Session::Off => "outside the sessions",
     }
 }
 
@@ -51,14 +51,14 @@ fn pct(value: Option<f64>) -> String {
 }
 
 fn r(value: f64) -> String {
-    stats::italian(format!("{value:+.1}R"))
+    stats::typeset(format!("{value:+.1}R"))
 }
 
 /// One slice of the trades (a session, a day...) and the words for it.
 struct Slice<'a> {
-    /// "in Asia", "il lunedì", "sugli Short".
+    /// "in Asia", "on Mondays", "on shorts".
     phrase: String,
-    /// "Asia", "Lunedì", "Short": for the title.
+    /// "Asia", "Mondays", "shorts": for the title.
     name: String,
     members: Vec<&'a TradeRecord>,
 }
@@ -84,25 +84,25 @@ fn slices<'a>(trades: &[&'a TradeRecord]) -> Vec<Slice<'a>> {
     }
     for hour in 0..24 {
         out.push(Slice {
-            phrase: format!("alle {hour:02}:00"),
-            name: format!("le {hour:02}:00"),
+            phrase: format!("at {hour:02}:00"),
+            name: format!("{hour:02}:00"),
             members: pick(&|trade| local_hour_and_weekday(trade.entry_ms).0 == hour),
         });
     }
     // Only trades whose calendar was looked in: one closed with no MetaTrader running says nothing.
     out.push(Slice {
-        phrase: "vicino alle news".to_owned(),
-        name: "vicino alle news".to_owned(),
+        phrase: "near news".to_owned(),
+        name: "near news".to_owned(),
         members: pick(&|trade| trade.news.as_ref().is_some_and(|news| !news.is_empty())),
     });
     out.push(Slice {
-        phrase: "lontano dalle news".to_owned(),
-        name: "lontano dalle news".to_owned(),
+        phrase: "away from news".to_owned(),
+        name: "away from news".to_owned(),
         members: pick(&|trade| trade.news.as_ref().is_some_and(Vec::is_empty)),
     });
     for (side, phrase, name) in [
-        (Side::Long, "sui Long", "i Long"),
-        (Side::Short, "sugli Short", "gli Short"),
+        (Side::Long, "on longs", "longs"),
+        (Side::Short, "on shorts", "shorts"),
     ] {
         out.push(Slice {
             phrase: phrase.to_owned(),
@@ -119,7 +119,7 @@ fn slices<'a>(trades: &[&'a TradeRecord]) -> Vec<Slice<'a>> {
     if symbols.len() > 1 {
         for symbol in symbols {
             out.push(Slice {
-                phrase: format!("su {symbol}"),
+                phrase: format!("on {symbol}"),
                 name: symbol.to_owned(),
                 members: pick(&|trade| trade.symbol == symbol),
             });
@@ -172,9 +172,9 @@ pub fn insights(trades: &[&TradeRecord], risk_percent: f64) -> Vec<Insight> {
     if n < 20 {
         out.push(Insight {
             tone: Tone::Info,
-            title: format!("Pochi trade ({n})"),
-            detail: "Con meno di 20–30 operazioni i numeri cambiano molto da un trade all'altro: \
-                     prendi i consigli come indicazioni, non come regole."
+            title: format!("Few trades ({n})"),
+            detail: "With fewer than 20–30 trades the numbers change a lot from one trade to the next: take the \
+                     advice as hints, not rules."
                 .to_owned(),
             weight: 0.0,
         });
@@ -197,10 +197,10 @@ pub fn insights(trades: &[&TradeRecord], risk_percent: f64) -> Vec<Insight> {
     {
         out.push(Insight {
             tone: Tone::Good,
-            title: "La strategia è in profitto".to_owned(),
+            title: "The strategy is profitable".to_owned(),
             detail: format!(
-                "Profit factor {} su {n} trade, {} netti: ogni trade rende in media {}.",
-                if pf.is_infinite() { "∞".to_owned() } else { stats::italian(format!("{pf:.2}")) },
+                "Profit factor {} over {n} trades, {} net: each trade makes {} on average.",
+                if pf.is_infinite() { "∞".to_owned() } else { stats::typeset(format!("{pf:.2}")) },
                 r(overall.net_r),
                 r(overall.expectancy.unwrap_or(0.0))
             ),
@@ -236,10 +236,10 @@ fn checklist(trades: &[&TradeRecord], risk_percent: f64, out: &mut Vec<Insight>)
     if gap > 0.1 {
         out.push(Insight {
             tone: Tone::Warning,
-            title: "Salti la checklist e perdi".to_owned(),
+            title: "You skip the checklist and lose".to_owned(),
             detail: format!(
-                "Con la checklist completa: winrate {} su {} trade, {} netti. Senza: {} su {} \
-                 trade, {} netti. Aspetta tutti i punti prima del limit.",
+                "With the full checklist: win rate {} over {} trades, {} net. Without: {} over {} trades, {} \
+                     net. Wait for every point before the limit.",
                 pct(Some(with)),
                 complete.trades,
                 r(complete.net_r),
@@ -252,10 +252,10 @@ fn checklist(trades: &[&TradeRecord], risk_percent: f64, out: &mut Vec<Insight>)
     } else if gap < -0.1 {
         out.push(Insight {
             tone: Tone::Info,
-            title: "La checklist non fa ancora differenza".to_owned(),
+            title: "The checklist makes no difference yet".to_owned(),
             detail: format!(
-                "Con tutti i punti: winrate {} ({} trade); senza: {} ({} trade). Rileggi i \
-                 punti: forse uno ti fa entrare tardi.",
+                "With every point: win rate {} ({} trades); without: {} ({} trades). Read the points again: one \
+                     may be getting you in late.",
                 pct(Some(with)),
                 complete.trades,
                 pct(Some(without)),
@@ -300,11 +300,10 @@ fn weak_and_strong(
                 .count();
             weak.push((uids(&slice.members), Insight {
                 tone: Tone::Warning,
-                title: format!("Stai sbagliando {}", slice.phrase),
+                title: format!("You are losing {}", slice.phrase),
                 detail: format!(
-                    "{stops} stop su {count} trade {}: winrate {} contro il {} del resto, {} netti. \
-                     Senza questi trade il totale sarebbe {} invece di {}. \
-                     Valuta di non operare {} o di ridurre il rischio lì.",
+                    "{stops} stops in {count} trades {}: win rate {} against {} for the rest, {} net. Without these \
+                     trades the total would be {} instead of {}. Consider not trading {}, or risking less there.",
                     slice.phrase,
                     pct(here.win_rate),
                     pct(others.win_rate),
@@ -318,14 +317,14 @@ fn weak_and_strong(
         } else if here.net_r > 0.0 && rate >= overall_rate + 0.1 && count >= least {
             strong.push((uids(&slice.members), Insight {
                 tone: Tone::Good,
-                title: format!("Punto forte: {}", slice.name),
+                title: format!("Strong point: {}", slice.name),
                 detail: format!(
-                    "{} rendi meglio: winrate {} su {count} trade, {} netti (PF {}). È qui che sta il tuo vantaggio.",
+                    "{} you do better: win rate {} over {count} trades, {} net (PF {}). This is where your edge is.",
                     capitalized(&slice.phrase),
                     pct(here.win_rate),
                     r(here.net_r),
                     here.profit_factor.map_or("—".to_owned(), |pf| {
-                        if pf.is_infinite() { "∞".to_owned() } else { stats::italian(format!("{pf:.2}")) }
+                        if pf.is_infinite() { "∞".to_owned() } else { stats::typeset(format!("{pf:.2}")) }
                     })
                 ),
                 weight: here.net_r,
@@ -379,10 +378,10 @@ fn given_back(trades: &[&TradeRecord], out: &mut Vec<Insight>) {
         let saved: f64 = given.iter().map(|trade| -trade.r).sum();
         out.push(Insight {
             tone: Tone::Warning,
-            title: "Trade in profitto finiti in stop".to_owned(),
+            title: "Winning trades that ended at the stop".to_owned(),
             detail: format!(
-                "{} dei {} trade persi erano arrivati almeno a +1R prima di tornare allo stop. \
-                 Con lo stop all'entry a +1R (break-even, nel pannello) avresti salvato circa {}.",
+                "{} of {} losing trades had reached at least +1R before coming back to the stop. Moving the stop \
+                     to the entry at +1R (break-even) would have saved about {}.",
                 given.len(),
                 losses.len(),
                 r(saved)
@@ -410,10 +409,10 @@ fn after_a_loss(trades: &[&TradeRecord], overall: &Summary, risk_percent: f64, o
     if rate + 0.15 <= overall_rate && here.net_r < 0.0 {
         out.push(Insight {
             tone: Tone::Warning,
-            title: "Dopo uno stop sbagli di più".to_owned(),
+            title: "You do worse after a stop".to_owned(),
             detail: format!(
-                "Il trade subito dopo una perdita ha winrate {} ({} trade, {}) contro il {} in generale. \
-                 Dopo uno stop fermati qualche candela e rientra solo su un setup pulito.",
+                "The trade right after a loss has a win rate of {} ({} trades, {}) against {} overall. After a \
+                     stop, wait a few candles and enter again only on a clean setup.",
                 pct(here.win_rate),
                 after.len(),
                 r(here.net_r),
@@ -428,9 +427,9 @@ fn streaks(overall: &Summary, out: &mut Vec<Insight>) {
     if overall.longest_loss_streak >= 5 {
         out.push(Insight {
             tone: Tone::Warning,
-            title: format!("{} stop di fila", overall.longest_loss_streak),
-            detail: "Una serie così lunga pesa sul conto e sulla testa: datti una regola, per \
-                     esempio stop alla giornata dopo 3 perdite consecutive."
+            title: format!("{} stops in a row", overall.longest_loss_streak),
+            detail: "A run this long weighs on the account and on your head: set yourself a rule, such as ending the \
+                     day after 3 losses in a row."
                 .to_owned(),
             weight: overall.longest_loss_streak as f64 * 0.5,
         });
@@ -463,9 +462,9 @@ fn too_many_a_day(trades: &[&TradeRecord], risk_percent: f64, out: &mut Vec<Insi
     if here.net_r < 0.0 {
         out.push(Insight {
             tone: Tone::Warning,
-            title: "Troppi trade nella stessa giornata".to_owned(),
+            title: "Too many trades in one day".to_owned(),
             detail: format!(
-                "Dal 4° trade del giorno in poi: {} trade, winrate {}, {}. Prova a fermarti a 3 operazioni al giorno.",
+                "From the 4th trade of the day on: {} trades, win rate {}, {}. Try stopping at 3 trades a day.",
                 extra.len(),
                 pct(here.win_rate),
                 r(here.net_r)
@@ -487,10 +486,10 @@ fn reward_to_risk(overall: &Summary, n: usize, out: &mut Vec<Insight>) {
     if rate < needed {
         out.push(Insight {
             tone: Tone::Warning,
-            title: "Winrate troppo basso per il tuo R:R".to_owned(),
+            title: "Win rate too low for your R:R".to_owned(),
             detail: format!(
-                "Con un R:R medio di 1:{rr:.2} serve un winrate sopra il {:.0}% per guadagnare; il tuo è {}. \
-                 Allarga i target o scegli entrate più selettive.",
+                "With an average R:R of 1:{rr:.2} it takes a win rate above {:.0}% to make money; yours is {}. \
+                     Widen the targets or be pickier with entries.",
                 needed * 100.0,
                 pct(overall.win_rate)
             ),
@@ -499,9 +498,10 @@ fn reward_to_risk(overall: &Summary, n: usize, out: &mut Vec<Insight>) {
     } else if rr < 1.0 {
         out.push(Insight {
             tone: Tone::Info,
-            title: "R:R sotto 1".to_owned(),
+            title: "R:R below 1".to_owned(),
             detail: format!(
-                "Rischi in media più di quanto punti a guadagnare (1:{rr:.2}): regge solo finché il winrate resta sopra il {:.0}%.",
+                "On average you risk more than you aim to make (1:{rr:.2}): it only holds while the win rate \
+                     stays above {:.0}%.",
                 needed * 100.0
             ),
             weight: 0.0,
@@ -523,10 +523,10 @@ fn holding_losers(trades: &[&TradeRecord], out: &mut Vec<Insight>) {
     {
         out.push(Insight {
             tone: Tone::Info,
-            title: "Le perdite durano più delle vincite".to_owned(),
+            title: "Losses last longer than wins".to_owned(),
             detail: format!(
-                "Un trade perso resta aperto in media {:.1} volte più di uno vinto: se dopo un po' \
-                 il prezzo non va nella tua direzione, l'idea probabilmente è sbagliata.",
+                "A losing trade stays open {:.1} times longer than a winning one on average: if price does not \
+                     go your way after a while, the idea is probably wrong.",
                 losses / wins.max(1.0)
             ),
             weight: 0.0,
@@ -538,10 +538,9 @@ fn break_evens(overall: &Summary, n: usize, out: &mut Vec<Insight>) {
     if n >= 10 && overall.break_evens * 100 >= n * 35 {
         out.push(Insight {
             tone: Tone::Info,
-            title: "Molti break-even".to_owned(),
+            title: "Many break-evens".to_owned(),
             detail: format!(
-                "{} trade su {n} chiusi a break-even: se succede spesso, forse sposti lo stop \
-                 all'entry troppo presto.",
+                "{} of {n} trades closed at break-even: if it happens often, you may be moving the stop to the entry too early.",
                 overall.break_evens
             ),
             weight: 0.0,
@@ -603,12 +602,12 @@ mod tests {
         let insights = insights(&refs, 1.0);
         let first = &insights[0];
         assert_eq!(first.tone, Tone::Warning);
-        assert_eq!(first.title, "Stai sbagliando in Asia");
-        assert!(first.detail.starts_with("40 stop su 44 trade in Asia"));
+        assert_eq!(first.title, "You are losing in Asia");
+        assert!(first.detail.starts_with("40 stops in 44 trades in Asia"));
         assert!(
             insights
                 .iter()
-                .any(|i| i.tone == Tone::Good && i.title == "Punto forte: Londra")
+                .any(|i| i.tone == Tone::Good && i.title == "Strong point: London")
         );
     }
 
@@ -624,9 +623,9 @@ mod tests {
         let insights = insights(&refs, 1.0);
         let given = insights
             .iter()
-            .find(|i| i.title == "Trade in profitto finiti in stop")
+            .find(|i| i.title == "Winning trades that ended at the stop")
             .expect("the coach notices trades given back");
-        assert!(given.detail.contains("4 dei 5 trade persi"));
+        assert!(given.detail.contains("4 of 5 losing trades"));
     }
 
     /// 30 London trades, the same hours and days: the 10 taken into high-impact news lose, the
@@ -651,9 +650,9 @@ mod tests {
         let insights = insights(&refs, 1.0);
         let warning = insights
             .iter()
-            .find(|i| i.title == "Stai sbagliando vicino alle news")
+            .find(|i| i.title == "You are losing near news")
             .expect("the coach notices the losses into news");
-        assert!(warning.detail.starts_with("10 stop su 10 trade vicino alle news"));
+        assert!(warning.detail.starts_with("10 stops in 10 trades near news"));
     }
 
     #[test]

@@ -29,7 +29,8 @@ use crate::model::forecast::position::{Side, TradeMark};
 use crate::service::calendar_news;
 use crate::service::notify::Notify;
 use crate::service::shared_balance::Link;
-use crate::service::shared_balance::room::{Code, Share};
+use degenview_market_core::market::custom;
+use crate::service::shared_balance::room::{Code, MOST_OPEN, Open, Share};
 use degenview_market_core::Kline;
 use journal::{Journal, PartialRecord, Room, Run, RunAccount, TradeRecord};
 use prop::{Challenge, Failure, Passed, Phase, Play, Standing};
@@ -313,6 +314,16 @@ pub enum Milestone {
 pub struct Review {
     pub run_id: u64,
     pub name: String,
+}
+
+/// Says that a friend has just entered `trade`.
+fn entered_text(trade: &Open) -> String {
+    format!(
+        "Your friend went {} on {}, risking {}",
+        if trade.long { "long" } else { "short" },
+        custom::shown(&trade.symbol),
+        ui::widgets::money_text(trade.risk, false)
+    )
 }
 
 fn new_uid() -> u64 {
@@ -635,8 +646,8 @@ impl BacktestState {
             Some(RunAccount::Prop { challenge }) => {
                 self.journal.challenge(*challenge).map_or_else(String::new, Challenge::name)
             }
-            Some(RunAccount::Shared { .. }) => "Con un amico".to_owned(),
-            Some(RunAccount::Broker { .. }) | None => "Conto broker".to_owned(),
+            Some(RunAccount::Shared { .. }) => "With a friend".to_owned(),
+            Some(RunAccount::Broker { .. }) | None => "Broker account".to_owned(),
         }
     }
 
@@ -738,6 +749,7 @@ impl BacktestState {
             }
         };
         let mine = self.my_net(&code);
+        let open = self.my_open();
         let index = self.journal.rooms.iter().position(|room| room.code == code)?;
         let room = &mut self.journal.rooms[index];
         let entered = self.link.as_ref().is_none_or(|link| link.code.text() != code);
@@ -745,17 +757,34 @@ impl BacktestState {
             self.link = Some(Link::open(&Code::parse(&code)?, room.me, notify()));
         }
         let link = self.link.as_ref()?;
-        if entered || link.said() != Some(mine) {
+        let mut share = Share { from: room.me, seq: room.seq, net: mine.0, trades: mine.1, open: Some(open) };
+        if entered || link.is_news(&share) {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis() as u64);
             // Later than the last one, even with the clock set back.
             room.seq = now.max(room.seq + 1);
-            link.say(Share { from: room.me, seq: room.seq, net: mine.0, trades: mine.1 });
+            share.seq = room.seq;
+            link.say(share);
         }
         let (before, known) = (room.friends_net(), !room.friends.is_empty());
         let mut changed = false;
+        let present = link.present();
+        let mut entries = Vec::new();
         for share in link.shares() {
+            // What the relay kept of one who is away is not news.
+            if present.contains(&share.from) {
+                let before = room.friends.iter().find(|friend| friend.from == share.from);
+                let was_in = before.and_then(|friend| friend.open.as_deref()).unwrap_or_default();
+                entries.extend(
+                    share
+                        .open
+                        .iter()
+                        .flatten()
+                        .filter(|trade| !was_in.iter().any(|old| old.is_same(trade)))
+                        .map(entered_text),
+                );
+            }
             match room.friends.iter_mut().find(|friend| friend.from == share.from) {
                 Some(friend) if share.seq > friend.seq => {
                     changed |= (friend.net, friend.trades) != (share.net, share.trades);
@@ -768,17 +797,53 @@ impl BacktestState {
                 }
             }
         }
-        if !changed {
+        let mut said = Vec::new();
+        if changed {
+            let made = room.friends_net() - before;
+            self.journal.save();
+            said.push(if known {
+                format!("Your friend: {}", ui::widgets::money_text(made, true))
+            } else {
+                "Your friend is in the room: the balance is now shared".to_owned()
+            });
+        }
+        said.extend(entries);
+        (!said.is_empty()).then(|| said.join(" · "))
+    }
+
+    /// The trades I am in now, as the room is told of them.
+    fn my_open(&self) -> Vec<Open> {
+        let round = |value: f64| (value * 100.0).round() / 100.0;
+        self.tracked
+            .iter()
+            .filter(|trade| trade.evaluation.status == Status::Open)
+            .filter_map(|trade| {
+                let one_r = trade.one_r?;
+                let r = trade.evaluation.r(trade.side)? - trade.evaluation.taken_r(trade.side);
+                Some(Open {
+                    symbol: trade.symbol.clone(),
+                    long: trade.side == Side::Long,
+                    entry: trade.evaluation.fill_price,
+                    risk: round(one_r),
+                    r: round(r),
+                    worth: round(r * one_r),
+                })
+            })
+            .take(MOST_OPEN)
+            .collect()
+    }
+
+    /// The trades the friends in the room now are in; `None` when nobody is there, `Some(None)` when
+    /// the app of who is does not say.
+    pub fn friends_open(&self) -> Option<Option<Vec<&Open>>> {
+        let (room, ..) = self.room_now()?;
+        let present = self.link.as_ref()?.present();
+        let here: Vec<&Share> = room.friends.iter().filter(|friend| present.contains(&friend.from)).collect();
+        if here.is_empty() {
             return None;
         }
-        let made = room.friends_net() - before;
-        self.journal.save();
-        let made_text = ui::widgets::money_text(made, true);
-        Some(if known {
-            format!("Il tuo amico: {made_text}")
-        } else {
-            "Il tuo amico è nella stanza: il saldo ora è condiviso".to_owned()
-        })
+        let known = here.iter().any(|friend| friend.open.is_some());
+        Some(known.then(|| here.iter().filter_map(|friend| friend.open.as_ref()).flatten().collect()))
     }
 
     /// What my trades made of the shared balance of `code`, and how many they are.
@@ -794,7 +859,7 @@ impl BacktestState {
         let Some(RunAccount::Shared { room }) = self.run_account() else {
             return None;
         };
-        let (up, present) = self.link.as_ref().map_or((false, 0), |link| (link.is_up(), link.present()));
+        let (up, present) = self.link.as_ref().map_or((false, 0), |link| (link.is_up(), link.present().len()));
         Some((self.journal.room(room)?, up, present))
     }
 
@@ -1294,7 +1359,7 @@ mod tests {
         assert_eq!(state.ticks.done(), 0, "ready for the next trade");
         let record = state.journal.trades.iter().find(|trade| trade.uid == uid).unwrap();
         assert_eq!(record.checklist, Some(ChecklistMark { done: 2, of: 5 }));
-        assert_eq!(record.checked, vec!["Bias direzionale chiaro".to_owned(), "Key level M15 dentro H4".to_owned()]);
+        assert_eq!(record.checked, vec!["Clear directional bias".to_owned(), "M15 key level inside H4".to_owned()]);
         assert_eq!(record.screenshot.as_deref(), Some("x.png"));
 
         // Back over the close and forward again: no new sheet, the checklist stays.
@@ -1668,15 +1733,15 @@ mod tests {
         let mut state = running();
         let mark = |state: &BacktestState| state.marks_on(1, "GOLD_PRO")[0].clone();
         at(&mut state, 0, vec![shown(1, 9, 5, -5, false)], &bars);
-        assert_eq!(mark(&state).text, "In attesa");
+        assert_eq!(mark(&state).text, "Waiting");
         assert_eq!(mark(&state).standing, Standing::Waiting);
         at(&mut state, 10, vec![shown(1, 9, 5, 5, false)], &bars);
-        assert_eq!(mark(&state).text, "+1,00R  +100 $");
+        assert_eq!(mark(&state).text, "+1.00R  +$100");
         assert_eq!(mark(&state).standing, Standing::Gain);
         let uid = state.tracked[0].uid;
         state.partial(uid, 0.5);
         at(&mut state, 10, vec![at_entry(shown(1, 9, 5, 5, false))], &bars);
-        assert_eq!(mark(&state).text, "+0,50R  +50 $\nBE · chiuso 50% +50 $");
+        assert_eq!(mark(&state).text, "+0.50R  +$50\nBE · closed 50% +$50");
         at(&mut state, 15, vec![at_entry(shown(1, 9, 5, 10, false))], &bars);
         assert_eq!(mark(&state).standing, Standing::Closed);
         assert!(state.marks_on(2, "GOLD_PRO").is_empty(), "another chart's drawing 9 is not it");
@@ -1841,14 +1906,39 @@ mod tests {
         state.follow(Some(("GOLD_PRO", 0)));
         state.choose(Choice::Room(Code::new(10_000.0)));
         assert_eq!(state.meet(wake), None);
-        assert_eq!(state.link.as_ref().unwrap().said(), Some((0.0, 0)));
-        let friend = |seq: u64, net: f64| Share { from: 5, seq, net, trades: 1 };
+        let said = |state: &BacktestState| {
+            let share = state.link.as_ref().unwrap().said().unwrap();
+            (share.net, share.trades, share.open.unwrap().len())
+        };
+        assert_eq!(said(&state), (0.0, 0, 0));
+        let friend = |seq: u64, net: f64| Share { from: 5, seq, net, trades: 1, open: None };
         state.link.as_ref().unwrap().hear(&friend(1, 0.0));
-        assert!(state.meet(wake).unwrap().contains("nella stanza"));
+        assert!(state.meet(wake).unwrap().contains("in the room"));
         state.link.as_ref().unwrap().hear(&friend(2, 1_000.0));
-        assert_eq!(state.meet(wake).unwrap(), "Il tuo amico: +1.000 $");
+        assert_eq!(state.meet(wake).unwrap(), "Your friend: +$1,000");
         assert_eq!(state.meet(wake), None);
         assert_eq!(state.account().balance, 11_000.0);
+        assert_eq!(state.friends_open(), Some(None), "an app that does not say");
+
+        // Their entry is told once, then only followed; the balance waits for the close.
+        let trade = |worth: f64| Open {
+            symbol: "EURUSD_PRO".to_owned(),
+            long: false,
+            entry: 1.1,
+            risk: 110.0,
+            r: worth / 110.0,
+            worth,
+        };
+        let in_one = |seq: u64, worth: f64| Share { open: Some(vec![trade(worth)]), ..friend(seq, 1_000.0) };
+        state.link.as_ref().unwrap().hear(&in_one(3, 0.0));
+        assert_eq!(state.meet(wake).unwrap(), "Your friend went short on EURUSD, risking $110");
+        state.link.as_ref().unwrap().hear(&in_one(4, 55.0));
+        assert_eq!(state.meet(wake), None);
+        assert_eq!(state.friends_open(), Some(Some(vec![&trade(55.0)])));
+        assert_eq!(state.account().balance, 11_000.0);
+        state.link.as_ref().unwrap().hear(&Share { open: Some(vec![]), ..friend(5, 1_000.0) });
+        assert_eq!(state.meet(wake), None);
+        assert_eq!(state.friends_open(), Some(Some(vec![])));
 
         // 1% of the balance of both, twice.
         play(&mut state, 0, Vec::new(), &bars);
@@ -1856,7 +1946,7 @@ mod tests {
         play(&mut state, 180, vec![seen(180)], &bars);
         assert_eq!(state.account().balance, 11_220.0);
         state.meet(wake);
-        assert_eq!(state.link.as_ref().unwrap().said(), Some((220.0, 1)));
+        assert_eq!(said(&state), (220.0, 1, 0));
 
         // The balance is there at the next replay, and the room is left with this one.
         state.follow(None);
@@ -1864,5 +1954,50 @@ mod tests {
         assert!(state.link.is_none() && state.review.is_none());
         state.follow(Some(("EURUSD_PRO", 60)));
         assert_eq!((state.account().start, state.account().balance), (10_000.0, 11_220.0));
+    }
+
+    /// Two backtests in one room, over the real relays: each sees the other's trade while it is open,
+    /// the way it moves, and the balance once it closes.
+    #[test]
+    #[ignore = "uses the public relays"]
+    fn a_friend_sees_my_trade_open_move_and_close() {
+        let bars = winning();
+        let wake = || Notify::new(|| {});
+        let enter = |code: Code| {
+            let mut state = BacktestState::with_journal(Journal::default());
+            state.follow(Some(("GOLD_PRO", 0)));
+            state.choose(Choice::Room(code));
+            state.meet(wake);
+            state.link.as_ref().unwrap().go_live();
+            state
+        };
+        let code = Code::new(10_000.0);
+        let (mut mac, mut windows) = (enter(code.clone()), enter(code));
+        let mut said = Vec::new();
+        let mut until = |what: &str, mac: &mut BacktestState, windows: &mut BacktestState, done: &dyn Fn(&BacktestState) -> bool| {
+            let started = std::time::Instant::now();
+            while !done(mac) {
+                assert!(started.elapsed().as_secs() < 40, "{what}: {:?}", mac.friends_open());
+                said.extend(mac.meet(wake));
+                windows.meet(wake);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            println!("{what}: {:?}", started.elapsed());
+        };
+        until("out of the market", &mut mac, &mut windows, &|mac| mac.friends_open() == Some(Some(vec![])));
+        play(&mut windows, 0, Vec::new(), &bars);
+        play(&mut windows, 0, vec![seen(0)], &bars);
+        play(&mut windows, 60, vec![seen(60)], &bars);
+        assert_eq!(windows.my_open().len(), 1, "it filled");
+        until("in a long", &mut mac, &mut windows, &|mac| {
+            matches!(mac.friends_open(), Some(Some(open)) if open.len() == 1 && open[0].long && open[0].risk == 100.0)
+        });
+        println!("{:?}", mac.friends_open());
+        play(&mut windows, 180, vec![seen(180)], &bars);
+        until("closed", &mut mac, &mut windows, &|mac| {
+            mac.friends_open() == Some(Some(vec![])) && mac.account().balance > 10_000.0
+        });
+        println!("{said:?} {}", mac.account().balance);
+        assert!(said.iter().any(|line| line.contains("Your friend went long on GOLD, risking $100")));
     }
 }

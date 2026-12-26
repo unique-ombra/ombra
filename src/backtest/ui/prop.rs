@@ -20,12 +20,12 @@ fn percent(share: f64) -> String {
 pub fn rules_table(ui: &mut Ui, now: Option<Phase>) {
     let days = |phase: Phase| if phase == Phase::Funded { "—".to_owned() } else { PROFITABLE_DAYS.to_string() };
     let rows: [(&str, [String; 3]); 6] = [
-        ("Obiettivo di profitto", Phase::ALL.map(|phase| phase.target().map_or("—".to_owned(), percent))),
-        ("Perdita giornaliera", Phase::ALL.map(|_| percent(DAILY_LOSS))),
-        ("Perdita massima, fissa", Phase::ALL.map(|_| percent(MAX_LOSS))),
-        ("Giorni in profitto (almeno 0,5%)", Phase::ALL.map(days)),
-        ("Goat Guard, perdita aperta", ["—".to_owned(), "—".to_owned(), percent(GUARD)]),
-        ("Profitto massimo al giorno", ["—".to_owned(), "—".to_owned(), "4.000 $".to_owned()]),
+        ("Profit target", Phase::ALL.map(|phase| phase.target().map_or("—".to_owned(), percent))),
+        ("Daily loss", Phase::ALL.map(|_| percent(DAILY_LOSS))),
+        ("Max loss, static", Phase::ALL.map(|_| percent(MAX_LOSS))),
+        ("Profitable days (at least 0.5%)", Phase::ALL.map(days)),
+        ("Goat Guard, open loss", ["—".to_owned(), "—".to_owned(), percent(GUARD)]),
+        ("Max profit per day", ["—".to_owned(), "—".to_owned(), "$4,000".to_owned()]),
     ];
     let width = ui.available_width();
     let column = 92.0;
@@ -47,7 +47,7 @@ pub fn rules_table(ui: &mut Ui, now: Option<Phase>) {
         }
         ui.painter().hline(rect.x_range(), rect.bottom(), egui::Stroke::new(1.0, theme::separator()));
     };
-    line(ui, "Regole", Phase::ALL.map(Phase::label), true);
+    line(ui, "Rules", Phase::ALL.map(Phase::label), true);
     for (title, cells) in &rows {
         line(ui, title, [&cells[0], &cells[1], &cells[2]], false);
     }
@@ -79,7 +79,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
     if let Some(target) = standing.target() {
         let share = (standing.profit() / target).clamp(0.0, 1.0);
         out.push(Gauge {
-            title: "Obiettivo",
+            title: "Target",
             value: format!("{} / {}", number(standing.profit()), number(target)),
             share: share as f32,
             is_loss: false,
@@ -88,7 +88,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
     }
     let daily = standing.daily_used() / standing.daily_limit.max(f64::MIN_POSITIVE);
     out.push(Gauge {
-        title: "Perdita oggi",
+        title: "Today's loss",
         value: format!("{} / {}", number(standing.daily_used()), number(standing.daily_limit)),
         share: daily.clamp(0.0, 1.0) as f32,
             is_loss: true,
@@ -97,7 +97,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
     let whole = standing.size * MAX_LOSS;
     let most = standing.max_used() / whole;
     out.push(Gauge {
-        title: "Perdita massima",
+        title: "Max loss",
         value: format!("{} / {}", number(standing.max_used()), number(whole)),
         share: most.clamp(0.0, 1.0) as f32,
             is_loss: true,
@@ -106,7 +106,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
     if standing.target().is_some() {
         let days = standing.profitable_days.min(PROFITABLE_DAYS);
         out.push(Gauge {
-            title: "Giorni in profitto",
+            title: "Profitable days",
             value: format!("{} / {PROFITABLE_DAYS}", standing.profitable_days),
             share: days as f32 / PROFITABLE_DAYS as f32,
             is_loss: false,
@@ -125,7 +125,7 @@ pub fn gauges(standing: &Standing) -> Vec<Gauge> {
 }
 
 fn number(value: f64) -> String {
-    widgets::money_text(value, false).trim_end_matches(" $").to_owned()
+    widgets::money_text(value, false).trim_start_matches('$').to_owned()
 }
 
 pub fn paint_meter(ui: &Ui, rect: Rect, share: f32, color: Color32) {
@@ -150,7 +150,7 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
     let (_, escaped) = sheet::show_escapable(ctx, Id::unique("backtest_prop_rules"), WIDTH, |ui| {
         sheet::inset(ui, |ui| {
             ui.add_space(20.0);
-            sheet::header(ui, Icon::CheckmarkSeal, &title, &format!("Regole prop firm · {FIRM}, sfida Standard in 2 fasi"), theme::text_secondary());
+            sheet::header(ui, Icon::CheckmarkSeal, &title, &format!("Prop firm rules · {FIRM}, 2-phase Standard challenge"), theme::text_secondary());
             ui.add_space(16.0);
             let width = ui.available_width();
             for gauge in gauges(&standing) {
@@ -163,19 +163,20 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
             rules_table(ui, Some(standing.phase));
             ui.add_space(12.0);
             let mut notes = vec![
-                "La perdita giornaliera si conta dalle 17:00 di New York, dal valore più alto tra saldo ed equity. Contano anche i trade aperti.".to_owned(),
+                "The daily loss counts from 17:00 New York, from the higher of balance and equity. Open trades count too.".to_owned(),
             ];
             if standing.phase == Phase::Funded {
                 notes.push(format!(
-                    "La tua quota è {}. Alla prima volta che la perdita aperta arriva al 2% scende al 50%, alla seconda il conto si chiude.",
+                    "Your split is {}. The first time the open loss reaches 2% it drops to 50%, the second time the \
+                     account is closed.",
                     percent(standing.share()),
                 ));
-                notes.push(format!("Quota di profitto tua adesso: {}.", widgets::money_text(standing.profit().max(0.0) * standing.share(), false)));
+                notes.push(format!("Your profit split now: {}.", widgets::money_text(standing.profit().max(0.0) * standing.share(), false)));
                 if standing.over_cap > 0.5 {
-                    notes.push(format!("Tolti {} oltre i 4.000 $ al giorno.", widgets::money_text(standing.over_cap, false)));
+                    notes.push(format!("{} above $4,000 a day was taken off.", widgets::money_text(standing.over_cap, false)));
                 }
             } else if standing.target_reached() {
-                notes.push("Obiettivo raggiunto: per passare servono anche i giorni in profitto e nessun trade aperto.".to_owned());
+                notes.push("Target reached: to pass you also need the profitable days and no open trade.".to_owned());
             }
             for note in notes {
                 widgets::wrapped(ui, kit::text(note, size::CALLOUT, REGULAR, theme::text_secondary()));
@@ -184,7 +185,7 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
             ui.add_space(8.0);
         });
         sheet::footer(ui, |ui| {
-            done = kit::sheet_button(ui, "Fatto", true, true).clicked();
+            done = kit::sheet_button(ui, "Done", true, true).clicked();
         });
     });
     if done || escaped {

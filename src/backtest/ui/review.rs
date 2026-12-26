@@ -20,9 +20,9 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
     trades.sort_by_key(|trade| trade.exit_ms);
     let summary = stats::summary(&trades, state.journal.settings.risk_percent);
     let message = format!(
-        "{} {} · {} · winrate {} · PF {}",
+        "{} {} · {} · win rate {} · PF {}",
         summary.trades,
-        if summary.trades == 1 { "operazione" } else { "operazioni" },
+        if summary.trades == 1 { "trade" } else { "trades" },
         super::widgets::r_text(summary.net_r),
         super::widgets::percent_text(summary.win_rate),
         super::widgets::pf_text(summary.profit_factor),
@@ -30,19 +30,19 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
     let mut spec = dialog::Dialog::new(
         Icon::ChartUptrend,
         theme::up(),
-        "Salvare questo backtest?",
+        "Save this backtest?",
         &message,
-        "Salva",
+        "Save",
     );
     spec.dismiss = "";
-    spec.leading = Some("Scarta");
+    spec.leading = Some("Discard");
     spec.focus_body = true;
     let name = &mut review.name;
     let outcome = dialog::show(ctx, Id::unique("backtest_review"), &spec, |ui| {
         ui.add_space(14.0);
-        kit::field(ui, "backtest_review_name", "Nome", None, "Es. Oro London dicembre", name, false);
+        kit::field(ui, "backtest_review_name", "Name", None, "E.g. Gold London December", name, false);
         ui.add_space(6.0);
-        kit::field_hint(ui, "Scarta toglie queste operazioni dalle statistiche.");
+        kit::field_hint(ui, "Discard takes these trades out of the statistics.");
     });
     match outcome {
         Some(dialog::Outcome::Leading) => state.settle_review(false),

@@ -133,17 +133,17 @@ impl Window {
 fn the_bar_keeps_the_essentials_and_the_rest_is_in_its_menu() {
     let mut window = Window::new();
     window.picture("semplice-1-schermata");
-    for word in ["Indicatori", "Replay", "Alert"] {
+    for word in ["Indicators", "Backtest", "Alert"] {
         assert!(window.shows(word), "{word}");
     }
     window.click(Window::MORE);
     window.picture("semplice-2-menu");
-    for word in ["Annulla", "Tipo di grafico", "Elenco alert", "Pine Studio", "Impostazioni…"] {
+    for word in ["Undo", "Chart type", "Alert list", "Pine Studio", "Settings…"] {
         assert!(window.shows(word), "{word}");
     }
     assert!(!window.shows("Portfolio"), "off until asked for");
     // A type picked in the submenu reaches the chart.
-    let types = window.at("Tipo di grafico");
+    let types = window.at("Chart type");
     window.click(types);
     window.picture("semplice-3-tipo");
     let line = window.at("Area");
@@ -174,11 +174,11 @@ fn a_right_click_offers_six_rows_and_trading_only_when_it_is_on() {
     let mut window = Window::new();
     window.press(Pos2::new(520.0, 420.0), PointerButton::Secondary);
     window.picture("semplice-6-destro");
-    for word in ["Incolla", "Template", "Reimposta vista", "Rimuovi disegni", "Impostazioni…"] {
+    for word in ["Paste", "Template", "Reset view", "Remove drawings", "Settings…"] {
         assert!(window.shows(word), "{word}");
     }
-    assert!(Screen::words(&window.last).iter().any(|word| word.starts_with("Alert su EURUSD")));
-    assert!(!window.shows("Aggiungi un ordine di prova…"));
+    assert!(Screen::words(&window.last).iter().any(|word| word.starts_with("Alert on EURUSD")));
+    assert!(!window.shows("Add a paper order…"));
 }
 
 /// A replay as it is played: its controls are all in the floating box, the statistics take the
@@ -198,37 +198,37 @@ fn a_replay_has_no_bar_above_and_its_statistics_are_a_page() {
     assert!(started.is_ok(), "{started:?}");
     window.settle();
     window.picture("backtest-1-conto");
-    let broker = window.at("Inizia");
+    let broker = window.at("Start");
     window.click(broker);
     window.picture("backtest-2-replay");
     assert!(!window.shows(crate::i18n::tr!("Random")), "the bar is gone");
-    for word in ["Asia", "Londra", "New York", "Esci", "Statistiche", "Conto"] {
+    for word in ["Asia", "London", "New York", "Exit", "Statistics", "Account"] {
         assert!(window.shows(word), "{word}");
     }
     let before = window.workspace.replay_view().current_ms;
     // The time opens the timeline and the way to another start.
     let time = Screen::words(&window.last)
         .into_iter()
-        .find(|word| word.contains("gen 1970,"))
+        .find(|word| word.contains("Jan 1970,"))
         .expect("the time it has reached");
     let time = window.at(&time);
     window.click(time);
     window.picture("backtest-3-tempo");
-    assert!(window.shows("Scegli un altro inizio"));
+    assert!(window.shows("Choose another start"));
     window.frame(vec![escape()]);
     window.settle();
 
-    let statistics = window.at("Statistiche");
+    let statistics = window.at("Statistics");
     window.click(statistics);
-    assert!(window.shows("Torna al grafico"));
-    assert!(!window.shows("Indicatori"), "the page stands in the bars' place too");
-    let back = window.at("Torna al grafico");
+    assert!(window.shows("Back to the chart"));
+    assert!(!window.shows("Indicators"), "the page stands in the bars' place too");
+    let back = window.at("Back to the chart");
     window.click(back);
-    assert!(window.shows("Indicatori") && window.shows("Esci"));
+    assert!(window.shows("Indicators") && window.shows("Exit"));
     let view = window.workspace.replay_view();
     assert_eq!((view.current_ms, view.status), (before, ReplayStatus::Paused));
 
-    let leave = window.at("Esci");
+    let leave = window.at("Exit");
     window.click(leave);
     assert_eq!(window.workspace.replay_view().status, ReplayStatus::Inactive);
 }

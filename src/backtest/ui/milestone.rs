@@ -66,8 +66,8 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 if failed {
                     let half = (width - 10.0) / 2.0;
-                    done = kit::large_prominent_button(ui, "Chiudi", true, half).clicked();
-                    again = kit::large_prominent_button(ui, "Riprova da capo", true, half).clicked();
+                    done = kit::large_prominent_button(ui, "Close", true, half).clicked();
+                    again = kit::large_prominent_button(ui, "Start over", true, half).clicked();
                 } else {
                     done = kit::large_prominent_button(ui, button, true, width).clicked();
                 }
@@ -97,34 +97,35 @@ fn words(milestone: &Milestone) -> (String, String, &'static str) {
         Milestone::Passed { name, size, passed } => {
             let made = widgets::money_text(passed.balance - size, true);
             let text = format!(
-                "{name}: {made} in {} {} e {} trade, {} vinti.",
+                "{name}: {made} in {} {} and {} trades, {} won.",
                 passed.days,
-                if passed.days == 1 { "giorno" } else { "giorni" },
+                if passed.days == 1 { "day" } else { "days" },
                 passed.trades,
                 passed.wins,
             );
             if passed.phase == Phase::One {
                 (
-                    "Prima vetta conquistata".to_owned(),
-                    format!("{text} Il saldo riparte da {} e l'obiettivo scende al 5%.", widgets::money_text(*size, false)),
-                    "Avanti con la fase 2",
+                    "First summit reached".to_owned(),
+                    format!("{text} The balance starts again from {} and the target drops to 5%.", widgets::money_text(*size, false)),
+                    "On to phase 2",
                 )
             } else {
-                ("Seconda vetta conquistata".to_owned(), text, "Vai al conto funded")
+                ("Second summit reached".to_owned(), text, "Go to the funded account")
             }
         }
         Milestone::Funded { name, size } => (
-            "Sei funded".to_owned(),
+            "You are funded".to_owned(),
             format!(
-                "{name} è tuo: {} da gestire e l'80% dei profitti. Niente più obiettivi, ma i limiti di perdita restano e adesso c'è il Goat Guard.",
+                "{name} is yours: {} to manage and 80% of the profits. No more targets, but the loss limits stay \
+                     and now there is the Goat Guard.",
                 widgets::money_text(*size, false)
             ),
-            "Inizia a fare sul serio",
+            "Get serious",
         ),
         Milestone::Failed { name, phase, failure, .. } => (
-            "Sfida persa".to_owned(),
+            "Challenge lost".to_owned(),
             format!(
-                "{name}, {}. {}: l'equity è arrivata a {} e il limite era {}. La montagna è ancora lì.",
+                "{name}, {}. {}: equity reached {} and the limit was {}. The mountain is still there.",
                 phase.label().to_lowercase(),
                 failure.rule.label(),
                 widgets::money_text(failure.equity, false),
@@ -197,7 +198,7 @@ fn scene(ui: &Ui, rect: Rect, milestone: &Milestone, time: f32) {
             5.0,
             5.0,
         ));
-        widgets::paint_text(ui, pos2(rect.right() - 14.0, floor + 6.0), Align2::RIGHT_TOP, "limite", size::CAPTION + 1.0, REGULAR, theme::text_secondary());
+        widgets::paint_text(ui, pos2(rect.right() - 14.0, floor + 6.0), Align2::RIGHT_TOP, "limit", size::CAPTION + 1.0, REGULAR, theme::text_secondary());
     }
     painter.circle_filled(head, 5.0, color);
 

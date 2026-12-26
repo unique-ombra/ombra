@@ -30,9 +30,9 @@ impl Session {
     pub fn label(self) -> &'static str {
         match self {
             Self::Asia => "Asia",
-            Self::London => "Londra",
+            Self::London => "London",
             Self::NewYork => "New York",
-            Self::Off => "Fuori sessione",
+            Self::Off => "Off session",
         }
     }
 
@@ -125,7 +125,7 @@ pub fn local_text(ms: i64) -> String {
     )
 }
 
-pub const WEEKDAYS: [&str; 7] = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+pub const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /// The index of the bar the replay should stand on to watch `session` open: the last bar before
 /// the first bar after `from` that opens in it, having come from another session. Inside the

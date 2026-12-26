@@ -12,6 +12,7 @@ use crate::service::work_queue::{self, Pending};
 use degenview_market_core::lock::lock;
 use serde::Deserialize;
 use std::path::PathBuf;
+use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -123,7 +124,27 @@ fn read_all(paths: &[PathBuf; 2]) -> Vec<News> {
         .iter()
         .filter_map(|path| std::fs::read(path).ok())
         .filter_map(|bytes| parse(&bytes));
-    forex_factory::rated(merge(lists))
+    let mut news = forex_factory::rated(merge(lists));
+    for item in &mut news {
+        item.name = in_english(&item.name);
+    }
+    news
+}
+
+/// Custom build: the releases' names in Italian, as MetaTrader set to it writes them, and in English.
+static NAMES: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+    include_str!("../../assets/news-names.tsv")
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .map(|(italian, english)| (italian.trim(), english))
+        .collect()
+});
+
+/// A release's `name` in English, whatever language MetaTrader wrote it in. One not known keeps its
+/// own words.
+pub fn in_english(name: &str) -> String {
+    let name = name.trim();
+    NAMES.get(name).map_or_else(|| name.to_owned(), |english| (*english).to_owned())
 }
 
 /// One list of the files' news, oldest first; a release in both (the history file overlaps the
@@ -261,6 +282,14 @@ mod tests {
 
     /// The history file overlaps the live one: a release in both is kept once, as the live file
     /// (read first) has it, and the whole list is in time order.
+    #[test]
+    fn names_written_in_italian_are_said_in_english() {
+        assert_eq!(in_english("Libri Paga Non Agricoli"), "Nonfarm Payrolls");
+        assert_eq!(in_english("Discorso di Bostic, Membro del FOMC "), "FOMC Member Bostic Speech");
+        assert_eq!(in_english("CPI m/m"), "CPI m/m");
+        assert_eq!(NAMES.len(), include_str!("../../assets/news-names.tsv").lines().count());
+    }
+
     #[test]
     fn the_two_files_make_one_list_in_time_order() {
         let mut live = item(2, 200, "USD", 3);
