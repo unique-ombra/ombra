@@ -48,6 +48,14 @@ pub fn menu_item_with_shortcut(
 /// Paints a menu row's custom leading mark: the painter, the slot's rect and the row's ink.
 pub type MenuGlyph<'a> = dyn Fn(&egui::Painter, Rect, Color32) + 'a;
 
+/// Paints a menu row's preview in the rect it is given.
+pub type MenuPreview<'a> = dyn Fn(&egui::Painter, Rect) + 'a;
+
+/// The height of a row with a preview `height` tall.
+pub fn preview_row_height(height: f32) -> f32 {
+    MENU_ROW_HEIGHT.max(height + 6.0)
+}
+
 /// Everything a menu row can show. The leading slot holds the icon, or a check when the row is
 /// `checked`; a submenu row ends in a chevron; `focused` is the keyboard's highlight.
 pub struct MenuRow<'a> {
@@ -68,6 +76,10 @@ pub struct MenuRow<'a> {
     /// A custom leading mark (a flag's swatch) painted in the icon's slot instead of `icon`; it is
     /// given the slot's rect and the row's ink.
     pub glyph: Option<&'a MenuGlyph<'a>>,
+    /// A picture of what the row gives, at the trailing edge before the current choice's check, and
+    /// its size. The row grows to hold it and always leaves room for that check, so the pictures of
+    /// a column line up.
+    pub preview: Option<(Vec2, &'a MenuPreview<'a>)>,
     /// Whether the label leaves room for an icon or a check. A menu with neither anywhere turns
     /// this off so its labels do not start behind an empty column.
     pub reserve_icon: bool,
@@ -87,6 +99,7 @@ impl<'a> MenuRow<'a> {
             destructive: false,
             focused: false,
             glyph: None,
+            preview: None,
             reserve_icon: true,
         }
     }
@@ -104,7 +117,10 @@ pub fn menu_row(ui: &mut Ui, row: MenuRow) -> egui::Response {
     } else {
         Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(vec2(width, MENU_ROW_HEIGHT), sense);
+    let height = row
+        .preview
+        .map_or(MENU_ROW_HEIGHT, |(size, _)| preview_row_height(size.y));
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
     let highlighted = row.enabled && (response.hovered() || row.focused);
     let painter = ui.painter();
     if row.filled {
@@ -139,11 +155,20 @@ pub fn menu_row(ui: &mut Ui, row: MenuRow) -> egui::Response {
             color,
         );
     }
-    let trailing = if row.chevron || row.current {
+    let mark_room = if row.chevron || row.current || row.preview.is_some() {
         22.0
     } else {
         0.0
     };
+    let preview_room = row.preview.map_or(0.0, |(size, _)| size.x + 6.0);
+    if let Some((size, paint)) = row.preview {
+        let right = rect.right() - 6.0 - mark_room;
+        paint(
+            painter,
+            Rect::from_center_size(pos2(right - size.x / 2.0, rect.center().y), size),
+        );
+    }
+    let trailing = mark_room + preview_room;
     let text_left = if row.reserve_icon { 32.0 } else { 14.0 };
     let hint_color = if row.filled {
         theme::chrome().gamma_multiply(0.7)

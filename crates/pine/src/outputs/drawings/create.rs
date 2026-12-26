@@ -339,7 +339,7 @@ pub(super) fn chart_point(
             RuntimeValue::Na
         });
     let id = allocate(state);
-    let mut fields = HashMap::new();
+    let mut fields = crate::runtime::fast_hash::FastMap::default();
     fields.insert("index".to_owned(), index.unwrap_or(RuntimeValue::Na));
     fields.insert("time".to_owned(), time.unwrap_or(RuntimeValue::Na));
     fields.insert("price".to_owned(), price);

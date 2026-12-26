@@ -1,6 +1,6 @@
 //! Custom build: what joins the backtest ([`crate::backtest`]) to the workspace: it hands it the
-//! position drawings and bars of the charts each frame while a replay runs, draws the balance bar and the
-//! dashboard under the charts, the checklist sheet of a trade that closed (pausing the replay and
+//! position drawings and bars of the charts each frame while a replay runs, draws the balance bar
+//! under the charts and the statistics in their place, the checklist sheet of a trade that closed (pausing the replay and
 //! saving a picture of the chart) and the "keep this backtest?" dialog, and carries out its jumps
 //! to a session on the replay clock.
 
@@ -33,7 +33,8 @@ impl ChartWorkspace {
         if let Some(said) = said {
             self.say(said, false);
         }
-        if self.backtest.choosing.is_some() {
+        // Nothing plays behind the account's sheet or the statistics.
+        if self.backtest.choosing.is_some() || self.backtest.dashboard.open {
             self.replay.engine_mut().apply(ClockCommand::Pause);
         }
         if run.is_none() {
@@ -176,27 +177,25 @@ impl ChartWorkspace {
         }
     }
 
-    /// The dashboard, rising from under the charts while it is open.
-    pub(super) fn show_backtest_dashboard(&mut self, ui: &mut egui::Ui) {
-        let mut open = self.backtest.dashboard.open;
-        let tallest = (ui.available_height() * 0.8).max(dashboard::MIN_HEIGHT + 1.0);
+    /// The backtest's page, in the place of the bars and the charts. A trade to be seen on its chart
+    /// closes it.
+    pub(super) fn show_backtest_page(&mut self, ui: &mut egui::Ui) {
+        self.suspend_watchlist_demand();
         let backtest = &mut self.backtest;
-        egui::Panel::bottom(egui::Id::unique(("backtest_dashboard", self.id)))
-            .resizable(true)
-            .drag_to_open(false)
-            .default_size(dashboard::DEFAULT_HEIGHT)
-            .min_size(dashboard::MIN_HEIGHT)
-            .max_size(tallest)
-            .frame(
-                egui::Frame::new()
-                    .fill(ui::theme::chrome())
-                    .inner_margin(egui::Margin::ZERO),
-            )
-            .show_collapsible(ui, &mut open, |ui| dashboard::show(ui, backtest));
-        // Closed by its own button, or dragged shut.
-        self.backtest.dashboard.open &= open;
-        if let Some((symbol, entry_ms)) = self.backtest.dashboard.go_to.take() {
-            self.go_to_trade(&symbol, entry_ms);
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(ui::theme::chrome()))
+            .show(ui, |ui| dashboard::show(ui, backtest));
+        self.go_to_asked_trade(&ui.ctx().clone());
+        if !self.backtest.dashboard.open {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Takes the chart to the trade the page or a checklist put aside asked to see.
+    fn go_to_asked_trade(&mut self, ctx: &egui::Context) {
+        if let Some(trade) = self.backtest.dashboard.go_to.take() {
+            self.backtest.dashboard.open = false;
+            self.show_trade(*trade, ctx);
         }
     }
 
@@ -209,6 +208,7 @@ impl ChartWorkspace {
         close::show(ctx, &mut self.backtest);
         checklist::editor(ctx, &mut self.backtest);
         review::show(ctx, &mut self.backtest);
+        self.go_to_asked_trade(ctx);
         milestone::show(ctx, &mut self.backtest);
     }
 
@@ -263,23 +263,6 @@ impl ChartWorkspace {
         self.replay.controls = Some(prefs);
         // A preference: when the store cannot take it, the box is simply not remembered.
         let _ = degenview_market_core::lock::lock(&self.store).set_replay_controls_bar(prefs);
-    }
-
-    /// Custom build: a trade clicked in the dashboard: the focused chart, or else the first one
-    /// showing its symbol, scrolls to its entry. A replay is not moved: on a replay chart only the
-    /// bars already played can be scrolled to.
-    fn go_to_trade(&mut self, symbol: &str, entry_ms: i64) {
-        let focused = self.resolved_focused_id();
-        let chart = self
-            .charts
-            .iter()
-            .filter(|chart| chart.symbol == symbol)
-            .min_by_key(|chart| Some(chart.id) != focused)
-            .map(|chart| chart.id);
-        match chart {
-            Some(chart_id) => self.scroll_chart_to(chart_id, entry_ms),
-            None => self.say(format!("Apri un grafico di {} per vedere questo trade.", degenview_market_core::market::custom::shown(symbol)), false),
-        }
     }
 
     /// Moves the replay to the bar before `target` next opens.

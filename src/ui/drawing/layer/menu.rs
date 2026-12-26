@@ -4,6 +4,7 @@
 
 use super::edit::{self, Part};
 use super::{DrawingFrame, DrawingLayer, Projection};
+use crate::model::drawings::template::house_style;
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::kind::LineDash;
 use crate::model::drawings::style::DrawingStyle;
@@ -333,7 +334,7 @@ impl DrawingLayer {
                                                 false,
                                             ) {
                                                 let mut next = drawing.clone();
-                                                next.set_style(template.style);
+                                                next.set_style(house_style(template.tool, template.style));
                                                 if !template.text.is_empty() {
                                                     next.set_text(&template.text);
                                                 }

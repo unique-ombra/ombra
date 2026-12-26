@@ -152,13 +152,28 @@ impl ChartWorkspace {
         egui::Panel::right("watchlist")
             .default_size(minimum_width.max(270.0))
             .min_size(minimum_width)
-            .max_size(640.0)
+            .max_size(self.watchlist_most_width(minimum_width))
             .frame(
                 egui::Frame::new()
                     .fill(crate::ui::theme::chrome())
                     .inner_margin(egui::Margin::ZERO),
             )
             .show(ui, |ui| self.show_watchlist(ui, ctx));
+    }
+
+    /// How wide the sidebar may be dragged. Custom build: without the month's charts there is
+    /// nothing to fill a wide one, and the room is the chart's.
+    fn watchlist_most_width(&self, minimum: f32) -> f32 {
+        let charts = self
+            .watchlist
+            .lock()
+            .ok()
+            .and_then(|store| {
+                let list = self.watchlist_pane.sidebar.shown_list(store.lists())?;
+                Some(list.display.shows_chart)
+            })
+            .unwrap_or(true);
+        if charts { 640.0 } else { minimum.max(300.0) }
     }
 
     fn show_watchlist(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {

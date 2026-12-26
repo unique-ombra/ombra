@@ -259,7 +259,7 @@ fn summary(state: &HistorySheetState, shown: &Shown, pairs: usize) -> String {
 }
 
 /// What keeps a download from going on now, and what to do about it.
-fn waiting(link: Link) -> Option<&'static str> {
+pub(super) fn waiting(link: Link) -> Option<&'static str> {
     match link {
         Link::Ready => None,
         Link::Offline => Some(tr!(

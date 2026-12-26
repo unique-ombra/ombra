@@ -8,6 +8,7 @@ use crate::i18n::{tr, tr_n};
 use crate::model::alert::{
     AlertNotificationPermission, AlertNotificationSettings, AlertRuntimeHealth, AlertServiceState,
 };
+use crate::model::features::{self, Feature};
 use crate::model::labels;
 use crate::model::mcp::McpAction;
 use crate::platform;
@@ -30,7 +31,7 @@ pub const SIDEBAR_WIDTH: f32 = 224.0;
 /// The Settings window: the sidebar and a 616-point page.
 pub const WINDOW_SIZE: Vec2 = Vec2::new(840.0, 600.0);
 /// The smallest the window can be made: tall enough for every sidebar row.
-pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 564.0);
+pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 592.0);
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum SettingsSection {
@@ -53,11 +54,13 @@ pub enum SettingsSection {
     Sync,
     Network,
     Storage,
+    /// Custom build: the parts of the app kept out of sight, and the pages few need.
+    Advanced,
     About,
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Appearance,
         Self::PineStudio,
         Self::Graphics,
@@ -76,17 +79,83 @@ impl SettingsSection {
         Self::Sync,
         Self::Network,
         Self::Storage,
+        Self::Advanced,
         Self::About,
     ];
+
+    /// Custom build: the pages always in the sidebar.
+    const SIMPLE: [Self; 7] = [
+        Self::Appearance,
+        Self::DataSources,
+        Self::Notifications,
+        Self::Snapshots,
+        Self::Storage,
+        Self::Advanced,
+        Self::About,
+    ];
+
+    /// Custom build: the pages reached from Advanced, which few people need.
+    const RARE: [Self; 4] = [Self::Graphics, Self::Network, Self::PineStudio, Self::Sync];
+
+    /// The feature whose switch puts the page in the sidebar.
+    const fn feature(self) -> Option<Feature> {
+        match self {
+            Self::Alpaca | Self::Oanda | Self::Tiingo | Self::CoinMarketCap | Self::SecEdgar => {
+                Some(Feature::OtherSources)
+            }
+            Self::Brokers => Some(Feature::Brokers),
+            Self::Webhooks => Some(Feature::Webhooks),
+            Self::Ai => Some(Feature::Assistant),
+            Self::Mcp => Some(Feature::Mcp),
+            _ => None,
+        }
+    }
+
+    /// Whether the sidebar lists the page.
+    fn listed(self) -> bool {
+        Self::SIMPLE.contains(&self)
+            || match self.feature() {
+                Some(feature) => features::on(feature),
+                None => features::on(Feature::FullBars),
+            }
+    }
 
     /// The sections this build shows. iCloud Sync only exists where it can work.
     pub fn visible() -> impl Iterator<Item = Self> {
         Self::ALL
             .into_iter()
-            .filter(|section| *section != Self::Sync || crate::platform::has_icloud_sync())
+            .filter(|section| section.exists() && section.listed())
+    }
+
+    fn exists(self) -> bool {
+        self != Self::Sync || crate::platform::has_icloud_sync()
+    }
+
+    /// Custom build: the page's name beside the simple bars, whose words are Italian; `None` for a
+    /// name that is the same in both.
+    const fn simple_title(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Appearance => "Aspetto",
+            Self::Graphics => "Grafica",
+            Self::Brokers => "Broker",
+            Self::DataSources => "Dati e MetaTrader",
+            Self::Ai => "Assistente IA",
+            Self::Notifications => "Notifiche",
+            Self::Snapshots => "Foto",
+            Self::Network => "Rete",
+            Self::Storage => "Archivio",
+            Self::Mcp => "Server MCP",
+            Self::About => "Informazioni",
+            _ => return None,
+        })
     }
 
     pub fn title(self) -> &'static str {
+        if !features::on(Feature::FullBars)
+            && let Some(title) = self.simple_title()
+        {
+            return title;
+        }
         match self {
             Self::Appearance => tr!("Appearance"),
             Self::Graphics => tr!("Graphics"),
@@ -104,6 +173,7 @@ impl SettingsSection {
             Self::Snapshots => tr!("Snapshots"),
             Self::Network => tr!("Network"),
             Self::Storage => tr!("Storage"),
+            Self::Advanced => "Avanzate",
             Self::Mcp => tr!("MCP Server"),
             Self::Sync => tr!("iCloud Sync"),
             Self::About => tr!("About"),
@@ -129,6 +199,7 @@ impl SettingsSection {
             Self::Snapshots => Color32::from_rgb(76, 201, 98),
             Self::Network => Color32::from_rgb(90, 200, 250),
             Self::Storage => Color32::from_rgb(52, 199, 89),
+            Self::Advanced => Color32::from_rgb(120, 124, 134),
             Self::Mcp => Color32::from_rgb(191, 90, 242),
             Self::Sync => Color32::from_rgb(64, 156, 255),
             Self::About => Color32::from_rgb(142, 142, 147),
@@ -154,6 +225,7 @@ impl SettingsSection {
             Self::Snapshots => "snapshots",
             Self::Network => "network",
             Self::Storage => "storage",
+            Self::Advanced => "advanced",
             Self::Mcp => "mcp",
             Self::Sync => "icloud",
             Self::About => "about",
@@ -170,6 +242,8 @@ pub enum SettingsAction {
     Tiingo(TiingoAction),
     /// The Data Sources page asked for something.
     DataSources(crate::ui::settings::data_sources::Action),
+    /// Custom build: a switch of the Advanced page.
+    SetFeature(Feature, bool),
     /// A theme tile on the Appearance page was picked.
     SetTheme(crate::ui::theme::AppTheme),
     /// A tab title style on the Appearance page was picked (or restored to the default).
@@ -402,6 +476,7 @@ impl SettingsSection {
             Self::Snapshots => Icon::Camera,
             Self::Network => Icon::Globe,
             Self::Storage => Icon::Layers,
+            Self::Advanced => Icon::Sliders,
             Self::Mcp => Icon::LockFill,
             Self::Sync => Icon::Cycle,
             Self::About => Icon::InfoCircle,
@@ -712,6 +787,18 @@ pub fn show(
             );
             actions.extend(snapshot_actions.into_iter().map(SettingsAction::Snapshots));
         }
+        SettingsSection::Advanced => {
+            page_shell(
+                &mut page,
+                section,
+                "Funzioni spente. Accendile se ti servono: non si perde nulla.",
+                |ui| {
+                    if let Some(rare) = advanced_page(ui, &mut actions) {
+                        state.section = rare;
+                    }
+                },
+            );
+        }
         SettingsSection::About => {
             let about = crate::ui::settings::about::show(&mut page, input.updates);
             if about.quit {
@@ -749,6 +836,69 @@ pub fn show(
     }
     ask_to_restart(ui.ctx(), state, &mut actions);
     actions
+}
+
+/// Custom build: a switch for each part of the app that can stay out of sight, then the pages the
+/// sidebar leaves out. Returns the page that was opened.
+fn advanced_page(
+    ui: &mut egui::Ui,
+    actions: &mut Vec<SettingsAction>,
+) -> Option<SettingsSection> {
+    card(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        for (index, feature) in Feature::ALL.into_iter().enumerate() {
+            if index > 0 {
+                kit::divider(ui);
+            }
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width() - 56.0);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(kit::text(
+                        feature.title(),
+                        kit::size::BODY,
+                        kit::REGULAR,
+                        theme::text_primary(),
+                    ));
+                    ui.add(
+                        egui::Label::new(kit::text(
+                            feature.hint(),
+                            kit::size::SUBHEADLINE,
+                            kit::REGULAR,
+                            theme::text_secondary(),
+                        ))
+                        .wrap(),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut shown = features::on(feature);
+                    if card::switch(ui, &mut shown) {
+                        actions.push(SettingsAction::SetFeature(feature, shown));
+                    }
+                });
+            });
+        }
+    });
+    let rare: Vec<SettingsSection> = SettingsSection::RARE
+        .into_iter()
+        .filter(|section| section.exists() && !section.listed())
+        .collect();
+    if rare.is_empty() {
+        return None;
+    }
+    let mut opened = None;
+    ui.add_space(18.0);
+    section(ui, "Altre pagine", None, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(8.0);
+            for page in rare {
+                if kit::push_button(ui, Some(page.icon()), page.title(), true).clicked() {
+                    opened = Some(page);
+                }
+            }
+        });
+    });
+    opened
 }
 
 /// After a language is picked: offers to restart now, since the language applies at the next start.
@@ -806,7 +956,9 @@ fn sidebar(ui: &mut egui::Ui, state: &mut SettingsState) {
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let response = crate::ui::accessibility::label(response, section.title());
-        let selected = state.section == section;
+        // A page the sidebar leaves out is one of Advanced's.
+        let selected = state.section == section
+            || (section == SettingsSection::Advanced && !state.section.listed());
         let painter = ui.painter();
         if selected {
             painter.rect_filled(rect, 6.0, theme::selected_tint(false));
@@ -1390,6 +1542,52 @@ mod tests {
             "{actions:?}"
         );
         assert!(!state.restart_prompt);
+    }
+
+    #[test]
+    fn the_simple_sidebar_lists_seven_pages_and_a_switch_adds_its_own() {
+        let _simple = features::Simple::new();
+        let _restore = theme::RestoreDefaultTheme;
+        let titles = || SettingsSection::visible().map(SettingsSection::title).collect::<Vec<_>>();
+        assert_eq!(
+            titles(),
+            ["Aspetto", "Dati e MetaTrader", "Notifiche", "Foto", "Archivio", "Avanzate", "Informazioni"]
+        );
+        features::set(Feature::Webhooks, true);
+        assert!(titles().contains(&"Webhooks"));
+        features::set(Feature::Webhooks, false);
+        // A page the sidebar leaves out lights Advanced, where it is opened from.
+        let mut screen = crate::ui::render_tests::Screen::new(WINDOW_SIZE);
+        screen.ctx.set_theme(egui::ThemePreference::Light);
+        let mut state = SettingsState {
+            section: SettingsSection::Advanced,
+            ..SettingsState::default()
+        };
+        let mut last = None;
+        for _ in 0..4 {
+            last = Some(screen.run(Vec::new(), |ui| {
+                theme::sync(ui.ctx());
+                let full = ui.ctx().content_rect();
+                ui.painter().rect_filled(full, 0.0, kit::window());
+                let side = Rect::from_min_size(full.min, Vec2::new(SIDEBAR_WIDTH, full.height()));
+                ui.painter().rect_filled(side, 0.0, theme::background());
+                sidebar(&mut ui.new_child(egui::UiBuilder::new().max_rect(side)), &mut state);
+                let rest = Rect::from_min_max(side.right_top(), full.max);
+                let mut page = ui.new_child(egui::UiBuilder::new().max_rect(rest));
+                page_shell(&mut page, SettingsSection::Advanced, "Funzioni spente. Accendile se ti servono: non si perde nulla.", |ui| {
+                    assert!(advanced_page(ui, &mut Vec::new()).is_none(), "nothing was clicked");
+                });
+            }));
+        }
+        let output = last.expect("a frame");
+        let words = crate::ui::render_tests::Screen::words(&output);
+        for feature in Feature::ALL {
+            assert!(words.iter().any(|word| word == feature.title()), "{feature:?}");
+        }
+        assert!(words.iter().any(|word| word == "Rete"), "the pages few need are there");
+        if crate::ui::render_tests::gallery_dir().is_some() {
+            screen.save("settings-avanzate", output);
+        }
     }
 
     #[test]

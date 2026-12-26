@@ -140,6 +140,13 @@ pub fn kind(symbol: &str) -> Kind {
     Kind::Other
 }
 
+/// Custom build: whether a series keeps the hours of the currency market, shut from Friday evening
+/// to Sunday evening: the broker's pairs, metals, energy and indices do, its coins do not. The
+/// shorter breaks of a day, which differ by market, are not told here.
+pub fn rests_at_weekends(symbol: &str) -> bool {
+    matches!(kind(symbol), Kind::Pair | Kind::Commodity | Kind::Index)
+}
+
 /// The coin a series of the broker's is of, by the ticker it goes by elsewhere: `BTC` for `BTCUSD`.
 pub fn coin(symbol: &str) -> Option<String> {
     let code = code_of(symbol);

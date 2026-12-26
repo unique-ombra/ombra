@@ -1,11 +1,11 @@
-//! Custom build: the sheet a replay opens with: which account to play it on. Alone, a broker's
-//! account with any balance or a prop firm's challenge, new or one to go on with; or a balance
+//! Custom build: the sheet a replay opens with: which account to play it on, one kind a page. A
+//! broker's account with any balance; a prop firm's challenge, new or one to go on with; a balance
 //! shared with a friend, in a room of one's own or in theirs. Enter starts on what is lit; put away,
 //! the replay goes on with the account it was offered.
 
 use super::{prop, widgets};
 use crate::backtest::journal::RunAccount;
-use crate::backtest::prop::{FIRM, SIZES};
+use crate::backtest::prop::{DAILY_LOSS, FIRM, MAX_LOSS, Phase, SIZES};
 use crate::backtest::{BacktestState, Choice};
 use crate::service::shared_balance::room::{Code, MOST};
 use crate::ui::icons::Icon;
@@ -22,7 +22,7 @@ const ROW: f32 = 40.0;
 const LISTED: usize = 3;
 
 const BALANCES: [f64; 7] = [500.0, 1_000.0, 5_000.0, 10_000.0, 25_000.0, 50_000.0, 100_000.0];
-pub const RISK: [(&str, f64); 4] = [("0.25%", 0.25), ("0.5%", 0.5), ("1%", 1.0), ("2%", 2.0)];
+pub const RISK: [(&str, f64); 4] = [("0,25%", 0.25), ("0,5%", 0.5), ("1%", 1.0), ("2%", 2.0)];
 
 /// What is lit.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,9 +49,23 @@ struct Going {
     made: f64,
 }
 
+/// The three kinds of account, one page each.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Page {
+    Broker,
+    Prop,
+    Friend,
+}
+
+impl Page {
+    const ALL: [Self; 3] = [Self::Broker, Self::Prop, Self::Friend];
+}
+
 #[derive(Clone, Debug)]
 pub struct StartState {
-    with_friend: bool,
+    page: Page,
+    /// The prop firm's rules are unfolded.
+    rules: bool,
     pick: Pick,
     typed: String,
     /// The code of the room being made, kept while the sheet is open so the one copied is the one
@@ -93,7 +107,8 @@ impl StartState {
             }
         }
         let mut out = Self {
-            with_friend: false,
+            page: Page::Broker,
+            rules: false,
             pick: Pick::Broker(journal.settings.balance),
             typed: String::new(),
             made: None,
@@ -104,10 +119,11 @@ impl StartState {
         };
         match state.run_account() {
             Some(RunAccount::Prop { challenge }) if out.going.iter().any(|going| going.id == *challenge) => {
+                out.page = Page::Prop;
                 out.pick = Pick::Challenge(*challenge);
             }
             Some(RunAccount::Shared { room }) => {
-                out.with_friend = true;
+                out.page = Page::Friend;
                 out.pick = Pick::Room(room.clone());
                 out.room = Some(room.clone());
             }
@@ -136,6 +152,22 @@ impl StartState {
         self.made.clone()
     }
 
+    /// Turns to `page` with something on it lit, so Inizia always has an answer.
+    fn turn(&mut self, page: Page) {
+        self.page = page;
+        self.pick = match page {
+            Page::Broker => Pick::Broker(10_000.0),
+            Page::Prop => match self.going.first() {
+                Some(going) => Pick::Challenge(going.id),
+                None => Pick::NewChallenge(10_000.0),
+            },
+            Page::Friend => match &self.room {
+                Some(room) => Pick::Room(room.clone()),
+                None => Pick::NewRoom(10_000.0),
+            },
+        };
+    }
+
     /// What Inizia starts on; `None` while something is missing.
     fn choice(&mut self) -> Option<Choice> {
         match &self.pick {
@@ -152,13 +184,14 @@ impl StartState {
     /// Shows the page of a balance shared with a friend, for the pictures.
     #[cfg(test)]
     pub fn show_friend(&mut self) {
-        self.with_friend = true;
+        self.page = Page::Friend;
         self.pick = Pick::NewRoom(10_000.0);
     }
 
     /// Lights a new challenge, for the pictures.
     #[cfg(test)]
     pub fn light_challenge(&mut self) {
+        self.page = Page::Prop;
         self.pick = Pick::NewChallenge(100_000.0);
     }
 }
@@ -172,13 +205,15 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
         return;
     };
     let run = state.run_id().and_then(|id| state.journal.run(id));
-    let subtitle = run.map_or_else(String::new, |run| {
-        format!(
-            "{} dal {}",
-            custom::shown(&run.symbol),
-            crate::backtest::session::local_text(run.start_ms)
-        )
-    });
+    let (title, subtitle) = run.map_or_else(
+        || ("Backtest".to_owned(), String::new()),
+        |run| {
+            (
+                custom::shown(&run.symbol),
+                format!("dal {}", crate::backtest::session::local_text(run.start_ms)),
+            )
+        },
+    );
     let entered = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     let tallest = (ctx.content_rect().height() - 300.0).max(200.0);
     let mut chosen = None;
@@ -189,19 +224,15 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
     let (_, escaped) = sheet::show_escapable(ctx, Id::unique("backtest_start"), WIDTH, |ui| {
         sheet::inset(ui, |ui| {
             ui.add_space(20.0);
-            sheet::header(ui, Icon::Banknote, "Con che conto inizi?", &subtitle, theme::text_secondary());
+            ui.label(kit::text(&title, size::TITLE2 + 3.0, REGULAR, theme::text_primary()));
+            ui.label(kit::text(&subtitle, size::BODY, REGULAR, theme::text_secondary()));
             ui.add_space(16.0);
             let width = ui.available_width();
-            let page = usize::from(start.with_friend);
-            if let Some(index) = widgets::segmented(ui, &["Da solo", "Con un amico"], page, width)
-                && (index == 1) != start.with_friend
+            let page = Page::ALL.iter().position(|page| *page == start.page).unwrap_or(0);
+            if let Some(index) = widgets::segmented(ui, &["Broker", FIRM, "Con un amico"], page, width)
+                && index != page
             {
-                start.with_friend = index == 1;
-                start.pick = match (start.with_friend, &start.room) {
-                    (true, Some(room)) => Pick::Room(room.clone()),
-                    (true, None) => Pick::NewRoom(10_000.0),
-                    (false, _) => Pick::Broker(10_000.0),
-                };
+                start.turn(Page::ALL[index]);
             }
         });
         egui::ScrollArea::vertical()
@@ -211,16 +242,16 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
             .show(ui, |ui| {
                 sheet::inset(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                    if start.with_friend {
-                        friend_page(ui, &mut start);
-                    } else {
-                        alone_page(ui, &mut start, &mut put_away);
+                    match start.page {
+                        Page::Broker => broker_page(ui, &mut start),
+                        Page::Prop => prop_page(ui, &mut start, &mut put_away),
+                        Page::Friend => friend_page(ui, &mut start),
                     }
                 });
             });
         // Always in view, however long the page is.
         sheet::inset(ui, |ui| {
-            section(ui, "Rischio per trade", "del saldo, al momento dell'entrata");
+            section(ui, "Rischio", "per trade, sul saldo al momento dell'entrata");
             let width = ui.available_width();
             let labels = RISK.map(|(label, _)| label);
             let lit = RISK
@@ -232,11 +263,11 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
         });
         let choice = start.choice();
         sheet::footer(ui, |ui| {
-            let pressed = kit::sheet_button(ui, "Inizia", true, choice.is_some()).clicked();
+            let pressed = widgets::ink_button(ui, "Inizia", choice.is_some()).clicked();
             if (pressed || entered) && choice.is_some() {
                 chosen = choice;
             }
-            cancelled = kit::sheet_button(ui, "Annulla", false, true).clicked();
+            cancelled = widgets::line_button(ui, None, "Annulla", true).clicked();
         });
     });
     if let Some(risk) = risk {
@@ -247,7 +278,7 @@ pub fn show(ctx: &egui::Context, state: &mut BacktestState) {
         state.put_away(id);
         start.going.retain(|going| going.id != id);
         if start.pick == Pick::Challenge(id) {
-            start.pick = Pick::Broker(10_000.0);
+            start.turn(Page::Prop);
         }
     }
     match chosen {
@@ -265,8 +296,8 @@ fn section(ui: &mut Ui, title: &str, note: &str) {
     ui.add_space(8.0);
 }
 
-fn alone_page(ui: &mut Ui, start: &mut StartState, put_away: &mut Option<u64>) {
-    section(ui, "Conto broker", "nessuna regola, solo il tuo saldo");
+fn broker_page(ui: &mut Ui, start: &mut StartState) {
+    section(ui, "Saldo iniziale", "nessuna regola");
     let lit = match start.pick {
         Pick::Broker(value) => Lit::Value(value),
         Pick::BrokerTyped => Lit::Typed,
@@ -277,18 +308,25 @@ fn alone_page(ui: &mut Ui, start: &mut StartState, put_away: &mut Option<u64>) {
         Some(Lit::Typed) => start.pick = Pick::BrokerTyped,
         _ => {}
     }
+}
 
-    section(ui, &format!("Prop firm · {FIRM}"), "sfida Standard in 2 fasi");
-    for going in &start.going {
-        let lit = start.pick == Pick::Challenge(going.id);
-        let (row, remove) = going_row(ui, going, lit);
-        if remove {
-            *put_away = Some(going.id);
-        } else if row.clicked() {
-            start.pick = Pick::Challenge(going.id);
+fn prop_page(ui: &mut Ui, start: &mut StartState, put_away: &mut Option<u64>) {
+    if !start.going.is_empty() {
+        section(ui, "Continua", "le sfide in corso");
+        for (index, going) in start.going.iter().enumerate() {
+            if index > 0 {
+                ui.add_space(GAP);
+            }
+            let lit = start.pick == Pick::Challenge(going.id);
+            let (row, remove) = going_row(ui, going, lit);
+            if remove {
+                *put_away = Some(going.id);
+            } else if row.clicked() {
+                start.pick = Pick::Challenge(going.id);
+            }
         }
-        ui.add_space(GAP);
     }
+    section(ui, "Nuova sfida", "Standard in 2 fasi");
     let width = (ui.available_width() - GAP * 3.0) / 4.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
@@ -298,8 +336,29 @@ fn alone_page(ui: &mut Ui, start: &mut StartState, put_away: &mut Option<u64>) {
             }
         }
     });
-    if matches!(start.pick, Pick::NewChallenge(_) | Pick::Challenge(_)) {
-        ui.add_space(14.0);
+    ui.add_space(12.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+    let y = rect.center().y;
+    let whole = |share: f64| format!("{:.0}%", share * 100.0);
+    let line = format!(
+        "Obiettivo {}, perdita al giorno {}, massima {}",
+        Phase::One.target().map_or_else(|| "—".to_owned(), whole),
+        whole(DAILY_LOSS),
+        whole(MAX_LOSS),
+    );
+    widgets::paint_text(ui, pos2(rect.left(), y), Align2::LEFT_CENTER, &line, size::BODY, REGULAR, theme::text_secondary());
+    let word = if start.rules { "Nascondi" } else { "Regole" };
+    let link = widgets::paint_text(ui, pos2(rect.right(), y), Align2::RIGHT_CENTER, word, size::BODY, REGULAR, theme::text_secondary());
+    ui.painter().hline(link.x_range(), link.bottom(), Stroke::new(1.0, theme::text_tertiary()));
+    let response = ui.interact(link.expand(4.0), ui.scope_id().with("rules"), Sense::click());
+    if crate::ui::accessibility::label(response, word)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+    {
+        start.rules = !start.rules;
+    }
+    if start.rules {
+        ui.add_space(10.0);
         prop::rules_table(ui, None);
     }
 }
@@ -424,7 +483,7 @@ fn balances(ui: &mut Ui, lit: Lit, typed: &mut String) -> Option<Lit> {
 fn plate(ui: &mut Ui, width: f32, height: f32, lit: bool) -> (egui::Rect, Response) {
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let fill = if lit {
-        0.14
+        0.0
     } else if response.hovered() {
         0.08
     } else {

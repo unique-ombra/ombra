@@ -359,6 +359,10 @@ impl ChartCard {
                 high = high.max(candle.high);
             }
         }
+        if let Some((from, to)) = self.trade_extent(from, to) {
+            low = low.min(from);
+            high = high.max(to);
+        }
         if end == candles.len()
             && let Some(price) = framing.extended
         {

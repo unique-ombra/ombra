@@ -4,7 +4,7 @@ use super::{DrawingProperties, Notice, PAGE_MARGIN, Prompt};
 use crate::i18n::tr;
 use crate::model::Tool;
 use crate::model::chart::template::TemplateId;
-use crate::model::drawings::template::style_for;
+use crate::model::drawings::template::{house_style, style_for};
 use crate::store::drawing_template::DrawingTemplateStore;
 use crate::ui::icons::Icon;
 use crate::ui::{
@@ -145,7 +145,7 @@ impl DrawingProperties {
             match template_row(ui, &name) {
                 Some(RowAction::Apply) => {
                     if let Some(template) = templates.book().get(id) {
-                        let style = template.style;
+                        let style = house_style(tool, template.style);
                         let text = template.text.clone();
                         self.set_style(style);
                         if !text.is_empty() {

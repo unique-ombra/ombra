@@ -12,6 +12,8 @@
 //! (validation, unique names, rename, duplicate, update, delete); the store reads and writes it
 //! whole.
 
+pub mod swatch;
+
 use crate::i18n::{tr, tr_n};
 use crate::model::ChartAppearance;
 use crate::model::chart::canvas::{

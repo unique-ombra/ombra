@@ -99,6 +99,7 @@ enum AppAction {
     /// Settings ▸ Graphics saved new present prefs; apply on the next root frame.
     ApplyGraphics(crate::graphics::prefs::GraphicsPrefs),
     /// Open Settings on the Snapshots page.
+    OpenSettings,
     OpenSnapshotSettings,
     /// Open Settings on the Pine Studio page, where the editor's themes are.
     OpenEditorThemeSettings,
@@ -214,6 +215,8 @@ impl DegenViewApp {
             .and_then(|store| store.setting(crate::ui::theme::THEME_KEY))
             .unwrap_or_default();
         crate::ui::theme::install(&creation.egui_ctx, app_theme);
+        // Custom build: the parts of the app in sight, before anything is drawn.
+        let first_simple = store.lock().is_ok_and(|store| store.load_features());
         crate::ui::kit::window_text::install(&creation.egui_ctx);
         egui_extras::install_image_loaders(&creation.egui_ctx);
         crate::service::annotation::asset_host::install(
@@ -237,7 +240,11 @@ impl DegenViewApp {
             crate::ui::window::corners::install(render_state);
         }
 
-        let watchlist = Arc::new(Mutex::new(WatchlistStore::new(store.clone())));
+        let mut watchlists = WatchlistStore::new(store.clone());
+        if first_simple {
+            watchlists.simplify();
+        }
+        let watchlist = Arc::new(Mutex::new(watchlists));
         let quote_book = WatchlistQuoteBook::default();
         let repaint_ctx = creation.egui_ctx.clone();
         let quote_coordinator = WatchlistQuoteCoordinator::new(

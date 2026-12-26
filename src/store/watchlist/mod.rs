@@ -156,6 +156,19 @@ impl WatchlistStore {
         this
     }
 
+    /// Custom build: every list down to name, price and change; the options menu brings the
+    /// month's chart and the subtitle back.
+    pub fn simplify(&mut self) {
+        if self.load_failed {
+            return;
+        }
+        for list in &mut self.lists {
+            list.display.shows_chart = false;
+            list.display.shows_description = false;
+        }
+        self.persist();
+    }
+
     pub fn lists(&self) -> &[Watchlist] {
         &self.lists
     }

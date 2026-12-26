@@ -2,9 +2,8 @@
 //! ported from `PineRuntimeSession+Objects.swift`. The session wires [`Session::constructor_call`]
 //! into `call`, ahead of the user-function/builtin dispatch.
 
-use std::collections::HashMap;
-
 use super::containers::Object;
+use super::fast_hash::FastMap;
 use super::session::Session;
 use super::types::RuntimeContext;
 use super::value::{RefKind, RuntimeValue};
@@ -52,7 +51,7 @@ impl Session {
 
         // A field's default value belongs to the type's definition scope: a library's, or the script's.
         let library = type_name.split_once("::").map(|(path, _)| path.to_owned());
-        let mut values = HashMap::new();
+        let mut values = FastMap::default();
         for field in &fields {
             if let Some(value) = supplied.get(&field.name) {
                 values.insert(field.name.clone(), value.clone());
@@ -111,6 +110,7 @@ mod tests {
     use crate::syntax::ast::{Argument, Expression, Literal};
     use crate::syntax::token::{Limits, SourceRange};
     use degenview_market_core::Kline;
+    use std::collections::HashMap;
 
     fn bar() -> Kline {
         Kline {

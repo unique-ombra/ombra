@@ -7,6 +7,7 @@ use crate::model::alert::PriceAlert;
 use crate::model::chart::sync::SyncHub;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::drawings::synced::SyncedDrawing;
+use crate::model::features::{self, Feature};
 use crate::model::tab::link::LinkColor;
 use crate::model::tab::title::{MAX_CUSTOM_TITLE_CHARS, TabChart};
 use crate::model::watchlist::WatchlistInstrument;
@@ -64,6 +65,7 @@ mod pine;
 mod pretrade;
 mod replay;
 mod replay_backtest;
+mod shown_trade;
 mod tab_link;
 #[cfg(test)]
 mod test_support;
@@ -117,6 +119,8 @@ pub enum WorkspaceAction {
     OpenTiingoSettings,
     /// Open Settings on the Brokers page (the live trading panel).
     OpenBrokerSettings,
+    /// Open Settings on the page it was last on.
+    OpenSettings,
     /// Open Settings on the Snapshots page (the camera menu's "Configure Snapshots…").
     OpenSnapshotSettings,
     /// Pause or resume a price alert (its line on a chart).
@@ -290,6 +294,10 @@ pub struct ChartWorkspace {
     replay: ReplayState,
     /// Custom build: the backtest that follows the replay ([`crate::backtest`]).
     backtest: crate::backtest::BacktestState,
+    /// Custom build: the drawings a running replay keeps out of sight.
+    veil: drawing::veil::Veil,
+    /// Custom build: the backtest's trade shown on a chart.
+    shown_trade: Option<shown_trade::ShownTrade>,
     watchlist: Arc<Mutex<WatchlistStore>>,
     quote_book: WatchlistQuoteBook,
     /// What the stock charts are listed as, for their headers.
@@ -436,6 +444,8 @@ impl ChartWorkspace {
             interval_entry: None,
             replay: ReplayState::default(),
             backtest: crate::backtest::BacktestState::default(),
+            veil: Default::default(),
+            shown_trade: None,
             watchlist,
             quote_book,
             listings: chart::listing::StockListings::default(),
@@ -509,7 +519,8 @@ impl ChartWorkspace {
         workspace.watchlist_pane.set_visible(watchlist_visible);
         workspace
             .watchlist_pane
-            .set_shows_detail(watchlist_shows_detail);
+            // Custom build: with the simple bars the details open on a click, never by themselves.
+            .set_shows_detail(watchlist_shows_detail && features::on(Feature::FullBars));
         workspace.sync = sync;
         workspace.focused = focused;
         workspace.custom_title = custom_title.filter(|title| !title.trim().is_empty());
@@ -684,11 +695,22 @@ impl ChartWorkspace {
         // after, so a menu must have taken the key before the rail and the grid are drawn.
         self.reserve_escape_for_favorites_menu(&ctx);
         self.reserve_escape_for_tool_menus(&ctx);
-        self.handle_keyboard(ui);
-        self.handle_clipboard(ui);
+        // Custom build: the backtest's page stands in the charts' place, so their keys are not its.
+        let backtest_page = self.backtest.dashboard.open;
+        if !backtest_page {
+            self.handle_keyboard(ui);
+            self.handle_clipboard(ui);
+        }
         self.tick_content(&ctx);
         self.tick_replay();
         self.tick_backtest(&ctx);
+        self.tick_shown_trade();
+        if backtest_page {
+            self.show_backtest_page(ui);
+            self.show_backtest_overlays(&ctx);
+            ui::kit::focus::note_typing(&ctx, self.typing_id());
+            return Vec::new();
+        }
 
         ctx.request_repaint_after(Duration::from_millis(250));
 
@@ -698,13 +720,13 @@ impl ChartWorkspace {
             .show(ui, |ui| self.show_toolbar(ui, &ctx))
             .inner;
 
-        if self.replay.is_bar_visible() {
+        // Only to choose where a replay starts: once it runs, all of it is in the floating box.
+        if matches!(
+            self.replay.status(),
+            crate::model::ReplayStatus::Ready | crate::model::ReplayStatus::SelectingStart
+        ) {
             egui::Panel::top("replay_bar")
-                .exact_size(bar::preferred_height(
-                    self.replay.status(),
-                    ui.available_width(),
-                    false,
-                ))
+                .exact_size(bar::HEIGHT)
                 .frame(
                     egui::Frame::new()
                         .fill(ui::theme::chrome())
@@ -767,9 +789,7 @@ impl ChartWorkspace {
                 )
                 .show(ui, |ui| self.show_logs_panel(ui));
         }
-        // First, so it stays the lowest strip and the dashboard rises over it.
         self.show_backtest_balance(ui);
-        self.show_backtest_dashboard(ui);
         self.show_script_dock(ui);
         if self.context.table_chart.is_some() {
             egui::Panel::bottom(egui::Id::unique(("chart_table", self.id)))
@@ -857,6 +877,8 @@ impl Drop for ChartWorkspace {
     }
 }
 
+#[cfg(test)]
+mod simple_tests;
 #[cfg(test)]
 mod tree_scenarios;
 

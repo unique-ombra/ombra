@@ -23,5 +23,6 @@ pub mod settings;
 pub mod snapshot_scene;
 pub mod symbol_picker;
 pub mod table_view;
+pub(in crate::ui) mod template_swatch;
 pub(in crate::ui) mod time_tag;
 pub mod type_menu;

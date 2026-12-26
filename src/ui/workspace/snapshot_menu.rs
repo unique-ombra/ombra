@@ -131,52 +131,74 @@ pub fn menu(ui: &mut egui::Ui, response: &egui::Response, menu: &SnapshotMenu) -
         return picked;
     }
     // As wide as the rows and their shortcuts need, worked out only while the menu is open.
-    let hints: Vec<Option<String>> = Row::all().map(|row| row.shortcut(menu)).collect();
-    let rows: Vec<(&str, Option<&str>)> = Row::all()
-        .zip(&hints)
-        .map(|(row, hint)| (row.label(), hint.as_deref()))
-        .chain([(configure_label(), None)])
-        .collect();
-    let width = kit::menu_width_for_rows(ui, &rows, 0.0);
+    let hints = hints(menu);
+    let width = width(ui, menu);
     egui::Popup::menu(response)
         .frame(kit::menu_frame())
         .width(width)
         .show(|ui| {
             ui.set_width(width - kit::MENU_FRAME_MARGIN);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            kit::menu_heading(ui, tr!("Chart snapshot"));
-            for (row, shortcut) in Row::all().zip(&hints) {
-                let blocked = row.unavailable(menu);
-                let item = kit::menu_row(
-                    ui,
-                    kit::MenuRow {
-                        icon: Some(row.icon()),
-                        shortcut: shortcut.as_deref(),
-                        enabled: blocked.is_none(),
-                        ..kit::MenuRow::new(row.label())
-                    },
-                );
-                if let Some(reason) = &blocked {
-                    item.on_hover_text(reason);
-                } else if item.clicked() {
-                    picked = Some(row.pick());
-                    ui.close();
-                }
-            }
-            // Never blocked: it is where a missing host is fixed.
-            kit::menu_separator(ui);
-            let configure = kit::menu_row(
-                ui,
-                kit::MenuRow {
-                    icon: Some(Icon::Sliders),
-                    ..kit::MenuRow::new(configure_label())
-                },
-            );
-            if configure.clicked() {
-                picked = Some(Pick::Configure);
-                ui.close();
-            }
+            picked = rows(ui, menu, &hints);
         });
+    picked
+}
+
+/// The menu's shortcuts, one a row.
+fn hints(menu: &SnapshotMenu) -> Vec<Option<String>> {
+    Row::all().map(|row| row.shortcut(menu)).collect()
+}
+
+/// Custom build: the menu's rows in the submenu of another; what was picked.
+pub fn submenu(ui: &mut egui::Ui, menu: &SnapshotMenu) -> Option<Pick> {
+    rows(ui, menu, &hints(menu))
+}
+
+/// How wide the rows are.
+pub fn width(ui: &egui::Ui, menu: &SnapshotMenu) -> f32 {
+    let hints = hints(menu);
+    let rows: Vec<(&str, Option<&str>)> = Row::all()
+        .zip(&hints)
+        .map(|(row, hint)| (row.label(), hint.as_deref()))
+        .chain([(configure_label(), None)])
+        .collect();
+    kit::menu_width_for_rows(ui, &rows, 0.0)
+}
+
+fn rows(ui: &mut egui::Ui, menu: &SnapshotMenu, hints: &[Option<String>]) -> Option<Pick> {
+    let mut picked = None;
+    kit::menu_heading(ui, tr!("Chart snapshot"));
+    for (row, shortcut) in Row::all().zip(hints) {
+        let blocked = row.unavailable(menu);
+        let item = kit::menu_row(
+            ui,
+            kit::MenuRow {
+                icon: Some(row.icon()),
+                shortcut: shortcut.as_deref(),
+                enabled: blocked.is_none(),
+                ..kit::MenuRow::new(row.label())
+            },
+        );
+        if let Some(reason) = &blocked {
+            item.on_hover_text(reason);
+        } else if item.clicked() {
+            picked = Some(row.pick());
+            ui.close();
+        }
+    }
+    // Never blocked: it is where a missing host is fixed.
+    kit::menu_separator(ui);
+    let configure = kit::menu_row(
+        ui,
+        kit::MenuRow {
+            icon: Some(Icon::Sliders),
+            ..kit::MenuRow::new(configure_label())
+        },
+    );
+    if configure.clicked() {
+        picked = Some(Pick::Configure);
+        ui.close();
+    }
     picked
 }
 

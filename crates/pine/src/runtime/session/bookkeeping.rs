@@ -9,7 +9,7 @@ use super::{INTERNAL_PREFIX, IntrabarObject, RunError, STRATEGY_SERIES, Session}
 use crate::builtins::array;
 use crate::outputs::drawings::CHART_POINT_TYPE;
 use crate::runtime::arrays::Array;
-use crate::runtime::fast_hash::FastMap;
+use crate::runtime::fast_hash::{FastMap, FastSet};
 use crate::runtime::types::RuntimeContext;
 use crate::runtime::value::{RefKind, RuntimeValue};
 use crate::strategy::builtins;
@@ -459,7 +459,7 @@ impl Session {
         }
 
         let mut histories = std::mem::take(&mut self.working.histories);
-        let builtin: HashSet<String> = series.keys().cloned().collect();
+        let builtin: FastSet<String> = series.keys().cloned().collect();
         let own = self
             .working
             .variables
@@ -472,7 +472,7 @@ impl Session {
                 histories.entry(name).or_default().push(value);
             }
         }
-        let expression_keys: HashSet<String> = histories
+        let expression_keys: FastSet<String> = histories
             .keys()
             .filter(|k| k.starts_with(INTERNAL_PREFIX))
             .cloned()

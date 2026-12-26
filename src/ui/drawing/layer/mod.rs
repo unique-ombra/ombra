@@ -100,6 +100,9 @@ pub struct DrawingFrame<'a> {
     pub script_levels: Vec<ScriptLevel>,
     /// Every drawing is out of sight (and out of reach) while this is on.
     pub hide_all: bool,
+    /// Custom build: drawings out of sight and out of reach, by id: those made before the replay
+    /// that is running.
+    pub veiled: Option<&'a std::collections::HashSet<u64>>,
     /// Stay on the tool after a drawing is committed; off returns to the crosshair, except for
     /// the tools that always stay ([`Tool::stays_armed`]).
     pub keep_drawing: bool,
@@ -211,6 +214,7 @@ impl<'a> DrawingFrame<'a> {
             magnet: MagnetMode::Off,
             script_levels: Vec::new(),
             hide_all: false,
+            veiled: None,
             keep_drawing: true,
             defaults: None,
             templates: None,
@@ -271,6 +275,11 @@ impl<'a> DrawingFrame<'a> {
     pub fn with_view(mut self, timeframe: Timeframe, hide_all: bool) -> Self {
         self.timeframe = timeframe;
         self.hide_all = hide_all;
+        self
+    }
+
+    pub fn with_veiled(mut self, veiled: &'a std::collections::HashSet<u64>) -> Self {
+        self.veiled = Some(veiled);
         self
     }
 
@@ -350,15 +359,19 @@ impl<'a> DrawingFrame<'a> {
 
     /// The style a new drawing of `tool` starts with.
     fn style_for(&self, tool: Tool) -> DrawingStyle {
-        self.defaults
+        let style = self
+            .defaults
             .and_then(|defaults| defaults.get(&tool))
             .copied()
-            .unwrap_or_else(|| tool.default_style())
+            .unwrap_or_else(|| tool.default_style());
+        crate::model::drawings::template::house_style(tool, style)
     }
 
     /// Whether the drawing is shown and can be picked.
     fn shows(&self, drawing: &Drawing) -> bool {
-        !self.hide_all && drawing.is_visible(self.timeframe)
+        !self.hide_all
+            && drawing.is_visible(self.timeframe)
+            && !self.veiled.is_some_and(|veiled| veiled.contains(&drawing.id()))
     }
 
     fn is_selected(&self, id: u64) -> bool {

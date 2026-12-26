@@ -7,6 +7,7 @@ use super::{
 use crate::ui::kit::focus::keys_reach;
 
 use crate::i18n::tr;
+use crate::model::features::{self, Feature};
 use crate::model::watchlist;
 use crate::model::watchlist::layout::Row;
 use crate::model::watchlist::{Watchlist, WatchlistSortKey};
@@ -129,8 +130,17 @@ pub(super) fn content(
                             );
                         }
                         if response.clicked() && !more.clicked() {
+                            // Custom build: a second click on the row shows or hides its details.
+                            let again = selected
+                                && input.focused_market == Some(&item.instrument)
+                                && !features::on(Feature::FullBars);
+                            if again {
+                                state.shows_detail = !state.shows_detail;
+                            }
                             state.select_entry(item.id);
-                            actions.push(WatchlistAction::Open(item.clone()));
+                            if !again {
+                                actions.push(WatchlistAction::Open(item.clone()));
+                            }
                         }
                         popup.show(|ui| instrument_menu(ui, state, input, list, item, actions));
                         let width = menu_width(ui, &response);

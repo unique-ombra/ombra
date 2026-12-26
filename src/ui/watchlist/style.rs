@@ -14,10 +14,10 @@ pub const TRAILING_INSET: f32 = 12.0;
 /// A flag is drawn from x = 0, touching the panel's left edge, and ends short of the logo.
 pub const FLAG_SIZE: Vec2 = Vec2::new(6.0, 14.0);
 pub const ROW_HEIGHT_WITH_SUBTITLE: f32 = 46.0;
-pub const ROW_HEIGHT_COMPACT: f32 = 30.0;
+pub const ROW_HEIGHT_COMPACT: f32 = 36.0;
 /// The asset logo on a row with a subtitle, and on a compact row.
 pub const LOGO_SIZE: f32 = 26.0;
-pub const LOGO_SIZE_COMPACT: f32 = 20.0;
+pub const LOGO_SIZE_COMPACT: f32 = 22.0;
 /// Space between the logo and the name.
 pub const LOGO_GAP: f32 = 8.0;
 /// Spacing between the value columns.

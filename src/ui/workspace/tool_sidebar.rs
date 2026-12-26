@@ -5,6 +5,7 @@ use super::cursor_menu::{self, CursorMenuAction};
 use crate::i18n::{tr, tr_n};
 use crate::model::drawings::favorites::Favorite;
 use crate::model::drawings::synced::Reach;
+use crate::model::features::{self, Feature};
 use crate::model::{CursorMode, MagnetMode, Tool, ToolGroup};
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, shortcut, theme};
@@ -545,11 +546,7 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
                     Some(Reach::Global) => Some("G"),
                 },
             ),
-            ToolSidebarAction::SetDrawingSync(match input.drawing_sync {
-                None => Some(Reach::Layout),
-                Some(Reach::Layout) => Some(Reach::Global),
-                Some(Reach::Global) => None,
-            }),
+            ToolSidebarAction::SetDrawingSync(next_reach(input)),
         ),
         (
             toggle(
@@ -593,7 +590,9 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
         ),
     ];
     for (tile, action) in options {
-        if action == ToolSidebarAction::ToggleChecklist && input.checklist_shown.is_none() {
+        if action == ToolSidebarAction::ToggleChecklist
+            && (input.checklist_shown.is_none() || !features::on(Feature::Checklist))
+        {
             continue;
         }
         if y + BUTTON > limit {
@@ -637,6 +636,11 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
     .clicked()
     {
         actions.push(ToolSidebarAction::OpenAlerts);
+    }
+
+    // Custom build: Paper Trading has its tile only while it is switched on.
+    if !features::on(Feature::Paper) {
+        return actions;
     }
 
     // A short inset rule between the groups.
@@ -683,6 +687,15 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
     }
 
     actions
+}
+
+/// How far the next click on the sync option shares new drawings.
+fn next_reach(input: &ToolSidebarInput) -> Option<Reach> {
+    match input.drawing_sync {
+        None => Some(Reach::Layout),
+        Some(Reach::Layout) => Some(Reach::Global),
+        Some(Reach::Global) => None,
+    }
 }
 
 /// Side of the square in a menu tile's bottom-right corner that opens its menu: the arrow.
@@ -825,22 +838,23 @@ fn cursor_tile(
             held,
             width,
         },
-        |ui| {
-            for action in
-                cursor_menu::show(ui, input.cursor, input.values_tooltip, &input.favorites)
-            {
-                actions.push(match action {
-                    CursorMenuAction::Set(mode) => ToolSidebarAction::SetCursor(mode),
-                    CursorMenuAction::ToggleFavorite(mode) => {
-                        ToolSidebarAction::ToggleFavorite(Favorite::Cursor(mode))
-                    }
-                    CursorMenuAction::ToggleValuesTooltip => ToolSidebarAction::ToggleValuesTooltip,
-                });
-            }
-        },
+        |ui| cursor_rows(ui, input, actions),
     );
     if picked {
         actions.push(ToolSidebarAction::SetCursor(input.cursor));
+    }
+}
+
+/// The rows of the cursor menu.
+fn cursor_rows(ui: &mut Ui, input: &ToolSidebarInput, actions: &mut Vec<ToolSidebarAction>) {
+    for action in cursor_menu::show(ui, input.cursor, input.values_tooltip, &input.favorites) {
+        actions.push(match action {
+            CursorMenuAction::Set(mode) => ToolSidebarAction::SetCursor(mode),
+            CursorMenuAction::ToggleFavorite(mode) => {
+                ToolSidebarAction::ToggleFavorite(Favorite::Cursor(mode))
+            }
+            CursorMenuAction::ToggleValuesTooltip => ToolSidebarAction::ToggleValuesTooltip,
+        });
     }
 }
 

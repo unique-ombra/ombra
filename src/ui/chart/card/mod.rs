@@ -445,6 +445,8 @@ pub struct ChartCard {
     logs_range: Option<(i64, i64)>,
     /// The bar "Scroll to bar" went to and when: a marker shown for a few seconds. View state.
     bar_marker: Option<(i64, std::time::Instant)>,
+    /// Custom build: the backtest's trade shown on the chart.
+    trade_view: Option<TradeView>,
     /// Where the view was before a scroll the workspace made outside a frame, until the next frame
     /// measures the change for linked charts.
     scroll_from: Option<crate::model::chart::viewport::HorizontalViewport>,
@@ -603,6 +605,7 @@ impl Default for ChartCard {
             pane_drag: None,
             time_lock: None,
             bar_marker: None,
+            trade_view: None,
             logs_range: None,
             scroll_from: None,
             zoom: zoom_rect::ZoomTool::default(),
@@ -1188,6 +1191,8 @@ pub use zoom_rect::{ViewMove, ViewStep};
 mod logs_range;
 mod time_axis;
 mod time_lock;
+mod trade_view;
+pub use trade_view::TradeView;
 
 #[cfg(test)]
 mod canvas_tests;

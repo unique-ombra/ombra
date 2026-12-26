@@ -2,6 +2,7 @@ use super::*;
 use crate::code::SymbolCode;
 use crate::definition::{Availability, SessionCalendar};
 use crate::store::MemoryStore;
+use degenview_market_core::TimeUnit;
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
@@ -528,6 +529,57 @@ fn no_calendar_makes_two_candles_of_one_open() {
                 .windows(2)
                 .find(|pair| pair[1].open_time <= pair[0].open_time);
             assert!(twice.is_none(), "{calendar:?} {timeframe:?}: {twice:?}");
+        }
+    }
+}
+
+/// Weekends, rollovers and both clock changes: every observation is in a bar exactly when the
+/// calendar says it was traded, in the bar the calendar cuts for it.
+#[test]
+fn intraday_bars_hold_what_the_calendar_says_was_traded() {
+    // The Thursdays before the clocks change in March and November 2026.
+    for start in [1_772_668_800_000, 1_793_232_000_000] {
+        let ticks: Vec<Observation> = (0..6 * 24 * 12)
+            .map(|step| tick(start + step * 5 * MINUTE, (step % 97) as f64))
+            .collect();
+        for calendar in [SessionCalendar::Forex, SessionCalendar::Futures] {
+            let mut definition = definition(DataKind::Ticks);
+            definition.calendar = calendar;
+            let grid = definition.grid();
+            for minutes in [15, 60, 240] {
+                let timeframe = if minutes < 60 {
+                    Timeframe::new(minutes, TimeUnit::Minute)
+                } else {
+                    Timeframe::new(minutes / 60, TimeUnit::Hour)
+                }
+                .unwrap();
+                let mut expected: Vec<(i64, Vec<f64>)> = Vec::new();
+                for (index, seen) in ticks.iter().enumerate() {
+                    if !grid.is_traded(timeframe, seen.available_ms) {
+                        continue;
+                    }
+                    let open = grid.bucket_start_ms(timeframe, seen.available_ms);
+                    let price = (index % 97) as f64;
+                    match expected.last_mut() {
+                        Some((last, prices)) if *last == open => prices.push(price),
+                        _ => expected.push((open, vec![price])),
+                    }
+                }
+                let bars = resample(&ticks, &definition, None, timeframe);
+                let found: Vec<(i64, [f64; 4])> = bars
+                    .iter()
+                    .map(|bar| (bar.open_time, [bar.open, bar.high, bar.low, bar.close]))
+                    .collect();
+                let wanted: Vec<(i64, [f64; 4])> = expected
+                    .iter()
+                    .map(|(open, prices)| {
+                        let high = prices.iter().copied().fold(f64::MIN, f64::max);
+                        let low = prices.iter().copied().fold(f64::MAX, f64::min);
+                        (*open, [prices[0], high, low, prices[prices.len() - 1]])
+                    })
+                    .collect();
+                assert_eq!(found, wanted, "{calendar:?} {timeframe:?}");
+            }
         }
     }
 }

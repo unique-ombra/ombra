@@ -6,6 +6,7 @@
 //! chart settings act on the focused chart.
 
 use crate::i18n::tr;
+use crate::model::features::{self, Feature};
 use crate::model::{ChartSyncSettings, ChartType};
 use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::chart::type_menu;
@@ -57,6 +58,8 @@ pub struct ToolbarInput<'a> {
     pub replay_open: bool,
     /// There is a market to replay (or a replay to close).
     pub can_replay: bool,
+    /// Alerts fired since the Alerts window was last looked at.
+    pub unseen_alerts: usize,
     /// What the camera menu needs: whether a snapshot is under way, and what the hosted rows lack.
     pub snapshot: crate::ui::workspace::snapshot_menu::SnapshotMenu<'a>,
 }
@@ -127,6 +130,9 @@ pub enum ToolbarAction {
     CreateAlert,
     /// Take this snapshot of the focused chart.
     Snapshot(crate::model::chart::snapshot::SnapshotAction),
+    /// Open the list of alerts.
+    OpenAlerts,
+    OpenSettings,
     /// Start choosing which part of the charts to capture.
     SelectPortion,
     /// Open the Snapshots page of Settings.
@@ -154,6 +160,8 @@ enum Menu {
     Grid,
     Layout,
     Snapshot,
+    /// Custom build: what the simple bar keeps out of sight.
+    More,
 }
 
 /// The popup of a button that owns one: the chart type, timeframe, grid, layout and camera menus.
@@ -217,24 +225,229 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
             }
             Menu::Layout => layout_popup(ui, response, input, actions),
             Menu::Snapshot => {
-                match crate::ui::workspace::snapshot_menu::menu(ui, response, &input.snapshot) {
-                    Some(crate::ui::workspace::snapshot_menu::Pick::Take(picked)) => {
-                        actions.push(ToolbarAction::Snapshot(picked));
-                    }
-                    Some(crate::ui::workspace::snapshot_menu::Pick::SelectPortion) => {
-                        actions.push(ToolbarAction::SelectPortion);
-                    }
-                    Some(crate::ui::workspace::snapshot_menu::Pick::Configure) => {
-                        actions.push(ToolbarAction::SnapshotSettings);
-                    }
-                    None => {}
+                if let Some(pick) =
+                    crate::ui::workspace::snapshot_menu::menu(ui, response, &input.snapshot)
+                {
+                    actions.push(snapshot_action(pick));
                 }
             }
+            Menu::More => more_popup(ui, response, input, actions),
         },
     )
 }
 
+fn snapshot_action(pick: crate::ui::workspace::snapshot_menu::Pick) -> ToolbarAction {
+    use crate::ui::workspace::snapshot_menu::Pick;
+    match pick {
+        Pick::Take(picked) => ToolbarAction::Snapshot(picked),
+        Pick::SelectPortion => ToolbarAction::SelectPortion,
+        Pick::Configure => ToolbarAction::SnapshotSettings,
+    }
+}
+
+/// Custom build: the menu of the simple bar's last button: what the full bar has a button for.
+fn more_popup(
+    ui: &mut Ui,
+    response: &Response,
+    input: &ToolbarInput,
+    actions: &mut Vec<ToolbarAction>,
+) {
+    let undo = shortcut::UNDO.label();
+    let redo = shortcut::REDO.label();
+    let tree = shortcut::OBJECT_TREE.label();
+    let unseen = match input.unseen_alerts {
+        0 => None,
+        1 => Some("1 nuovo".to_owned()),
+        count => Some(format!("{count} nuovi")),
+    };
+    // The em space stands in for a submenu's chevron.
+    let mut rows: Vec<(&str, Option<&str>)> = vec![
+        ("Annulla", Some(&undo)),
+        ("Ripristina", Some(&redo)),
+        ("Confronta simbolo", None),
+        ("Impostazioni del grafico…", Some("\u{2003}")),
+        ("Griglia dei grafici", Some("\u{2003}")),
+        ("Elenco alert", unseen.as_deref()),
+        ("Elenco oggetti", Some(&tree)),
+    ];
+    if features::on(Feature::Portfolio) {
+        rows.push(("Portfolio", None));
+    }
+    kit::fitted_menu_rows(ui, response, egui::RectAlign::BOTTOM_END, &rows, |ui| {
+        kit::menu_scope(ui, 0.0);
+        let row = |icon, label| kit::MenuRow {
+            icon: Some(icon),
+            ..kit::MenuRow::new(label)
+        };
+        let mut pick = |ui: &mut Ui, row: kit::MenuRow, action: ToolbarAction| {
+            if kit::menu_row(ui, row).clicked() {
+                actions.push(action);
+                ui.close();
+            }
+        };
+        pick(
+            ui,
+            kit::MenuRow {
+                shortcut: Some(&undo),
+                enabled: input.can_undo,
+                ..row(Icon::Undo, "Annulla")
+            },
+            ToolbarAction::Undo,
+        );
+        pick(
+            ui,
+            kit::MenuRow {
+                shortcut: Some(&redo),
+                enabled: input.can_redo,
+                ..row(Icon::Redo, "Ripristina")
+            },
+            ToolbarAction::Redo,
+        );
+        kit::menu_separator(ui);
+        pick(
+            ui,
+            kit::MenuRow {
+                enabled: input.chart.is_some_and(|chart| chart.compare),
+                ..row(Icon::PlusCircle, "Confronta simbolo")
+            },
+            ToolbarAction::CompareSymbol,
+        );
+        // The submenus report what was picked after they are drawn.
+        let mut picked = None;
+        let types = input.chart.filter(|chart| chart.chart_types);
+        kit::menu_submenu(
+            ui,
+            kit::MenuRow {
+                enabled: types.is_some(),
+                ..row(Icon::ChartLine, "Tipo di grafico")
+            },
+            type_menu::MENU_WIDTH - kit::MENU_FRAME_MARGIN,
+            |ui| {
+                if let Some(chart) = types {
+                    picked = type_menu::rows(
+                        ui,
+                        (chart.source, chart.has_volume),
+                        chart.chart_type,
+                    )
+                    .map(ToolbarAction::SetChartType);
+                }
+            },
+        );
+        let grid_width = input.grid.as_ref().map_or(0.0, |menu| grid_menu::width(ui, menu));
+        kit::menu_submenu(
+            ui,
+            kit::MenuRow {
+                enabled: input.grid.is_some(),
+                ..row(Icon::SplitColumns, "Griglia dei grafici")
+            },
+            grid_width,
+            |ui| {
+                if let Some(pick) = input.grid.as_ref().and_then(|menu| grid_menu::body(ui, menu)) {
+                    picked = Some(grid_action(pick));
+                }
+            },
+        );
+        let snapshot_width =
+            crate::ui::workspace::snapshot_menu::width(ui, &input.snapshot) - kit::MENU_FRAME_MARGIN;
+        kit::menu_submenu(
+            ui,
+            kit::MenuRow {
+                enabled: input.chart.is_some() && !input.snapshot.working,
+                ..row(Icon::Camera, "Foto del grafico")
+            },
+            snapshot_width,
+            |ui| {
+                if let Some(pick) =
+                    crate::ui::workspace::snapshot_menu::submenu(ui, &input.snapshot)
+                {
+                    picked = Some(snapshot_action(pick));
+                }
+            },
+        );
+        kit::menu_separator(ui);
+        pick(
+            ui,
+            kit::MenuRow {
+                shortcut: unseen.as_deref(),
+                ..row(Icon::Bell, "Elenco alert")
+            },
+            ToolbarAction::OpenAlerts,
+        );
+        pick(
+            ui,
+            kit::MenuRow {
+                shortcut: Some(&tree),
+                enabled: input.can_list_objects,
+                current: input.object_tree_visible,
+                ..row(Icon::Layers, "Elenco oggetti")
+            },
+            ToolbarAction::ToggleObjectTree,
+        );
+        pick(
+            ui,
+            kit::MenuRow {
+                current: input.market_flow_visible,
+                ..row(Icon::Flame, "Market Flow")
+            },
+            ToolbarAction::ToggleMarketFlow,
+        );
+        pick(
+            ui,
+            row(Icon::AngleBrackets, "Pine Studio"),
+            ToolbarAction::OpenPineStudio,
+        );
+        if features::on(Feature::Portfolio) {
+            pick(
+                ui,
+                row(Icon::Briefcase, "Portfolio"),
+                ToolbarAction::OpenPortfolio,
+            );
+        }
+        kit::menu_separator(ui);
+        pick(
+            ui,
+            kit::MenuRow {
+                enabled: input.chart.is_some_and(|chart| chart.settings),
+                ..row(Icon::Sliders, "Impostazioni del grafico…")
+            },
+            ToolbarAction::OpenChartSettings,
+        );
+        pick(ui, row(Icon::Gear, "Impostazioni…"), ToolbarAction::OpenSettings);
+        actions.extend(picked);
+    });
+}
+
+fn grid_action(pick: grid_menu::Pick) -> ToolbarAction {
+    match pick {
+        grid_menu::Pick::Preset(preset) => ToolbarAction::ApplyPreset(preset),
+        grid_menu::Pick::Sync(sync) => ToolbarAction::SetSync(sync),
+    }
+}
+
+/// Custom build: the simple bar's right end: the layout, the watchlist and everything else.
+fn simple_right_items(input: &ToolbarInput, layout: Button) -> Vec<Item> {
+    let watchlist = if input.watchlist_visible {
+        "Nascondi la watchlist"
+    } else {
+        "Mostra la watchlist"
+    };
+    let mut more = Button::new("more", "Altro").icon(Icon::Ellipsis);
+    more.menu = Some(Menu::More);
+    vec![
+        Item::Button(layout),
+        Item::Separator,
+        Item::Button(
+            Button::new("watchlist", watchlist)
+                .icon(Icon::List)
+                .active(input.watchlist_visible)
+                .on_click(ToolbarAction::ToggleWatchlist),
+        ),
+        Item::Button(more),
+    ]
+}
+
 fn left_items(input: &ToolbarInput) -> Vec<Item> {
+    let full = features::on(Feature::FullBars);
     let mut items = Vec::new();
     // The market on the chart, as its exchange names it; a click searches for another.
     let mut symbol = Button::new(
@@ -256,12 +469,14 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
     items.push(Item::Button(symbol));
     // Beside the symbol, as TradingView has it: another market on this chart. The Compare page
     // of the chart settings opens the same picker.
-    items.push(Item::Button(
+    if full {
+        items.push(Item::Button(
         Button::new("compare", tr!("Compare or add symbol"))
             .icon(Icon::PlusCircle)
             .enabled(input.chart.is_some_and(|chart| chart.compare))
             .on_click(ToolbarAction::CompareSymbol),
-    ));
+        ));
+    }
     items.push(Item::Separator);
     // The timeframe button, whose popover lists the presets and the pinned ones, and the
     // favorites.
@@ -284,10 +499,11 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
     items.push(Item::Button(
         Button::new("indicators", indicators_tip)
             .icon(Icon::Waveform)
-            .label(tr!("Indicators"))
+            .label(if full { tr!("Indicators") } else { "Indicatori" })
             .enabled(input.chart.is_some_and(|chart| chart.indicators))
             .on_click(ToolbarAction::OpenIndicators),
     ));
+    if full {
     items.push(Item::Separator);
     let chart_type = input
         .chart
@@ -306,6 +522,7 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
     type_button.menu = Some(Menu::ChartType);
     items.push(Item::Button(type_button));
     items.push(Item::Separator);
+    }
 
     let mut replay = Button::new(
         "replay",
@@ -316,17 +533,23 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
     .active(input.replay_open)
     .on_click(ToolbarAction::ToggleReplay);
     replay.tint = Some(theme::REPLAY);
+    let mut alert = Button::new("alert", tr!("Create price alert"))
+        .icon(Icon::BellPlus)
+        .enabled(
+            input
+                .chart
+                .is_some_and(|chart| crate::ui::supports_alerts(chart.source)),
+        )
+        .on_click(ToolbarAction::CreateAlert);
+    if !full {
+        replay = replay.label("Replay");
+        alert = alert.label("Alert");
+    }
     items.push(Item::Button(replay));
-    items.push(Item::Button(
-        Button::new("alert", tr!("Create price alert"))
-            .icon(Icon::BellPlus)
-            .enabled(
-                input
-                    .chart
-                    .is_some_and(|chart| crate::ui::supports_alerts(chart.source)),
-            )
-            .on_click(ToolbarAction::CreateAlert),
-    ));
+    items.push(Item::Button(alert));
+    if !full {
+        return items;
+    }
     items.push(Item::Separator);
 
     items.push(Item::Button(
@@ -368,6 +591,9 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     layout.chevron = true;
     layout.menu = Some(Menu::Layout);
     layout.access = Some(tr!("Layout: {help}", help = help));
+    if !features::on(Feature::FullBars) {
+        return simple_right_items(input, layout);
+    }
 
     let mut presets = Button::new("grid-preset", tr!("Chart grid"))
         .icon(Icon::SplitColumns)
@@ -398,7 +624,7 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     };
     // The bar drops its right run from the front: the grid menu, the only way to the link
     // switches, stands behind the layout name so a narrow window keeps it.
-    vec![
+    let mut items = vec![
         Item::Button(layout),
         Item::Button(presets),
         Item::Button(
@@ -409,11 +635,15 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
         ),
         Item::Button(snapshot),
         Item::Separator,
-        Item::Button(
+    ];
+    if features::on(Feature::Portfolio) {
+        items.push(Item::Button(
             Button::new("portfolio", tr!("Portfolio Tracker"))
                 .icon(Icon::Briefcase)
                 .on_click(ToolbarAction::OpenPortfolio),
-        ),
+        ));
+    }
+    items.extend([
         Item::Button(
             Button::new("pine-studio", "Pine Studio")
                 .icon(Icon::AngleBrackets)
@@ -439,7 +669,8 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
                 .active(input.watchlist_visible)
                 .on_click(ToolbarAction::ToggleWatchlist),
         ),
-    ]
+    ]);
+    items
 }
 
 /// The menu under the layout button: what can be done with the layout.
@@ -728,6 +959,7 @@ mod tests {
             can_redo: false,
             replay_open: false,
             can_replay: focused,
+            unseen_alerts: 0,
             grid: None,
             snapshot: crate::ui::workspace::snapshot_menu::SnapshotMenu {
                 busy: false,

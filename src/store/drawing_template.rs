@@ -12,6 +12,7 @@
 
 use crate::clock::now_ms;
 use crate::model::CursorMode;
+use crate::model::chart::template::swatch::ZoneColors;
 use crate::model::chart::template::{TemplateError, TemplateId, new_user_id};
 use crate::model::drawings::synced::Reach;
 use crate::model::drawings::template::{DrawingTemplate, TemplateBook, style_for};
@@ -248,6 +249,30 @@ impl Store {
         Ok(themes
             .remove(&id)
             .and_then(|theme| serde_json::from_value(theme).ok()))
+    }
+
+    /// The zone colours of the positions each chart template brings, by template id.
+    pub fn theme_zones(&self) -> HashMap<TemplateId, ZoneColors> {
+        let Ok(SettingEntries::Entries(themes)) = self.setting_entries(THEMES_KEY) else {
+            return HashMap::new();
+        };
+        themes
+            .into_iter()
+            .filter_map(|(id, theme)| {
+                let theme: ThemeStyles = serde_json::from_value(theme).ok()?;
+                let position = theme
+                    .get("LongPosition")
+                    .or_else(|| theme.get("ShortPosition"))?
+                    .position;
+                Some((
+                    id,
+                    ZoneColors {
+                        profit: position.profit,
+                        stop: position.stop,
+                    },
+                ))
+            })
+            .collect()
     }
 
     /// Notes that the chart template `id`, named `name`, was picked: new drawings take its

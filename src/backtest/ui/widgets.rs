@@ -1,8 +1,9 @@
 //! Custom build: the backtest's painted pieces: figure cards, small controls and charts. Flat, in
 //! the app's theme; colour only for data (green and red for results, one per session).
 
-use crate::backtest::insights::{Insight, Tone};
 use crate::backtest::session::Session;
+use crate::backtest::stats::italian;
+use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
 use eframe::egui::{
@@ -43,9 +44,9 @@ pub fn session_color(session: Session) -> Color32 {
 
 pub fn r_text(r: f64) -> String {
     if r.abs() < 0.005 {
-        "0.00R".to_owned()
+        "0,00R".to_owned()
     } else {
-        format!("{r:+.2}R")
+        italian(format!("{r:+.2}R"))
     }
 }
 
@@ -55,7 +56,7 @@ pub fn money_text(value: f64, signed: bool) -> String {
     let cents = (value.abs() * 100.0).round() as i64;
     if cents < 100_000 && cents % 100 != 0 {
         let sign = if value < 0.0 {
-            "-"
+            "−"
         } else if signed {
             "+"
         } else {
@@ -73,7 +74,7 @@ pub fn money_text(value: f64, signed: bool) -> String {
         grouped.push(digit);
     }
     let sign = if rounded < 0.0 {
-        "-"
+        "−"
     } else if signed && rounded > 0.0 {
         "+"
     } else {
@@ -88,7 +89,7 @@ pub fn money_exact(value: f64, signed: bool) -> String {
     let whole = money_text((cents / 100) as f64, false);
     let sign = match cents {
         0 => "",
-        _ if value < 0.0 => "-",
+        _ if value < 0.0 => "−",
         _ if signed => "+",
         _ => "",
     };
@@ -97,7 +98,7 @@ pub fn money_exact(value: f64, signed: bool) -> String {
 
 /// A signed % with a comma, beside [`money_exact`].
 pub fn percent_exact(value: f64) -> String {
-    signed_percent(value).replace('.', ",")
+    signed_percent(value)
 }
 
 /// A price to the places a quote of its size is written in: gold and indices to 2, JPY pairs to
@@ -120,9 +121,9 @@ pub fn percent_text(fraction: Option<f64>) -> String {
 
 pub fn signed_percent(value: f64) -> String {
     if value.abs() < 0.005 {
-        "0.00%".to_owned()
+        "0,00%".to_owned()
     } else {
-        format!("{value:+.2}%")
+        italian(format!("{value:+.2}%"))
     }
 }
 
@@ -130,7 +131,7 @@ pub fn pf_text(pf: Option<f64>) -> String {
     match pf {
         None => "—".to_owned(),
         Some(pf) if pf.is_infinite() => "∞".to_owned(),
-        Some(pf) => format!("{pf:.2}"),
+        Some(pf) => italian(format!("{pf:.2}")),
     }
 }
 
@@ -138,7 +139,7 @@ pub fn pips_text(pips: f64) -> String {
     if pips.abs() < 0.05 {
         "0".to_owned()
     } else {
-        format!("{pips:+.1}")
+        italian(format!("{pips:+.1}"))
     }
 }
 
@@ -241,6 +242,93 @@ pub fn flat_button(
     }
 }
 
+/// The one button a screen is for: a plate of ink with the ground's colour for its words.
+pub fn ink_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
+    plate_button(ui, None, label, enabled, true)
+}
+
+/// A button beside it: a hairline round its words, an icon before them if it has one.
+pub fn line_button(ui: &mut Ui, icon: Option<Icon>, label: &str, enabled: bool) -> Response {
+    plate_button(ui, icon, label, enabled, false)
+}
+
+pub const BUTTON_HEIGHT: f32 = 30.0;
+
+fn plate_button(ui: &mut Ui, icon: Option<Icon>, label: &str, enabled: bool, ink: bool) -> Response {
+    const ICON: f32 = 14.0;
+    let color = match (ink, enabled) {
+        (true, true) => theme::chrome(),
+        (false, true) => theme::text_primary(),
+        (_, false) => theme::text_tertiary(),
+    };
+    let galley = kit::galley(ui, label, size::BODY, REGULAR, color, f32::INFINITY);
+    let icon_room = if icon.is_some() { ICON + 7.0 } else { 0.0 };
+    let wide = vec2(galley.size().x + icon_room + 26.0, BUTTON_HEIGHT);
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(wide, sense);
+    let response = crate::ui::accessibility::label(response, label);
+    let (hovered, pressed) = (response.hovered(), response.is_pointer_button_down_on());
+    let painter = ui.painter();
+    if ink {
+        let fade = match (enabled, pressed, hovered) {
+            (false, ..) => 0.12,
+            (_, true, _) => 0.7,
+            (_, _, true) => 0.85,
+            _ => 1.0,
+        };
+        painter.rect_filled(rect, RADIUS, theme::text_primary().gamma_multiply(fade));
+    } else {
+        painter.rect_filled(rect, RADIUS, theme::surface());
+        if enabled && (hovered || pressed) {
+            painter.rect_filled(rect, RADIUS, kit::primary(if pressed { 0.12 } else { 0.05 }));
+        }
+        painter.rect_stroke(rect, RADIUS, Stroke::new(1.0, theme::border()), StrokeKind::Inside);
+    }
+    let mut x = rect.left() + 13.0;
+    if let Some(icon) = icon {
+        let at = Rect::from_center_size(pos2(x + ICON / 2.0, rect.center().y), vec2(ICON, ICON));
+        icons::paint(painter, at, icon, theme::text_secondary());
+        x += icon_room;
+    }
+    painter.galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, color);
+    if response.has_focus() {
+        kit::focus::paint_ring(ui.painter(), rect, RADIUS);
+    }
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
+/// One line of [`diverging`]: its name, its net R and what a hover says.
+pub struct Bar {
+    pub label: String,
+    pub net: f64,
+    pub tip: String,
+}
+
+/// Net results either side of one line: green to the right, red to the left, each as long as its
+/// share of the widest.
+pub fn diverging(ui: &mut Ui, width: f32, rows: &[Bar]) {
+    let widest = rows.iter().map(|row| row.net.abs()).fold(0.5, f64::max);
+    let (name, value) = ((width * 0.34).min(116.0), 68.0);
+    let half = (width - name - value) / 2.0 - 4.0;
+    for row in rows {
+        let (rect, response) = ui.allocate_exact_size(vec2(width, 31.0), Sense::hover());
+        let y = rect.center().y;
+        paint_text_within(ui, pos2(rect.left(), y), Align2::LEFT_CENTER, &row.label, size::BODY, REGULAR, theme::text_primary(), name - 8.0);
+        let middle = rect.left() + name + half;
+        ui.painter().vline(middle, rect.shrink2(vec2(0.0, 6.0)).y_range(), Stroke::new(1.0, theme::border()));
+        let long = half * (row.net.abs() / widest) as f32;
+        if long >= 1.0 {
+            let ends = if row.net < 0.0 { middle - long..=middle } else { middle..=middle + long };
+            let bar = Rect::from_x_y_ranges(ends, y - 4.0..=y + 4.0);
+            ui.painter().rect_filled(bar, 2.0, result_color(row.net).gamma_multiply(0.75));
+        }
+        paint_text(ui, pos2(rect.right(), y), Align2::RIGHT_CENTER, &r_text(row.net), size::BODY, REGULAR, result_color(row.net));
+        if !row.tip.is_empty() {
+            response.on_hover_text(&row.tip);
+        }
+    }
+}
+
 /// A row of choices in one well; returns the one clicked.
 pub fn segmented(ui: &mut Ui, options: &[&str], selected: usize, min_width: f32) -> Option<usize> {
     let height = 26.0;
@@ -294,136 +382,56 @@ pub fn segmented(ui: &mut Ui, options: &[&str], selected: usize, min_width: f32)
 
 // MARK: Charts
 
-/// The R equity, trade by trade, with its drawdown shaded under the peak.
+/// The R equity, trade by trade: one line of ink over a faint ground reaching to zero, and where it
+/// stands now. The figures beside it say what is won and lost; the line only shows the way.
 pub fn equity_chart(ui: &mut Ui, size: Vec2, points: &[(f64, f64)]) {
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter().clone();
     let plot = Rect::from_min_max(
-        pos2(rect.left() + 44.0, rect.top() + 8.0),
-        pos2(rect.right() - 8.0, rect.bottom() - 20.0),
+        pos2(rect.left() + 58.0, rect.top() + 10.0),
+        pos2(rect.right() - 8.0, rect.bottom() - 10.0),
     );
     if points.len() < 2 {
-        paint_text(
-            ui,
-            rect.center(),
-            Align2::CENTER_CENTER,
-            "La curva compare dalla prima operazione chiusa",
-            size::CALLOUT,
-            REGULAR,
-            theme::text_tertiary(),
-        );
         return;
     }
-    let low = points
-        .iter()
-        .map(|(equity, _)| *equity)
-        .fold(0.0f64, f64::min);
-    let high = points
-        .iter()
-        .map(|(equity, _)| *equity)
-        .fold(0.0f64, f64::max);
-    let pad = ((high - low) * 0.12).max(0.5);
-    let (low, high) = (low - pad, high + pad);
+    let equities = points.iter().map(|(equity, _)| *equity);
+    let low = equities.clone().fold(0.0f64, f64::min);
+    let high = equities.fold(0.0f64, f64::max);
+    let span = (high - low).max(0.5);
     let x_of = |index: usize| {
         plot.left() + plot.width() * index as f32 / (points.len() - 1) as f32
     };
-    let y_of = |value: f64| plot.bottom() - ((value - low) / (high - low)) as f32 * plot.height();
-    // Grid: zero and the two ends, an end too close to zero left to it.
-    let apart = |value: f64| value == 0.0 || (y_of(value) - y_of(0.0)).abs() >= 14.0;
-    for value in [low + pad, 0.0, high - pad].into_iter().filter(|value| apart(*value)) {
-        let y = y_of(value);
-        painter.line_segment(
-            [pos2(plot.left(), y), pos2(plot.right(), y)],
-            Stroke::new(1.0, theme::ink(if value == 0.0 { 40 } else { 14 })),
-        );
-        paint_text(
-            ui,
-            pos2(plot.left() - 8.0, y),
-            Align2::RIGHT_CENTER,
-            &if value == 0.0 { "0R".to_owned() } else { format!("{value:+.1}R") },
-            size::CAPTION,
-            REGULAR,
-            theme::text_tertiary(),
-        );
-    }
-    // Green between zero and the curve while it is above zero; red between the curve and its
-    // running peak (the drawdown, which below zero reaches up to zero or higher). The two never
-    // overlap, so neither darkens the other.
+    let y_of = |value: f64| plot.bottom() - ((value - low) / span) as f32 * plot.height();
     let zero = y_of(0.0);
+    painter.hline(plot.x_range(), zero, Stroke::new(1.0, theme::ink(44)));
+    // Zero and the two ends, an end too close to zero left to it.
+    let apart = |value: f64| value == 0.0 || (y_of(value) - zero).abs() >= 16.0;
+    for value in [low, 0.0, high].into_iter().filter(|value| apart(*value)) {
+        let label = if value == 0.0 { "0".to_owned() } else { r_text(value) };
+        paint_text(ui, pos2(rect.left(), y_of(value)), Align2::LEFT_CENTER, &label, size::SUBHEADLINE, REGULAR, theme::text_secondary());
+    }
     let line_points: Vec<Pos2> = points
         .iter()
         .enumerate()
         .map(|(index, (equity, _))| pos2(x_of(index), y_of(*equity)))
         .collect();
-    let mut peaks = Vec::with_capacity(points.len());
-    let mut peak = 0.0f64;
-    for (equity, _) in points {
-        peak = peak.max(*equity);
-        peaks.push(y_of(peak));
-    }
-    let gain = up().gamma_multiply(0.12);
-    let drawdown = down().gamma_multiply(0.16);
-    for index in 1..line_points.len() {
-        let (a, b) = (line_points[index - 1], line_points[index]);
-        // The part of the segment above zero, split where it crosses.
-        let above = |p: Pos2| p.y < zero;
-        let (from, to) = match (above(a), above(b)) {
-            (true, true) => (Some(a), Some(b)),
-            (false, false) => (None, None),
-            _ => {
-                let t = (zero - a.y) / (b.y - a.y);
-                let cross = pos2(a.x + (b.x - a.x) * t, zero);
-                if above(a) { (Some(a), Some(cross)) } else { (Some(cross), Some(b)) }
-            }
-        };
-        if let (Some(from), Some(to)) = (from, to)
-            && to.x - from.x > 0.01
-        {
-            painter.add(Shape::convex_polygon(
-                vec![from, to, pos2(to.x, zero), pos2(from.x, zero)],
-                gain,
-                Stroke::NONE,
-            ));
-        }
-        let (top_a, top_b) = (peaks[index - 1], peaks[index]);
-        if a.y - top_a > 0.01 || b.y - top_b > 0.01 {
-            painter.add(Shape::convex_polygon(
-                vec![pos2(a.x, top_a), pos2(b.x, top_b), b, a],
-                drawdown,
-                Stroke::NONE,
-            ));
-        }
-    }
-    // The line itself is green over zero and red under it, cut where it crosses.
+    let ground = theme::ink(12);
     for pair in line_points.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let side = |y: f32| if y <= zero { up() } else { down() };
-        if (a.y < zero && b.y > zero) || (a.y > zero && b.y < zero) {
+        let [a, b] = [pair[0], pair[1]];
+        // A segment that crosses zero is two triangles, each on its own side.
+        if (a.y - zero) * (b.y - zero) < 0.0 {
             let cross = pos2(a.x + (b.x - a.x) * (zero - a.y) / (b.y - a.y), zero);
-            painter.line_segment([a, cross], Stroke::new(2.0, side(a.y)));
-            painter.line_segment([cross, b], Stroke::new(2.0, side(b.y)));
+            for corner in [[a, cross, pos2(a.x, zero)], [cross, b, pos2(b.x, zero)]] {
+                painter.add(Shape::convex_polygon(corner.to_vec(), ground, Stroke::NONE));
+            }
         } else {
-            painter.line_segment([a, b], Stroke::new(2.0, side(a.y.max(b.y))));
+            let corners = vec![a, b, pos2(b.x, zero), pos2(a.x, zero)];
+            painter.add(Shape::convex_polygon(corners, ground, Stroke::NONE));
         }
     }
-    paint_text(
-        ui,
-        pos2(plot.left(), rect.bottom() - 4.0),
-        Align2::LEFT_BOTTOM,
-        "1",
-        size::CAPTION,
-        REGULAR,
-        theme::text_tertiary(),
-    );
-    paint_text(
-        ui,
-        pos2(plot.right(), rect.bottom() - 4.0),
-        Align2::RIGHT_BOTTOM,
-        &format!("{} trade", points.len() - 1),
-        size::CAPTION,
-        REGULAR,
-        theme::text_tertiary(),
-    );
+    let end = line_points[line_points.len() - 1];
+    painter.add(Shape::line(line_points.clone(), Stroke::new(1.8, theme::text_primary())));
+    painter.circle_filled(end, 4.0, theme::text_primary());
     if let Some(pointer) = response.hover_pos()
         && plot.expand2(vec2(0.0, 20.0)).contains(pointer)
     {
@@ -434,15 +442,15 @@ pub fn equity_chart(ui: &mut Ui, size: Vec2, points: &[(f64, f64)]) {
             [pos2(at.x, plot.top()), pos2(at.x, plot.bottom())],
             Stroke::new(1.0, theme::ink(40)),
         );
-        painter.circle_filled(at, 4.0, if at.y <= zero { up() } else { down() });
+        painter.circle_filled(at, 4.0, theme::text_primary());
         let (equity, drawdown) = points[index];
         let text = if index == 0 {
-            "Inizio · 0.00R".to_owned()
+            "Inizio".to_owned()
         } else {
             format!(
-                "Trade {index} · {} · DD {:.2}R",
+                "Trade {index}: {}, {} dal punto più alto",
                 r_text(equity),
-                drawdown
+                r_text(-drawdown)
             )
         };
         let galley = kit::galley(ui, &text, size::CALLOUT, MEDIUM, theme::text_primary(), f32::INFINITY);
@@ -604,164 +612,19 @@ pub fn meter(ui: &Ui, rect: Rect, fraction: f64, color: Color32) {
     }
 }
 
-/// The columns at the start of a table that are words read from the left; figures end at the right.
-const LEADING_WORDS: usize = 2;
-
-/// A table row of cells at fixed widths; the first two cells are left-aligned, the rest right.
-/// Returns the row's response, for hovering.
-pub struct Cell {
-    pub text: String,
-    pub color: Color32,
-    pub weight: f32,
-}
-
-impl Cell {
-    pub fn plain(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            color: theme::text_primary(),
-            weight: REGULAR,
-        }
-    }
-
-    pub fn colored(text: impl Into<String>, color: Color32) -> Self {
-        Self {
-            text: text.into(),
-            color,
-            weight: MEDIUM,
-        }
-    }
-
-    pub fn dim(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            color: theme::text_secondary(),
-            weight: REGULAR,
-        }
-    }
-}
-
-pub fn table_header(ui: &mut Ui, widths: &[f32], titles: &[&str]) {
-    let total: f32 = widths.iter().sum();
-    let (rect, _) = ui.allocate_exact_size(vec2(total, 22.0), Sense::hover());
-    let mut x = rect.left();
-    for (index, (width, title)) in widths.iter().zip(titles).enumerate() {
-        let (at, align) = if index < LEADING_WORDS {
-            (pos2(x + 8.0, rect.center().y), Align2::LEFT_CENTER)
-        } else {
-            (pos2(x + width - 8.0, rect.center().y), Align2::RIGHT_CENTER)
-        };
-        paint_text(ui, at, align, title, size::CAPTION, MEDIUM, theme::text_tertiary());
-        x += width;
-    }
-    ui.painter().line_segment(
-        [pos2(rect.left(), rect.bottom()), pos2(rect.right(), rect.bottom())],
-        Stroke::new(1.0, theme::ink(22)),
-    );
-}
-
-pub fn table_row(ui: &mut Ui, widths: &[f32], cells: &[Cell], dot: Option<Color32>, highlight: bool) -> Response {
-    let total: f32 = widths.iter().sum();
-    let (rect, response) = ui.allocate_exact_size(vec2(total, 28.0), Sense::hover());
-    let painter = ui.painter().clone();
-    if highlight {
-        painter.rect_filled(rect, 6.0, theme::ink(10));
-    } else if response.hovered() {
-        painter.rect_filled(rect, 6.0, theme::ink(7));
-    }
-    let mut x = rect.left();
-    for (index, (width, cell)) in widths.iter().zip(cells).enumerate() {
-        if index < LEADING_WORDS {
-            let mut left = x + 8.0;
-            if let Some(dot) = dot.filter(|_| index == 0) {
-                painter.circle_filled(pos2(left + 4.0, rect.center().y), 4.0, dot);
-                left += 16.0;
-            }
-            paint_text(ui, pos2(left, rect.center().y), Align2::LEFT_CENTER, &cell.text, size::CALLOUT, cell.weight.max(MEDIUM), cell.color);
-        } else {
-            paint_text(
-                ui,
-                pos2(x + width - 8.0, rect.center().y),
-                Align2::RIGHT_CENTER,
-                &cell.text,
-                size::CALLOUT,
-                cell.weight,
-                cell.color,
-            );
-        }
-        x += width;
-    }
-    response
-}
-
-/// One finding of the coach: a coloured strip by its tone, its title and its explanation.
-pub fn insight(ui: &mut Ui, width: f32, insight: &Insight) {
-    insight_at_least(ui, width, insight, 0.0);
-}
-
-/// The height `insight` takes at `width`: to give findings side by side one height.
-pub fn insight_height(ui: &Ui, width: f32, insight: &Insight) -> f32 {
-    let inner = width - 30.0;
-    let measure = |text: egui::RichText| {
-        egui::WidgetText::from(text)
-            .into_galley(ui, Some(egui::TextWrapMode::Wrap), inner, egui::FontSelection::Default)
-            .size()
-            .y
-    };
-    measure(kit::text(&insight.title, size::BODY, SEMIBOLD, theme::text_primary()))
-        + 3.0
-        + measure(kit::text(&insight.detail, size::CALLOUT, REGULAR, theme::text_secondary()))
-        + 21.0
-}
-
-/// `insight`, at least `height` tall.
-pub fn insight_at_least(ui: &mut Ui, width: f32, insight: &Insight, height: f32) {
-    let color = match insight.tone {
-        Tone::Warning => down(),
-        Tone::Good => up(),
-        Tone::Info => theme::text_tertiary(),
-    };
-    let shown = egui::Frame::new()
-        .fill(theme::card_fill(false))
-        .stroke(Stroke::new(1.0, theme::card_border(false)))
-        .corner_radius(RADIUS)
-        .inner_margin(egui::Margin {
-            left: 16,
-            right: 12,
-            top: 9,
-            bottom: 10,
-        })
-        .show(ui, |ui| {
-            ui.set_width(width - 30.0);
-            ui.set_min_height((height - 21.0).max(0.0));
-            // Title over detail even when the finding sits in a row.
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.y = 3.0;
-                wrapped(ui, kit::text(&insight.title, size::BODY, SEMIBOLD, theme::text_primary()));
-                wrapped(ui, kit::text(&insight.detail, size::CALLOUT, REGULAR, theme::text_secondary()));
-            });
-        });
-    let rect = shown.response.rect;
-    ui.painter().rect_filled(
-        Rect::from_min_size(rect.min + vec2(5.0, 9.0), vec2(3.0, rect.height() - 18.0)),
-        1.5,
-        color,
-    );
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
     fn money_reads_with_thousands_and_a_sign() {
         assert_eq!(super::money_text(1234.4, true), "+1.234 $");
-        assert_eq!(super::money_text(-250.0, true), "-250 $");
+        assert_eq!(super::money_text(-250.0, true), "−250 $");
         assert_eq!(super::money_text(10_000.0, false), "10.000 $");
         assert_eq!(super::money_text(0.2, true), "+0,20 $");
         assert_eq!(super::money_text(-0.001, true), "0 $");
-        assert_eq!(super::money_text(-7.456, true), "-7,46 $");
+        assert_eq!(super::money_text(-7.456, true), "−7,46 $");
         assert_eq!(super::money_text(999.999, false), "1.000 $");
         assert_eq!(super::money_exact(50_420.0, false), "50.420,00 $");
-        assert_eq!(super::money_exact(-1_234.567, true), "-1.234,57 $");
+        assert_eq!(super::money_exact(-1_234.567, true), "−1.234,57 $");
         assert_eq!(super::money_exact(-0.001, true), "0,00 $");
     }
 }

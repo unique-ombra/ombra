@@ -929,6 +929,9 @@ impl ChartCard {
             overlays.pine_tooltip(target);
         }
 
+        if main_visible {
+            self.draw_trade_view(painter, &projection, plot);
+        }
         if decor.time_lock {
             self.draw_time_lock(
                 painter,

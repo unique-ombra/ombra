@@ -4,6 +4,7 @@
 //! One board for the whole app is the point of it: the checklist ticked on one chart is ticked
 //! on all of them, and a note written on EUR/USD is on GBP/USD too.
 
+use crate::model::features::{self, Feature};
 use crate::model::pretrade::{Board, BoardEdit, Spot};
 use crate::store::SharedStore;
 use crate::workspace::ChartWorkspace;
@@ -46,7 +47,9 @@ fn read(store: &SharedStore) -> Board {
 impl ChartWorkspace {
     /// The board as it is now.
     pub(in crate::workspace) fn pretrade_board(&self) -> Board {
-        read(&self.store)
+        let mut board = read(&self.store);
+        board.checklist.hidden |= !features::on(Feature::Checklist);
+        board
     }
 
     /// Applies what the user did to the board. It is written once no button is held, so a drag

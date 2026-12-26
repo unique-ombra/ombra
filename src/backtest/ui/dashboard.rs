@@ -1,46 +1,50 @@
-//! Custom build: the backtest dashboard, a panel that rises from the bottom of the charts the way
-//! TradingView's Strategy Tester does. A header with four tabs and the filters, then one tab at a
-//! time: the overview (the headline figures and the equity curve), the analysis (sessions, days,
-//! hours, sides, symbols, the spread of results), the list of trades and the coach.
+//! Custom build: the backtest's page: it takes the place of the charts while it is open. A header
+//! with three tabs, the backtest and the filters, then one tab at a time: the summary (the result,
+//! the equity line, the one thing the trades say loudest, where and when they are won), the trades
+//! and the calendar.
 //!
-//! Quiet chrome, one bright element: the equity curve. Figures are numbers on the panel, not
-//! boxes; the analysis is short ranked lists with thin bars; colour only for results and sessions.
+//! The result comes first and alone in size; colour only for what is won and lost. What few people
+//! look at every time (hours, symbols, sides, the spread) waits folded at the foot of the summary.
 
 use degenview_market_core::market::custom;
-use super::widgets::{self, Cell, Column};
+use super::widgets::{self, Bar, Column};
+use crate::backtest::insights;
 use crate::backtest::journal::{Journal, TradeRecord};
 use crate::backtest::session::{self, Session, WEEKDAYS};
 use crate::backtest::stats::{self, Summary};
-use crate::backtest::{BacktestState, insights};
+use crate::backtest::trade::ExitKind;
+use crate::backtest::BacktestState;
 use crate::model::forecast::position::Side;
-use crate::ui::icons::Icon;
+use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
-use crate::ui::trade::panel_header;
 use eframe::egui::{self, Align2, Color32, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
-/// The panel's height when it first opens.
-pub const DEFAULT_HEIGHT: f32 = 400.0;
-pub const MIN_HEIGHT: f32 = 240.0;
-
-/// The side margin of everything in the panel.
-const MARGIN: f32 = 16.0;
+const HEADER: f32 = 54.0;
+/// The side margin of the header, and the least one of the page.
+const MARGIN: f32 = 28.0;
+/// The page is no wider than this: a line of figures stays one glance.
+const PAGE: f32 = 1240.0;
 /// Between blocks.
-const SECTION: f32 = 20.0;
+const SECTION: f32 = 36.0;
 /// One row of a list.
 const ROW: f32 = 28.0;
-/// The least room a headline figure needs for its note, and the height of a row of them.
-const FIGURE_MIN: f32 = 146.0;
-const FIGURE_HEIGHT: f32 = 62.0;
+const TRADE_ROW: f32 = 38.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Tab {
     #[default]
-    Overview,
-    Analysis,
+    Summary,
     Trades,
     Calendar,
-    Coach,
+}
+
+impl Tab {
+    const ALL: [(Self, &'static str); 3] = [
+        (Self::Summary, "Riepilogo"),
+        (Self::Trades, "Trade"),
+        (Self::Calendar, "Calendario"),
+    ];
 }
 
 #[derive(Default)]
@@ -55,35 +59,45 @@ pub struct DashboardState {
     symbol: Option<String>,
     /// `None` for every session.
     session: Option<Session>,
-    /// "Azzera storico" was pressed: its confirmation is up.
     confirm_reset: bool,
+    /// What the last export or reset said.
     notice: Option<String>,
     coach: insights::Cached,
-    /// Custom build: the month the calendar shows (its first day); `None` for the last trade's.
+    /// The findings after the first are unfolded.
+    more_advice: bool,
+    /// The analyses at the foot of the summary are unfolded.
+    more_analysis: bool,
+    /// The trade whose details are unfolded.
+    trade: Option<u64>,
+    /// The month the calendar shows (its first day); `None` for the last trade's.
     month: Option<jiff::civil::Date>,
-    /// Custom build: a trade row was clicked: its symbol and entry, for the workspace to take a
-    /// chart of that symbol there.
-    pub go_to: Option<(String, i64)>,
+    /// A trade to be drawn on a chart, for the workspace to take one there.
+    pub go_to: Option<Box<TradeRecord>>,
 }
 
 impl DashboardState {
-    /// Opens the dashboard on tab `index` (0 overview … 3 coach), for the pictures.
+    /// Opens the page on tab `index` with everything unfolded, for the pictures.
     #[cfg(test)]
-    pub fn show_tab(&mut self, index: usize) {
+    pub fn show_tab(&mut self, index: usize, unfolded: bool) {
         self.open = true;
-        self.tab = [Tab::Overview, Tab::Analysis, Tab::Trades, Tab::Calendar, Tab::Coach][index.min(4)];
+        self.tab = Tab::ALL[index.min(2)].0;
+        self.more_advice = unfolded;
+        self.more_analysis = unfolded;
+        self.trade = unfolded.then_some(50);
+    }
+
+    fn filters_on(&self) -> usize {
+        usize::from(self.side != 0) + usize::from(self.symbol.is_some()) + usize::from(self.session.is_some())
     }
 }
 
-/// The dashboard's body, inside the bottom panel the workspace gives it.
+/// The page, on all the room the charts leave it.
 pub fn show(ui: &mut Ui, state: &mut BacktestState) {
     state.journal.refresh();
     let owned: Vec<TradeRecord> = selected(state).into_iter().cloned().collect();
     let trades: Vec<&TradeRecord> = owned.iter().collect();
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     header(ui, state, &trades);
-    filters(ui, state, &trades);
-    kit::divider(ui);
     let risk = state.journal.settings.risk_percent;
     let balance = match state.dashboard.run {
         Some(run) => state.journal.start_of(run),
@@ -93,10 +107,13 @@ pub fn show(ui: &mut Ui, state: &mut BacktestState) {
         .id_salt("backtest_dashboard_body")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            egui::Frame::new()
-                .inner_margin(egui::Margin::symmetric(MARGIN as i8, 16))
-                .show(ui, |ui| {
-                    let width = ui.available_width();
+            let room = ui.available_width();
+            let width = (room - MARGIN * 2.0).min(PAGE);
+            let side = (room - width) / 2.0;
+            ui.add_space(36.0);
+            ui.horizontal_top(|ui| {
+                ui.add_space(side);
+                ui.vertical(|ui| {
                     ui.set_width(width);
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     if trades.is_empty() {
@@ -104,25 +121,25 @@ pub fn show(ui: &mut Ui, state: &mut BacktestState) {
                         return;
                     }
                     match state.dashboard.tab {
-                        Tab::Overview => overview(ui, &trades, risk, balance, width),
-                        Tab::Analysis => analysis(ui, &trades, risk, width),
-                        Tab::Trades => {
-                            let (removed, go_to) = trade_list(ui, &trades, width);
-                            if let Some(uid) = removed {
-                                state.delete_trade(uid);
-                            }
-                            if go_to.is_some() {
-                                state.dashboard.go_to = go_to;
-                            }
-                        }
+                        Tab::Summary => summary_page(ui, state, &trades, risk, balance, width),
+                        Tab::Trades => trade_list(ui, state, &trades, width),
                         Tab::Calendar => {
                             calendar(ui, &mut state.dashboard.month, &trades, risk, balance, width);
                         }
-                        Tab::Coach => coach(ui, state, &trades, risk, width),
                     }
                 });
+            });
+            ui.add_space(36.0);
         });
     confirm_reset(ui.ctx(), state);
+    // Esc goes back to the chart, once nothing in front of the page wants it.
+    if !state.dashboard.confirm_reset
+        && !egui::Popup::is_any_open(ui.ctx())
+        && state.closing.is_empty()
+        && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    {
+        state.dashboard.open = false;
+    }
 }
 
 fn selected(state: &BacktestState) -> Vec<&TradeRecord> {
@@ -147,89 +164,161 @@ fn selected(state: &BacktestState) -> Vec<&TradeRecord> {
 // MARK: Header
 
 fn header(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
-    let height = 44.0;
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    let mut row = ui.new_child(
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::hover());
+    ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::separator()));
+    let inside = rect.shrink2(vec2(MARGIN, 0.0));
+    let mut right = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect.shrink2(vec2(MARGIN, 0.0)))
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            .max_rect(inside)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    row.spacing_mut().item_spacing = vec2(8.0, 0.0);
-    // A narrow window drops the title first (the panel beside says Backtest), then tightens the
-    // tabs, so the tabs never run under the buttons at the right.
-    let room = row.max_rect().width();
-    if room >= 860.0 {
-        row.label(kit::text("Backtest", size::HEADLINE, SEMIBOLD, theme::text_primary()));
-        row.add_space(12.0);
+    right.spacing_mut().item_spacing = vec2(8.0, 0.0);
+    if widgets::ink_button(&mut right, "Torna al grafico", true).on_hover_text("Esc").clicked() {
+        state.dashboard.open = false;
     }
-    let tabs = [
-        kit::TabItem {
-            value: Tab::Overview,
-            title: "Panoramica",
-            icon: Icon::ChartUptrend,
-            count: 0,
-        },
-        kit::TabItem {
-            value: Tab::Analysis,
-            title: "Analisi",
-            icon: Icon::BarChart,
-            count: 0,
-        },
-        kit::TabItem {
-            value: Tab::Trades,
-            title: "Operazioni",
-            icon: Icon::List,
-            count: trades.len(),
-        },
-        kit::TabItem {
-            value: Tab::Calendar,
-            title: "Calendario",
-            icon: Icon::Calendar,
-            count: 0,
-        },
-        kit::TabItem {
-            value: Tab::Coach,
-            title: "Coach",
-            icon: Icon::Target,
-            count: 0,
-        },
-    ];
-    let tabs_id = row.scope_id().with("tabs");
-    if room >= 720.0 {
-        kit::tab_bar_slim(&mut row, tabs_id, &tabs, &mut state.dashboard.tab);
-    } else {
-        kit::tab_bar_tight(&mut row, tabs_id, &tabs, &mut state.dashboard.tab);
+    if !state.journal.trades.is_empty() {
+        more_menu(&mut right, state, trades);
+        filter_button(&mut right, state);
+        run_picker(&mut right, state);
     }
-    row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
-        if panel_header::glyph_response(ui, ui.scope_id().with("backtest_dashboard_close"), Icon::Xmark, false, "Chiudi")
-            .clicked()
-        {
-            state.dashboard.open = false;
+    let mut left = inside.left();
+    // A narrow window drops the title: the tabs say what the page is.
+    let taken = right.min_rect().left();
+    if taken - left > 420.0 {
+        let title = widgets::paint_text(ui, pos2(left, rect.center().y), Align2::LEFT_CENTER, "Backtest", size::HEADLINE + 2.0, REGULAR, theme::text_primary());
+        left = title.right() + 40.0;
+    }
+    for (tab, label) in Tab::ALL {
+        let lit = state.dashboard.tab == tab;
+        let color = if lit { theme::text_primary() } else { theme::text_secondary() };
+        let galley = kit::galley(ui, label, size::BODY, REGULAR, color, f32::INFINITY);
+        let cell = Rect::from_min_size(pos2(left, rect.top()), vec2(galley.size().x, HEADER));
+        let response = ui.interact(cell.expand2(vec2(10.0, 0.0)), ui.scope_id().with(("backtest_tab", label)), Sense::click());
+        let response = crate::ui::accessibility::label(response, label);
+        let color = if response.hovered() { theme::text_primary() } else { color };
+        ui.painter().galley_with_override_text_color(pos2(left, rect.center().y - galley.size().y / 2.0), galley, color);
+        if lit {
+            let line = Rect::from_min_max(pos2(cell.left(), rect.bottom() - 2.0), cell.right_bottom());
+            ui.painter().rect_filled(line, 0.0, theme::text_primary());
         }
-        if !state.journal.trades.is_empty()
-            && panel_header::glyph_response(ui, ui.scope_id().with("backtest_dashboard_reset"),
-                Icon::Trash,
-                false,
-                "Azzera storico: cancella tutte le operazioni salvate",
-            )
-            .clicked()
-        {
-            state.dashboard.confirm_reset = true;
+        if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            state.dashboard.tab = tab;
         }
-        if !trades.is_empty()
-            && panel_header::glyph_response(ui, ui.scope_id().with("backtest_dashboard_export"),
-                Icon::Download,
-                false,
-                "Esporta CSV in Download (con i filtri scelti)",
-            )
-            .clicked()
-        {
+        left = cell.right() + 28.0;
+    }
+}
+
+/// The backtest shown: every one, or one run.
+fn run_picker(ui: &mut Ui, state: &mut BacktestState) {
+    let runs = state.journal.runs_with_trades();
+    let mut labels = vec!["Tutti i backtest".to_owned()];
+    labels.extend(runs.iter().map(|run| {
+        if run.saved { run.label() } else { format!("{} (in corso)", run.label()) }
+    }));
+    let current = state
+        .dashboard
+        .run
+        .and_then(|id| runs.iter().position(|run| run.id == id))
+        .map_or(0, |index| index + 1);
+    let ids: Vec<u64> = runs.iter().map(|run| run.id).collect();
+    let button = widgets::line_button(ui, Some(Icon::ChevronDown), &shortened(&labels[current]), true);
+    // The em space stands in for the check at the end of the current row when measuring.
+    let rows: Vec<(&str, Option<&str>)> = labels.iter().map(|label| (label.as_str(), Some("\u{2003}"))).collect();
+    kit::fitted_menu_rows(ui, &button, egui::RectAlign::BOTTOM_END, &rows, |ui| {
+        egui::ScrollArea::vertical().max_height(kit::MENU_MAX_HEIGHT).show(ui, |ui| {
+            for (index, label) in labels.iter().enumerate() {
+                let row = kit::MenuRow {
+                    current: index == current,
+                    reserve_icon: false,
+                    ..kit::MenuRow::new(label)
+                };
+                if kit::menu_row(ui, row).clicked() {
+                    state.dashboard.run = index.checked_sub(1).map(|index| ids[index]);
+                    ui.close();
+                }
+            }
+        });
+    });
+}
+
+/// A backtest's name as its button has room for it.
+fn shortened(name: &str) -> String {
+    const MOST: usize = 28;
+    if name.chars().count() <= MOST {
+        return name.to_owned();
+    }
+    name.chars().take(MOST - 1).chain(['…']).collect()
+}
+
+/// Side, session and symbol behind one button, which says how many are on.
+fn filter_button(ui: &mut Ui, state: &mut BacktestState) {
+    let on = state.dashboard.filters_on();
+    let label = if on == 0 { "Filtri".to_owned() } else { format!("Filtri ({on})") };
+    let button = widgets::line_button(ui, Some(Icon::Sliders), &label, true);
+    let mut symbols: Vec<String> = Vec::new();
+    for trade in &state.journal.trades {
+        if !symbols.contains(&trade.symbol) {
+            symbols.push(trade.symbol.clone());
+        }
+    }
+    let filter = &mut state.dashboard;
+    const WIDTH: f32 = 300.0;
+    kit::menu_popup(&button).width(WIDTH).show(|ui| {
+        ui.set_width(WIDTH - 20.0);
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+        let width = ui.available_width();
+        widgets::caption(ui, "Lato");
+        if let Some(index) = widgets::segmented(ui, &["Tutti", "Long", "Short"], filter.side, width) {
+            filter.side = index;
+        }
+        widgets::caption(ui, "Sessione");
+        let mut labels = vec!["Tutte le sessioni".to_owned()];
+        labels.extend(Session::ALL.iter().map(|session| session.label().to_owned()));
+        let current = filter
+            .session
+            .and_then(|session| Session::ALL.iter().position(|s| *s == session))
+            .map_or(0, |index| index + 1);
+        if let Some(index) = kit::menu_picker(ui, width, &labels, current, true) {
+            filter.session = index.checked_sub(1).map(|index| Session::ALL[index]);
+        }
+        if symbols.len() > 1 || filter.symbol.is_some() {
+            widgets::caption(ui, "Pair");
+            let mut labels = vec!["Tutti i pair".to_owned()];
+            labels.extend(symbols.iter().map(|symbol| custom::shown(symbol)));
+            let current = filter
+                .symbol
+                .as_ref()
+                .and_then(|symbol| symbols.iter().position(|s| s == symbol))
+                .map_or(0, |index| index + 1);
+            if let Some(index) = kit::menu_picker(ui, width, &labels, current, true) {
+                filter.symbol = index.checked_sub(1).map(|index| symbols[index].clone());
+            }
+        }
+        if widgets::flat_button(ui, "Togli i filtri", Some(width), on > 0, None).clicked() {
+            filter.side = 0;
+            filter.session = None;
+            filter.symbol = None;
+            ui.close();
+        }
+    });
+}
+
+fn more_menu(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
+    let button = widgets::line_button(ui, None, "…", true).on_hover_text("Esporta, checklist, azzera");
+    let rows = ["Esporta CSV in Download", "Modifica la checklist", "Azzera lo storico…"];
+    kit::fitted_menu(ui, &button, egui::RectAlign::BOTTOM_END, &rows, |ui| {
+        if kit::menu_item(ui, Icon::Download, rows[0], !trades.is_empty(), false) {
             state.dashboard.notice = Some(export(trades));
+            ui.close();
         }
-        if let Some(notice) = &state.dashboard.notice {
-            ui.add_space(8.0);
-            ui.label(kit::text(notice, size::CAPTION, REGULAR, theme::text_secondary()));
+        if kit::menu_item(ui, Icon::List, rows[1], true, false) {
+            state.editing_strategy = true;
+            ui.close();
+        }
+        kit::menu_separator(ui);
+        if kit::menu_item(ui, Icon::Trash, rows[2], true, true) {
+            state.dashboard.confirm_reset = true;
+            ui.close();
         }
     });
 }
@@ -277,96 +366,6 @@ fn confirm_reset(ctx: &egui::Context, state: &mut BacktestState) {
     }
 }
 
-/// The filters on one row, with what they select said at the right.
-/// The filters, in one row that wraps onto a second in a narrow window.
-fn filters(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
-    let width = ui.available_width() - MARGIN * 2.0;
-    egui::Frame::new()
-        .inner_margin(egui::Margin {
-            left: MARGIN as i8,
-            right: MARGIN as i8,
-            top: 0,
-            bottom: 12,
-        })
-        .show(ui, |ui| {
-            ui.set_width(width);
-            ui.horizontal_wrapped(|row| {
-                row.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                filter_pickers(row, state, trades);
-            });
-        });
-}
-
-fn filter_pickers(mut row: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
-    let journal = &state.journal;
-    let filter = &mut state.dashboard;
-
-    // The backtest: every one, or one run.
-    let runs = journal.runs_with_trades();
-    let mut labels = vec!["Tutti i backtest".to_owned()];
-    labels.extend(runs.iter().map(|run| {
-        if run.saved { run.label() } else { format!("{} (in corso)", run.label()) }
-    }));
-    let current = filter
-        .run
-        .and_then(|id| runs.iter().position(|run| run.id == id))
-        .map_or(0, |index| index + 1);
-    if let Some(index) = kit::menu_picker_fitted(&mut row, 120.0, &labels, current, true) {
-        filter.run = index.checked_sub(1).map(|index| runs[index].id);
-    }
-
-    let sides = ["Long e Short".to_owned(), "Solo Long".to_owned(), "Solo Short".to_owned()];
-    if let Some(index) = kit::menu_picker_fitted(&mut row, 100.0, &sides, filter.side, true) {
-        filter.side = index;
-    }
-
-    let mut sessions = vec!["Tutte le sessioni".to_owned()];
-    sessions.extend(Session::ALL.iter().map(|session| session.label().to_owned()));
-    let current = filter
-        .session
-        .and_then(|session| Session::ALL.iter().position(|s| *s == session))
-        .map_or(0, |index| index + 1);
-    if let Some(index) = kit::menu_picker_fitted(&mut row, 100.0, &sessions, current, true) {
-        filter.session = index.checked_sub(1).map(|index| Session::ALL[index]);
-    }
-
-    let mut symbols: Vec<String> = Vec::new();
-    for trade in &journal.trades {
-        if !symbols.contains(&trade.symbol) {
-            symbols.push(trade.symbol.clone());
-        }
-    }
-    if symbols.len() > 1 || filter.symbol.is_some() {
-        let mut labels = vec!["Tutti i simboli".to_owned()];
-        labels.extend(symbols.iter().cloned());
-        let current = filter
-            .symbol
-            .as_ref()
-            .and_then(|symbol| symbols.iter().position(|s| s == symbol))
-            .map_or(0, |index| index + 1);
-        if let Some(index) = kit::menu_picker_fitted(&mut row, 100.0, &labels, current, true) {
-            filter.symbol = index.checked_sub(1).map(|index| symbols[index].clone());
-        }
-    }
-
-    // The span the trades cover, at the right when the row has room for it.
-    let span = match (trades.first(), trades.last()) {
-        (Some(first), Some(last)) => format!(
-            "{} operazioni · dal {} al {}",
-            trades.len(),
-            session::local_text(first.entry_ms),
-            session::local_text(last.exit_ms)
-        ),
-        _ => return,
-    };
-    let galley = kit::galley(row, &span, size::CAPTION, REGULAR, theme::text_tertiary(), f32::INFINITY);
-    if row.available_size_before_wrap().x >= galley.size().x + 16.0 {
-        row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(kit::text(span, size::CAPTION, REGULAR, theme::text_tertiary()));
-        });
-    }
-}
-
 fn empty(ui: &mut Ui, state: &BacktestState) {
     let filtered = !state.journal.trades.is_empty();
     ui.add_space(40.0);
@@ -384,7 +383,7 @@ fn empty(ui: &mut Ui, state: &BacktestState) {
         ui.add_space(6.0);
         ui.label(kit::text(
             if filtered {
-                "Cambia backtest, lato, sessione o simbolo qui sopra."
+                "Cambia backtest o filtri qui sopra."
             } else {
                 "Avvia il replay e disegna una posizione Long o Short: ogni trade che tocca TP, SL \
                  o break-even finisce qui."
@@ -396,308 +395,226 @@ fn empty(ui: &mut Ui, state: &BacktestState) {
     });
 }
 
-// MARK: Overview
+// MARK: Summary
 
-fn overview(ui: &mut Ui, trades: &[&TradeRecord], risk: f64, balance: f64, width: f32) {
+fn summary_page(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], risk: f64, balance: f64, width: f32) {
+    if let Some(notice) = &state.dashboard.notice {
+        ui.label(kit::text(notice, size::CALLOUT, REGULAR, theme::text_secondary()));
+        ui.add_space(16.0);
+    }
     let summary = stats::summary(trades, risk);
     figures(ui, &summary, risk, balance, width);
     ui.add_space(SECTION);
-    let side = 300.0f32.min(width * 0.32);
-    let chart = width - side - 32.0;
-    let height = 236.0;
+    widgets::equity_chart(ui, vec2(width, 280.0), &stats::equity_curve(trades));
+    ui.add_space(SECTION);
+    rule(ui, width);
+    ui.add_space(26.0);
+
+    let advice = state.dashboard.coach.get(trades, risk).to_vec();
+    let checklist = stats::by_checklist(trades, risk);
+    let narrow = width < 980.0;
+    let gap = 52.0;
+    let columns = if narrow {
+        let half = (width - gap) / 2.0;
+        [width, half, half]
+    } else {
+        let part = (width - gap * 2.0) / 3.25;
+        [part * 1.25, part, part]
+    };
+    let mut advise = |ui: &mut Ui, width: f32| {
+        first_advice(ui, &advice, &checklist, &mut state.dashboard.more_advice, width);
+    };
+    if narrow {
+        advise(ui, width);
+        ui.add_space(SECTION);
+    }
     ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing = vec2(32.0, 0.0);
-        ui.allocate_ui_with_layout(vec2(chart, height), egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.set_width(chart);
-            section_title(ui, "Curva di equity", "in R, trade dopo trade");
-            ui.add_space(8.0);
-            widgets::equity_chart(ui, vec2(chart, height - 28.0), &stats::equity_curve(trades));
+        ui.spacing_mut().item_spacing = vec2(gap, 0.0);
+        let column = |ui: &mut Ui, width: f32, body: &mut dyn FnMut(&mut Ui)| {
+            ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_width(width);
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                body(ui);
+            });
+        };
+        if !narrow {
+            column(ui, columns[0], &mut |ui| advise(ui, columns[0]));
+        }
+        column(ui, columns[1], &mut |ui| {
+            heading(ui, "Sessioni");
+            let rows: Vec<Bar> = stats::by_session(trades, risk)
+                .into_iter()
+                .filter(|group| group.summary.trades > 0)
+                .map(|group| Bar {
+                    label: group.key.label().to_owned(),
+                    net: group.summary.net_r,
+                    tip: tip_of(group.key.label(), &group.summary),
+                })
+                .collect();
+            widgets::diverging(ui, columns[1], &rows);
         });
-        ui.allocate_ui_with_layout(vec2(side, height), egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.set_width(side);
-            details(ui, trades, &summary, side);
+        column(ui, columns[2], &mut |ui| {
+            heading(ui, "Giorni");
+            let rows: Vec<Bar> = stats::by_weekday(trades, risk)
+                .into_iter()
+                .filter(|group| group.key < 5 || group.summary.trades > 0)
+                .map(|group| Bar {
+                    label: DAYS[group.key].to_owned(),
+                    net: group.summary.net_r,
+                    tip: tip_of(DAYS[group.key], &group.summary),
+                })
+                .collect();
+            widgets::diverging(ui, columns[2], &rows);
         });
     });
+
+    ui.add_space(26.0);
+    rule(ui, width);
+    ui.add_space(8.0);
+    if fold(ui, state.dashboard.more_analysis, "Altre analisi", "Ore, pair, long e short, distribuzione, durata, uscite") {
+        state.dashboard.more_analysis = !state.dashboard.more_analysis;
+    }
+    if state.dashboard.more_analysis {
+        ui.add_space(20.0);
+        more_analysis(ui, trades, &summary, risk, width);
+    }
 }
 
-/// The headline figures as numbers on the panel: name, value, what it compares to.
+const DAYS: [&str; 7] = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+
+fn rule(ui: &mut Ui, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 1.0), Sense::hover());
+    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, theme::separator()));
+}
+
+fn heading(ui: &mut Ui, title: &str) {
+    ui.label(kit::text(title, size::HEADLINE + 2.0, REGULAR, theme::text_primary()));
+    ui.add_space(10.0);
+}
+
+/// A line that folds what is under it; whether it was clicked.
+fn fold(ui: &mut Ui, open: bool, title: &str, note: &str) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+    let response = crate::ui::accessibility::label(response, title);
+    let color = if response.hovered() { theme::text_primary() } else { theme::text_secondary() };
+    let y = rect.center().y;
+    let chevron = Rect::from_center_size(pos2(rect.left() + 6.0, y), vec2(11.0, 11.0));
+    icons::paint(ui.painter(), chevron, if open { Icon::ChevronDown } else { Icon::ChevronRight }, color);
+    let drawn = widgets::paint_text(ui, pos2(rect.left() + 20.0, y), Align2::LEFT_CENTER, title, size::BODY, REGULAR, color);
+    widgets::paint_text(ui, pos2(drawn.right() + 12.0, y), Align2::LEFT_CENTER, note, size::CALLOUT, REGULAR, theme::text_secondary());
+    response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// The result, large, and the four figures that explain it.
 fn figures(ui: &mut Ui, summary: &Summary, risk: f64, balance: f64, width: f32) {
-    let pf_color = match summary.profit_factor {
-        Some(pf) if pf >= 1.0 => widgets::up(),
-        Some(_) => widgets::down(),
-        None => theme::text_primary(),
+    let known = |value: Option<f64>| value.map_or("—".to_owned(), widgets::r_text);
+    let size_of = |value: Option<f64>| {
+        value.map_or("—".to_owned(), |r| stats::italian(format!("{:.2}R", r.abs())))
     };
-    let items: [(&str, String, Color32, String); 6] = [
-        (
-            "Risultato netto",
-            widgets::r_text(summary.net_r),
-            widgets::result_color(summary.net_r),
-            format!(
-                "{} · {}",
-                widgets::signed_percent(summary.net_percent),
-                widgets::money_text(balance * summary.net_percent / 100.0, true),
-            ),
-        ),
+    let items: [(&str, String, String); 4] = [
         (
             "Winrate",
             widgets::percent_text(summary.win_rate),
-            theme::text_primary(),
-            format!("{} vinti · {} persi · {} BE", summary.wins, summary.losses, summary.break_evens),
+            format!("{} vinti, {} persi, {} pari", summary.wins, summary.losses, summary.break_evens),
         ),
+        ("Profit factor", widgets::pf_text(summary.profit_factor), "vinto diviso perso".to_owned()),
+        ("Perdita massima", widgets::r_text(-summary.max_drawdown), "dal punto più alto".to_owned()),
         (
-            "Profit factor",
-            widgets::pf_text(summary.profit_factor),
-            pf_color,
-            "R vinti su R persi".to_owned(),
-        ),
-        (
-            "Max drawdown",
-            format!("{:.2}R", summary.max_drawdown),
-            if summary.max_drawdown > 0.0 { widgets::down() } else { theme::text_primary() },
-            format!(
-                "≈ {:.1}% · {}",
-                summary.max_drawdown * risk,
-                widgets::money_text(-stats::money(summary.max_drawdown, balance, risk), true),
-            ),
-        ),
-        (
-            "Expectancy",
-            summary.expectancy.map_or("—".to_owned(), widgets::r_text),
-            widgets::result_color(summary.expectancy.unwrap_or(0.0)),
-            "media per trade".to_owned(),
-        ),
-        (
-            "Operazioni",
-            summary.trades.to_string(),
-            theme::text_primary(),
-            format!("pips netti {}", widgets::pips_text(summary.net_pips)),
+            "Media per trade",
+            known(summary.expectancy),
+            format!("vinci {}, perdi {}", size_of(summary.avg_win), size_of(summary.avg_loss)),
         ),
     ];
-    // Six on one row where each has room for its note, else two rows of three.
-    let per_row = if width >= FIGURE_MIN * items.len() as f32 { items.len() } else { 3 };
-    let cell = width / per_row as f32;
-    for row in items.chunks(per_row) {
-        let (rect, response) = ui.allocate_exact_size(vec2(width, FIGURE_HEIGHT), Sense::hover());
-        for (index, (title, value, color, note)) in row.iter().enumerate() {
-            let left = rect.left() + cell * index as f32 + if index == 0 { 0.0 } else { 16.0 };
-            if index > 0 {
-                let x = rect.left() + cell * index as f32;
-                ui.painter().line_segment(
-                    [pos2(x, rect.top() + 4.0), pos2(x, rect.bottom() - 4.0)],
-                    Stroke::new(1.0, theme::card_border(false)),
-                );
-            }
-            let room = rect.left() + cell * (index + 1) as f32 - left - 8.0;
-            widgets::paint_text(ui, pos2(left, rect.top()), Align2::LEFT_TOP, title, size::CAPTION + 1.0, REGULAR, theme::text_secondary());
-            widgets::paint_text(ui, pos2(left, rect.top() + 17.0), Align2::LEFT_TOP, value, 22.0, MEDIUM, *color);
-            widgets::paint_text_within(ui, pos2(left, rect.bottom()), Align2::LEFT_BOTTOM, note, size::CAPTION + 1.0, REGULAR, theme::text_secondary(), room);
+    let small = |ui: &Ui, x: f32, y: f32, align: Align2, text: &str| {
+        widgets::paint_text(ui, pos2(x, y), align, text, size::CALLOUT, REGULAR, theme::text_secondary());
+    };
+    let result = |ui: &mut Ui, width: f32| {
+        let (rect, response) = ui.allocate_exact_size(vec2(width, 92.0), Sense::hover());
+        let trades = if summary.trades == 1 { "1 trade".to_owned() } else { format!("{} trade", summary.trades) };
+        small(ui, rect.left(), rect.top(), Align2::LEFT_TOP, &format!("Risultato di {trades}"));
+        widgets::paint_text(ui, pos2(rect.left() - 2.0, rect.top() + 43.0), Align2::LEFT_CENTER, &widgets::r_text(summary.net_r), 44.0, REGULAR, widgets::result_color(summary.net_r));
+        let note = format!(
+            "{} · {} con rischio {}%",
+            widgets::signed_percent(summary.net_percent),
+            widgets::money_text(balance * summary.net_percent / 100.0, true),
+            stats::italian(risk.to_string()),
+        );
+        small(ui, rect.left(), rect.bottom(), Align2::LEFT_BOTTOM, &note);
+        response.on_hover_text(format!("Conto simulato di {}", widgets::money_text(balance, false)));
+    };
+    let four = |ui: &mut Ui, width: f32| {
+        let (rect, _) = ui.allocate_exact_size(vec2(width, 92.0), Sense::hover());
+        let cell = width / items.len() as f32;
+        for (index, (title, value, note)) in items.iter().enumerate() {
+            let x = rect.left() + cell * index as f32;
+            small(ui, x, rect.bottom() - 62.0, Align2::LEFT_TOP, title);
+            widgets::paint_text(ui, pos2(x, rect.bottom() - 30.0), Align2::LEFT_CENTER, value, 20.0, REGULAR, theme::text_primary());
+            widgets::paint_text_within(ui, pos2(x, rect.bottom()), Align2::LEFT_BOTTOM, note, size::CALLOUT, REGULAR, theme::text_secondary(), cell - 14.0);
         }
-        response.on_hover_text(format!(
-            "Conto simulato di {}, rischio {risk}% a trade",
-            widgets::money_text(balance, false)
-        ));
-        ui.add_space(if per_row < items.len() { 14.0 } else { 0.0 });
+    };
+    if width < 980.0 {
+        result(ui, width);
+        ui.add_space(8.0);
+        four(ui, width);
+    } else {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            result(ui, width * 0.3);
+            four(ui, width * 0.7);
+        });
     }
 }
 
-const MONTHS: [&str; 12] = [
-    "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto",
-    "Settembre", "Ottobre", "Novembre", "Dicembre",
-];
-
-/// Custom build: the performance calendar, one month at a time: every day a trade closed on,
-/// green or red with its R, money and trades, and each week's total at the right.
-fn calendar(
+/// What the trades say loudest, in large words, with the checklist beside it; the other findings
+/// unfold under it.
+fn first_advice(
     ui: &mut Ui,
-    month: &mut Option<jiff::civil::Date>,
-    trades: &[&TradeRecord],
-    risk: f64,
-    balance: f64,
+    advice: &[insights::Insight],
+    checklist: &[stats::Group<stats::Checklist>],
+    more: &mut bool,
     width: f32,
 ) {
-    let days = stats::by_day(trades);
-    let Some(last) = days.last() else {
+    ui.label(kit::text("Il consiglio più importante", size::CALLOUT, REGULAR, theme::text_secondary()));
+    ui.add_space(6.0);
+    let Some(first) = advice.first() else {
+        ui.label(kit::text("Niente da segnalare per ora.", size::BODY, REGULAR, theme::text_primary()));
         return;
     };
-    let first = month.unwrap_or_else(|| last.date.first_of_month());
-    let in_month: Vec<&stats::Day> = days
+    widgets::wrapped(ui, kit::text(&first.title, 19.0, REGULAR, theme::text_primary()));
+    ui.add_space(6.0);
+    widgets::wrapped(ui, kit::text(&first.detail, size::BODY, REGULAR, theme::text_secondary()));
+    let marked: Vec<_> = checklist
         .iter()
-        .filter(|day| day.date.first_of_month() == first)
+        .filter(|group| group.summary.trades > 0 && group.key != stats::Checklist::None)
         .collect();
-    let total_r: f64 = in_month.iter().map(|day| day.r).sum();
-    let count: usize = in_month.iter().map(|day| day.trades).sum();
-    let green = in_month.iter().filter(|day| day.r > 0.0).count();
-    let red = in_month.iter().filter(|day| day.r < 0.0).count();
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        if widgets::flat_button(ui, "◀", Some(30.0), true, None).clicked() {
-            *month = first.checked_sub(jiff::ToSpan::months(1)).ok();
+    if marked.len() > 1 {
+        ui.add_space(16.0);
+        for group in marked {
+            let (rect, _) = ui.allocate_exact_size(vec2(width, 34.0), Sense::hover());
+            ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, theme::separator()));
+            let y = rect.center().y;
+            let text = |x: f32, align: Align2, value: &str, color: Color32| {
+                widgets::paint_text(ui, pos2(x, y), align, value, size::BODY, REGULAR, color);
+            };
+            text(rect.left(), Align2::LEFT_CENTER, group.key.label(), theme::text_primary());
+            text(rect.left() + width * 0.46, Align2::LEFT_CENTER, &format!("{} trade", group.summary.trades), theme::text_secondary());
+            text(rect.left() + width * 0.65, Align2::LEFT_CENTER, &widgets::percent_text(group.summary.win_rate), theme::text_secondary());
+            text(rect.right(), Align2::RIGHT_CENTER, &widgets::r_text(group.summary.net_r), widgets::result_color(group.summary.net_r));
         }
-        ui.label(kit::text(
-            format!("{} {}", MONTHS[(first.month() - 1) as usize], first.year()),
-            size::HEADLINE,
-            SEMIBOLD,
-            theme::text_primary(),
-        ));
-        if widgets::flat_button(ui, "▶", Some(30.0), true, None).clicked() {
-            *month = first.checked_add(jiff::ToSpan::months(1)).ok();
-        }
-        if widgets::flat_button(ui, "Ultimo mese", None, month.is_some(), None).clicked() {
-            *month = None;
-        }
-        ui.add_space(12.0);
-        ui.label(kit::text(
-            format!(
-                "{} · {} · {} operazioni · {} giorni verdi, {} rossi",
-                widgets::r_text(total_r),
-                widgets::money_text(stats::money(total_r, balance, risk), true),
-                count,
-                green,
-                red
-            ),
-            size::CALLOUT,
-            MEDIUM,
-            widgets::result_color(total_r),
-        ));
-    });
-    ui.add_space(12.0);
-
-    let columns = 8.0;
-    let gap = 4.0;
-    let cell_w = (width - gap * (columns - 1.0)) / columns;
-    let cell_h = 62.0;
-    let titles = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom", "Settimana"];
-    let (head, _) = ui.allocate_exact_size(vec2(width, 18.0), Sense::hover());
-    for (index, title) in titles.iter().enumerate() {
-        let left = head.left() + index as f32 * (cell_w + gap);
-        widgets::paint_text(ui, pos2(left + 6.0, head.center().y), Align2::LEFT_CENTER, title, size::CAPTION, REGULAR, theme::text_secondary());
     }
-    ui.add_space(4.0);
-
-    // Monday of the week the month starts in.
-    let lead = first.weekday().to_monday_zero_offset() as i64;
-    let mut day = first.checked_sub(jiff::ToSpan::days(lead)).unwrap_or(first);
-    let next_month = first.checked_add(jiff::ToSpan::months(1)).unwrap_or(first);
-    while day < next_month {
-        let (row, _) = ui.allocate_exact_size(vec2(width, cell_h), Sense::hover());
-        let mut week_r = 0.0;
-        let mut week_trades = 0;
-        for column in 0..7 {
-            let rect = Rect::from_min_size(
-                pos2(row.left() + column as f32 * (cell_w + gap), row.top()),
-                vec2(cell_w, cell_h),
-            );
-            let shown = day.first_of_month() == first;
-            let found = days.iter().find(|item| item.date == day).filter(|_| shown);
-            if let Some(item) = found {
-                week_r += item.r;
-                week_trades += item.trades;
+    if advice.len() > 1 {
+        ui.add_space(8.0);
+        if fold(ui, *more, "Altri consigli", &(advice.len() - 1).to_string()) {
+            *more = !*more;
+        }
+        if *more {
+            for item in &advice[1..] {
+                ui.add_space(12.0);
+                widgets::wrapped(ui, kit::text(&item.title, size::BODY, REGULAR, theme::text_primary()));
+                ui.add_space(2.0);
+                widgets::wrapped(ui, kit::text(&item.detail, size::CALLOUT, REGULAR, theme::text_secondary()));
             }
-            day_cell(ui, rect, day, shown, found, risk, balance);
-            day = day.tomorrow().unwrap_or(day);
         }
-        let rect = Rect::from_min_size(
-            pos2(row.left() + 7.0 * (cell_w + gap), row.top()),
-            vec2(cell_w, cell_h),
-        );
-        let painter = ui.painter();
-        painter.rect_filled(rect, 6.0, kit::primary(0.05));
-        if week_trades > 0 {
-            widgets::paint_text(ui, pos2(rect.left() + 8.0, rect.center().y - 2.0), Align2::LEFT_BOTTOM, &widgets::r_text(week_r), size::CALLOUT, MEDIUM, widgets::result_color(week_r));
-            widgets::paint_text(ui, pos2(rect.left() + 8.0, rect.center().y + 2.0), Align2::LEFT_TOP, &format!("{} · {} trade", widgets::money_text(stats::money(week_r, balance, risk), true), week_trades), size::CAPTION, REGULAR, theme::text_secondary());
-        }
-        ui.add_space(gap);
-    }
-}
-
-fn day_cell(
-    ui: &mut Ui,
-    rect: Rect,
-    date: jiff::civil::Date,
-    shown: bool,
-    found: Option<&stats::Day>,
-    risk: f64,
-    balance: f64,
-) {
-    let painter = ui.painter();
-    let fill = match found {
-        Some(item) if item.r > 0.005 => widgets::up().gamma_multiply(0.18),
-        Some(item) if item.r < -0.005 => widgets::down().gamma_multiply(0.18),
-        Some(_) => kit::primary(0.10),
-        None if shown => kit::primary(0.035),
-        None => Color32::TRANSPARENT,
-    };
-    painter.rect_filled(rect, 6.0, fill);
-    if !shown {
-        return;
-    }
-    widgets::paint_text(ui, rect.left_top() + vec2(7.0, 5.0), Align2::LEFT_TOP, &date.day().to_string(), size::CAPTION, REGULAR, theme::text_tertiary());
-    let Some(item) = found else {
-        return;
-    };
-    widgets::paint_text(ui, pos2(rect.left() + 7.0, rect.center().y + 3.0), Align2::LEFT_CENTER, &widgets::r_text(item.r), size::CALLOUT, MEDIUM, widgets::result_color(item.r));
-    widgets::paint_text(
-        ui,
-        pos2(rect.left() + 7.0, rect.bottom() - 5.0),
-        Align2::LEFT_BOTTOM,
-        &format!(
-            "{} · {} trade",
-            widgets::money_text(stats::money(item.r, balance, risk), true),
-            item.trades,
-        ),
-        size::CAPTION,
-        REGULAR,
-        theme::text_secondary(),
-    );
-}
-
-/// The figures under the headline ones, as a list of names and values.
-fn details(ui: &mut Ui, trades: &[&TradeRecord], summary: &Summary, width: f32) {
-    section_title(ui, "Dettagli", "");
-    ui.add_space(8.0);
-    let count = |kind: &str| trades.iter().filter(|t| t.kind.label() == kind).count();
-    let partials = trades.iter().filter(|t| !t.partials.is_empty()).count();
-    let rows = [
-        ("Media vincita", summary.avg_win.map_or("—".to_owned(), widgets::r_text), widgets::up()),
-        ("Media perdita", summary.avg_loss.map_or("—".to_owned(), widgets::r_text), widgets::down()),
-        (
-            "R:R pianificato",
-            summary.avg_planned_rr.map_or("—".to_owned(), |rr| format!("1 : {rr:.2}")),
-            theme::text_primary(),
-        ),
-        (
-            "MFE medio",
-            summary.avg_mfe.map_or("—".to_owned(), |r| format!("{r:.2}R")),
-            theme::text_primary(),
-        ),
-        (
-            "Serie massime",
-            format!("{} vinti · {} persi", summary.longest_win_streak, summary.longest_loss_streak),
-            theme::text_primary(),
-        ),
-        (
-            "Durata media",
-            summary.avg_hold_ms.map_or("—".to_owned(), widgets::duration_text),
-            theme::text_primary(),
-        ),
-        (
-            "Uscite",
-            format!(
-                "TP {} · SL {} · BE {} · a mano {}",
-                count("TP"),
-                count("SL") + count("SL in profitto"),
-                count("BE"),
-                count("Chiuso")
-            ),
-            theme::text_primary(),
-        ),
-        ("Con parziali", partials.to_string(), theme::text_primary()),
-    ];
-    for (name, value, color) in rows {
-        let (rect, _) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
-        widgets::paint_text(ui, pos2(rect.left(), rect.center().y), Align2::LEFT_CENTER, name, size::CALLOUT, REGULAR, theme::text_secondary());
-        widgets::paint_text(ui, pos2(rect.right(), rect.center().y), Align2::RIGHT_CENTER, &value, size::CALLOUT, MEDIUM, color);
     }
 }
 
@@ -711,13 +628,11 @@ fn section_title(ui: &mut Ui, title: &str, note: &str) {
     });
 }
 
-// MARK: Analysis
+// MARK: More analyses
 
 /// One line of a ranked list: a name, its trades, its win rate on a thin bar, its net R.
 struct StatRow {
     label: String,
-    dot: Option<Color32>,
-    note: Option<&'static str>,
     summary: Summary,
     tip: String,
 }
@@ -743,23 +658,12 @@ fn stat_rows(ui: &mut Ui, width: f32, title: &str, rows: &[StatRow]) {
             painter.rect_filled(rect.expand2(vec2(6.0, 0.0)), 6.0, kit::primary(0.05));
         }
         let y = rect.center().y;
-        let mut x = rect.left();
-        if let Some(dot) = row.dot {
-            painter.circle_filled(pos2(x + 4.0, y), 3.5, dot);
-            x += 16.0;
-        }
+        let x = rect.left();
         let s = &row.summary;
-        // The name and its note keep clear of the count at their right; the note goes first.
+        // The name keeps clear of the count at its right.
         let count_width = kit::galley(ui, &s.trades.to_string(), size::CALLOUT, REGULAR, theme::text_secondary(), f32::INFINITY).size().x;
         let end = rect.left() + name + count - 4.0 - count_width - 8.0;
-        let label = widgets::paint_text_within(ui, pos2(x, y), Align2::LEFT_CENTER, &row.label, size::CALLOUT, REGULAR, theme::text_primary(), end - x);
-        if let Some(note) = row.note {
-            let at = label.right() + 8.0;
-            let needed = kit::galley(ui, note, size::CAPTION, MEDIUM, widgets::up(), f32::INFINITY).size().x;
-            if at + needed <= end {
-                widgets::paint_text(ui, pos2(at, y), Align2::LEFT_CENTER, note, size::CAPTION, MEDIUM, widgets::up());
-            }
-        }
+        widgets::paint_text_within(ui, pos2(x, y), Align2::LEFT_CENTER, &row.label, size::CALLOUT, REGULAR, theme::text_primary(), end - x);
         widgets::paint_text(
             ui,
             pos2(rect.left() + name + count - 4.0, y),
@@ -770,7 +674,7 @@ fn stat_rows(ui: &mut Ui, width: f32, title: &str, rows: &[StatRow]) {
             theme::text_secondary(),
         );
         let meter = Rect::from_min_size(pos2(rect.left() + name + count + 12.0, y - 2.0), vec2(bar - 56.0, 4.0));
-        widgets::meter(ui, meter, s.win_rate.unwrap_or(0.0), row.dot.unwrap_or_else(theme::text_secondary));
+        widgets::meter(ui, meter, s.win_rate.unwrap_or(0.0), theme::text_secondary());
         widgets::paint_text(
             ui,
             pos2(meter.right() + 8.0, y),
@@ -805,83 +709,51 @@ fn tip_of(name: &str, s: &Summary) -> String {
     )
 }
 
-fn analysis(ui: &mut Ui, trades: &[&TradeRecord], risk: f64, width: f32) {
-    let gap = 40.0;
+fn more_analysis(ui: &mut Ui, trades: &[&TradeRecord], summary: &Summary, risk: f64, width: f32) {
+    let gap = 52.0;
     let column = (width - gap * 2.0) / 3.0;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing = vec2(gap, 0.0);
-        // Sessions and sides.
-        ui.allocate_ui_with_layout(vec2(column, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+        let along = egui::Layout::top_down(egui::Align::Min);
+        ui.allocate_ui_with_layout(vec2(column, 0.0), along, |ui| {
             ui.set_width(column);
-            let groups = stats::by_session(trades, risk);
-            let best = stats::best_session(&groups);
-            let rows: Vec<StatRow> = groups
-                .iter()
-                .map(|group| StatRow {
-                    label: group.key.label().to_owned(),
-                    dot: Some(widgets::session_color(group.key)),
-                    note: (Some(group.key) == best).then_some("migliore"),
-                    tip: format!("{} · {}", tip_of(group.key.label(), &group.summary), group.key.hours()),
-                    summary: group.summary.clone(),
+            let rows: Vec<StatRow> = stats::by_symbol(trades, risk)
+                .into_iter()
+                .take(8)
+                .map(|group| {
+                    let name = custom::shown(&group.key);
+                    StatRow { tip: tip_of(&name, &group.summary), label: name, summary: group.summary }
                 })
                 .collect();
-            stat_rows(ui, column, "Sessioni", &rows);
-            ui.add_space(SECTION);
+            stat_rows(ui, column, "Pair", &rows);
+            ui.add_space(24.0);
             let rows: Vec<StatRow> = stats::by_side(trades, risk)
                 .into_iter()
                 .map(|group| {
-                    let name = match group.key {
-                        Side::Long => "Long",
-                        Side::Short => "Short",
-                    };
-                    StatRow {
-                        label: name.to_owned(),
-                        dot: None,
-                        note: None,
-                        tip: tip_of(name, &group.summary),
-                        summary: group.summary,
-                    }
+                    let name = side_name(group.key);
+                    StatRow { label: name.to_owned(), tip: tip_of(name, &group.summary), summary: group.summary }
                 })
                 .collect();
             stat_rows(ui, column, "Lato", &rows);
         });
-        // Days and symbols.
-        ui.allocate_ui_with_layout(vec2(column, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.set_width(column);
-            let rows: Vec<StatRow> = stats::by_weekday(trades, risk)
-                .into_iter()
-                .filter(|group| group.key < 5 || group.summary.trades > 0)
-                .map(|group| StatRow {
-                    label: WEEKDAYS[group.key].to_owned(),
-                    dot: None,
-                    note: None,
-                    tip: tip_of(WEEKDAYS[group.key], &group.summary),
-                    summary: group.summary,
-                })
-                .collect();
-            stat_rows(ui, column, "Giorni", &rows);
-            ui.add_space(SECTION);
-            let rows: Vec<StatRow> = stats::by_symbol(trades, risk)
-                .into_iter()
-                .take(6)
-                .map(|group| StatRow {
-                    tip: tip_of(&group.key, &group.summary),
-                    label: group.key,
-                    dot: None,
-                    note: None,
-                    summary: group.summary,
-                })
-                .collect();
-            stat_rows(ui, column, "Simboli", &rows);
-        });
-        // Hours and the spread of results.
-        ui.allocate_ui_with_layout(vec2(column, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+        ui.allocate_ui_with_layout(vec2(column, 0.0), along, |ui| {
             ui.set_width(column);
             hours(ui, trades, risk, column);
-            ui.add_space(SECTION);
+            ui.add_space(24.0);
             distribution(ui, trades, column);
         });
+        ui.allocate_ui_with_layout(vec2(column, 0.0), along, |ui| {
+            ui.set_width(column);
+            details(ui, trades, summary, column);
+        });
     });
+}
+
+fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::Long => "Long",
+        Side::Short => "Short",
+    }
 }
 
 fn hours(ui: &mut Ui, trades: &[&TradeRecord], risk: f64, width: f32) {
@@ -922,7 +794,7 @@ fn hours(ui: &mut Ui, trades: &[&TradeRecord], risk: f64, width: f32) {
 }
 
 fn distribution(ui: &mut Ui, trades: &[&TradeRecord], width: f32) {
-    section_title(ui, "Risultati", "trade per R, a passi di 0.5R");
+    section_title(ui, "Risultati", "trade per R, a passi di 0,5R");
     ui.add_space(8.0);
     let histogram = stats::r_histogram(trades);
     let last = histogram.len() - 1;
@@ -932,9 +804,9 @@ fn distribution(ui: &mut Ui, trades: &[&TradeRecord], width: f32) {
         .map(|(index, (edge, count))| {
             let whole = edge.fract().abs() < 1e-9;
             let label = if index == last {
-                format!("{edge:.0}+")
+                stats::italian(format!("{edge:.0}+"))
             } else if whole {
-                format!("{edge:.0}")
+                stats::italian(format!("{edge:.0}"))
             } else {
                 String::new()
             };
@@ -943,9 +815,9 @@ fn distribution(ui: &mut Ui, trades: &[&TradeRecord], width: f32) {
                 value: *count as f64,
                 top: if *count > 0 { count.to_string() } else { String::new() },
                 tip: if index == last {
-                    format!("{count} trade da {edge:+.1}R in su")
+                    stats::italian(format!("{count} trade da {edge:+.1}R in su"))
                 } else {
-                    format!("{count} trade tra {edge:+.1}R e {:+.1}R", edge + 0.5)
+                    stats::italian(format!("{count} trade tra {edge:+.1}R e {:+.1}R", edge + 0.5))
                 },
                 color: Some(if *edge < -1e-9 {
                     widgets::down()
@@ -960,244 +832,307 @@ fn distribution(ui: &mut Ui, trades: &[&TradeRecord], width: f32) {
     widgets::columns(ui, vec2(width, 120.0), &columns);
 }
 
-// MARK: Trades
-
-/// The columns of the trade list: title, the width its longest value needs, and the order they are
-/// left out in when the panel is too narrow for all of them (0 is never left out). What a column
-/// left out says is still in the row's tooltip or on the chart.
-const TRADE_COLUMNS: [(&str, f32, u8); 14] = [
-    ("Entrata", 112.0, 0),
-    ("Simbolo", 122.0, 0),
-    ("Lato", 54.0, 0),
-    ("Sessione", 72.0, 5),
-    ("Entry", 76.0, 3),
-    ("Uscita", 76.0, 4),
-    ("Esito", 92.0, 0),
-    ("Parziali", 82.0, 2),
-    ("Checklist", 70.0, 1),
-    ("R", 68.0, 0),
-    ("Pips", 68.0, 0),
-    ("Durata", 76.0, 0),
-    ("Foto", 44.0, 0),
-    ("", 30.0, 0),
-];
-
-/// The columns that fit in `width`, by their index, sharing out the room left over.
-fn trade_columns(width: f32) -> Vec<(usize, f32)> {
-    let needed = |left_out: u8| -> f32 {
-        TRADE_COLUMNS
-            .iter()
-            .filter(|(_, _, order)| *order == 0 || *order > left_out)
-            .map(|(_, width, _)| width)
-            .sum()
-    };
-    let left_out = (0..=5).find(|left_out| needed(*left_out) <= width).unwrap_or(5);
-    let scale = width / needed(left_out);
-    TRADE_COLUMNS
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, _, order))| *order == 0 || *order > left_out)
-        .map(|(index, (_, width, _))| (index, width * scale))
-        .collect()
+/// The figures under the headline ones, as a list of names and values.
+fn details(ui: &mut Ui, trades: &[&TradeRecord], summary: &Summary, width: f32) {
+    section_title(ui, "Dettagli", "");
+    ui.add_space(8.0);
+    let count = |kind: &str| trades.iter().filter(|t| t.kind.label() == kind).count();
+    let partials = trades.iter().filter(|t| !t.partials.is_empty()).count();
+    let rows = [
+        ("Media vincita", summary.avg_win.map_or("—".to_owned(), widgets::r_text), widgets::up()),
+        ("Media perdita", summary.avg_loss.map_or("—".to_owned(), widgets::r_text), widgets::down()),
+        (
+            "R:R pianificato",
+            summary.avg_planned_rr.map_or("—".to_owned(), |rr| stats::italian(format!("1 : {rr:.2}"))),
+            theme::text_primary(),
+        ),
+        (
+            "MFE medio",
+            summary.avg_mfe.map_or("—".to_owned(), |r| stats::italian(format!("{r:.2}R"))),
+            theme::text_primary(),
+        ),
+        (
+            "Serie massime",
+            format!("{} vinti · {} persi", summary.longest_win_streak, summary.longest_loss_streak),
+            theme::text_primary(),
+        ),
+        (
+            "Durata media",
+            summary.avg_hold_ms.map_or("—".to_owned(), widgets::duration_text),
+            theme::text_primary(),
+        ),
+        (
+            "Uscite",
+            format!(
+                "TP {} · SL {} · BE {} · a mano {}",
+                count("TP"),
+                count("SL") + count("SL in profitto"),
+                count("BE"),
+                count("Chiuso")
+            ),
+            theme::text_primary(),
+        ),
+        ("Con parziali", partials.to_string(), theme::text_primary()),
+    ];
+    for (name, value, color) in rows {
+        let (rect, _) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
+        widgets::paint_text(ui, pos2(rect.left(), rect.center().y), Align2::LEFT_CENTER, name, size::CALLOUT, REGULAR, theme::text_secondary());
+        widgets::paint_text(ui, pos2(rect.right(), rect.center().y), Align2::RIGHT_CENTER, &value, size::CALLOUT, MEDIUM, color);
+    }
 }
 
-/// The trades, newest first. Returns the trade whose remove button was pressed and the trade
-/// whose row was clicked (to see it on the chart).
-fn trade_list(ui: &mut Ui, trades: &[&TradeRecord], width: f32) -> (Option<u64>, Option<(String, i64)>) {
-    let columns = trade_columns(width);
-    let widths: Vec<f32> = columns.iter().map(|(_, width)| *width).collect();
-    let titles: Vec<&str> = columns.iter().map(|(column, _)| TRADE_COLUMNS[*column].0).collect();
-    widgets::table_header(ui, &widths, &titles);
+// MARK: Trades
+
+/// The columns of the list and where each starts, as a share of the width; the result ends it.
+const COLUMNS: [(&str, f32); 6] = [
+    ("Entrata", 0.0),
+    ("Pair", 0.18),
+    ("Lato", 0.35),
+    ("Sessione", 0.47),
+    ("Uscita", 0.64),
+    ("Checklist", 0.80),
+];
+
+fn exit_name(kind: ExitKind) -> &'static str {
+    match kind {
+        ExitKind::Target => "Target",
+        ExitKind::Stop => "Stop",
+        ExitKind::BreakEven => "Break-even",
+        ExitKind::ProfitStop => "Stop in profitto",
+        ExitKind::Manual => "A mano",
+    }
+}
+
+/// The trades, newest first. A click on one unfolds its prices, its picture and the way to it on
+/// the chart.
+fn trade_list(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 28.0), Sense::hover());
+    let head = |x: f32, align: Align2, text: &str| {
+        widgets::paint_text(ui, pos2(x, rect.center().y), align, text, size::CALLOUT, REGULAR, theme::text_secondary());
+    };
+    for (title, share) in COLUMNS {
+        head(rect.left() + width * share, Align2::LEFT_CENTER, title);
+    }
+    head(rect.right(), Align2::RIGHT_CENTER, "Risultato");
     let mut removed = None;
-    let mut go_to = None;
     for trade in trades.iter().rev() {
-        let (side, side_color) = match trade.side {
-            Side::Long => ("Long", widgets::up()),
-            Side::Short => ("Short", widgets::down()),
-        };
-        let partials = if trade.partials.is_empty() {
-            "—".to_owned()
-        } else {
-            trade
-                .partials
-                .iter()
-                .map(|part| format!("{:.0}%", part.fraction * 100.0))
-                .collect::<Vec<_>>()
-                .join(" + ")
-        };
-        let checklist = trade
-            .checklist
-            .map_or("—".to_owned(), |mark| format!("{}/{}", mark.done, mark.of));
-        let mut cells = [
-                Cell::plain(session::local_text(trade.entry_ms)),
-                Cell::plain(format!("{} {}", custom::shown(&trade.symbol), trade.timeframe)),
-                Cell::colored(side, side_color),
-                Cell::dim(trade.session.short()),
-                Cell::dim(widgets::trim(trade.entry)),
-                Cell::dim(widgets::trim(trade.exit)),
-                Cell::plain(format!(
-                    "{}{}",
-                    trade.kind.label(),
-                    if trade.break_even && trade.kind.label() != "BE" { " · BE" } else { "" }
-                )),
-                Cell::dim(partials),
-                Cell::dim(checklist),
-                Cell::colored(widgets::r_text(trade.r), widgets::result_color(trade.r)),
-                Cell::colored(widgets::pips_text(trade.pips), widgets::result_color(trade.pips)),
-                Cell::dim(widgets::duration_text(trade.exit_ms - trade.entry_ms)),
-                Cell::plain(""),
-                Cell::plain(""),
-        ]
-        .map(Some);
-        let shown: Vec<Cell> = columns.iter().filter_map(|(column, _)| cells[*column].take()).collect();
-        let row = widgets::table_row(ui, &widths, &shown, None, false);
-        // A click on the row (not on its photo or remove button) shows the trade on the chart.
-        let buttons = widths[widths.len() - 1] + widths[widths.len() - 2];
-        let body = Rect::from_min_max(row.rect.min, pos2(row.rect.right() - buttons, row.rect.bottom()));
-        if ui
-            .interact(body, ui.scope_id().with(("go_to", trade.uid)), Sense::click())
+        let open = state.dashboard.trade == Some(trade.uid);
+        let (rect, response) = ui.allocate_exact_size(vec2(width, TRADE_ROW), Sense::click());
+        ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, theme::separator()));
+        if response.hovered() || open {
+            ui.painter().rect_filled(rect.expand2(vec2(10.0, 0.0)), 6.0, kit::primary(0.04));
+        }
+        let y = rect.center().y;
+        let checklist = trade.checklist.map_or("—".to_owned(), |mark| format!("{}/{}", mark.done, mark.of));
+        let name = custom::shown(&trade.symbol);
+        let cells = [
+            (session::local_text(trade.entry_ms), true),
+            (name.clone(), true),
+            (side_name(trade.side).to_owned(), true),
+            (trade.session.label().to_owned(), false),
+            (exit_name(trade.kind).to_owned(), true),
+            (checklist, false),
+        ];
+        for ((text, strong), (title, share)) in cells.iter().zip(COLUMNS) {
+            let color = if *strong { theme::text_primary() } else { theme::text_secondary() };
+            let drawn = widgets::paint_text(ui, pos2(rect.left() + width * share, y), Align2::LEFT_CENTER, text, size::BODY, REGULAR, color);
+            if title == "Pair" {
+                widgets::paint_text(ui, pos2(drawn.right() + 6.0, y), Align2::LEFT_CENTER, &trade.timeframe, size::BODY, REGULAR, theme::text_secondary());
+            }
+        }
+        widgets::paint_text(ui, pos2(rect.right(), y), Align2::RIGHT_CENTER, &widgets::r_text(trade.r), size::BODY, REGULAR, widgets::result_color(trade.r));
+        let said = format!("{name} {}, {}", session::local_text(trade.entry_ms), widgets::r_text(trade.r));
+        if crate::ui::accessibility::label(response, &said)
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .clicked()
         {
-            go_to = Some((trade.symbol.clone(), trade.entry_ms));
+            state.dashboard.trade = (!open).then_some(trade.uid);
         }
-        // A remove button at the row's end, shown under the pointer.
-        let last = widths[widths.len() - 1];
-        let button = Rect::from_center_size(pos2(row.rect.right() - last / 2.0, row.rect.center().y), vec2(20.0, 20.0));
-        let response = ui.interact(button, ui.scope_id().with(("remove", trade.uid)), Sense::click());
-        if row.hovered() || response.hovered() {
-            let color = if response.hovered() { widgets::down() } else { theme::text_tertiary() };
-            crate::ui::icons::paint(ui.painter(), Rect::from_center_size(button.center(), vec2(12.0, 12.0)), Icon::Xmark, color);
-        }
-        if response.on_hover_text("Togli dal backtest").clicked() {
+        if open && trade_details(ui, state, trade, width) {
             removed = Some(trade.uid);
         }
-        // The picture of the chart as the trade closed, opened in the image viewer.
-        if let Some(name) = trade.screenshot.as_deref() {
-            let column = widths[widths.len() - 2];
-            let photo = Rect::from_center_size(
-                pos2(row.rect.right() - last - column / 2.0, row.rect.center().y),
-                vec2(20.0, 20.0),
-            );
-            let response = ui
-                .interact(photo, ui.scope_id().with(("photo", trade.uid)), Sense::click())
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-            let color = if response.hovered() { theme::text_primary() } else { theme::text_secondary() };
-            crate::ui::icons::paint(ui.painter(), Rect::from_center_size(photo.center(), vec2(13.0, 13.0)), Icon::Camera, color);
-            if response.on_hover_text("Apri lo screenshot del trade").clicked() {
-                crate::backtest::journal::Journal::open_screenshot(name);
-            }
-        }
-        let parts = trade
-            .partials
-            .iter()
-            .map(|part| format!("{:.0}% a {}", part.fraction * 100.0, widgets::r_text(part.r)))
-            .collect::<Vec<_>>()
-            .join(", ");
-        row.on_hover_text(format!(
-            "{} · Entry {} · Uscita {}\nStop {} · Target {} · R:R {:.2} · MFE {:.2}R · MAE {:.2}R · uscita {}{}",
-            trade.session.label(),
-            widgets::trim(trade.entry),
-            widgets::trim(trade.exit),
-            widgets::trim(trade.stop),
-            widgets::trim(trade.target),
-            trade.planned_rr,
-            trade.mfe_r,
-            trade.mae_r,
-            session::local_text(trade.exit_ms),
-            if parts.is_empty() { String::new() } else { format!(" · parziali {parts}") }
-        ) + &if trade.checked.is_empty() {
-            String::new()
-        } else {
-            format!("\nChecklist: {}", trade.checked.join(", "))
-        } + &match &trade.news {
-            Some(news) if !news.is_empty() => format!("\nNews ad alto impatto vicino all'entrata: {}", news.join(", ")),
-            Some(_) => "\nNessuna news ad alto impatto vicino all'entrata".to_owned(),
-            None => String::new(),
-        } + "\nClic sulla riga: mostra il trade sul grafico");
     }
-    (removed, go_to)
+    if let Some(uid) = removed {
+        state.delete_trade(uid);
+    }
 }
 
-// MARK: Coach
-
-fn coach(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], risk: f64, width: f32) {
-    let side = 320.0f32.min(width * 0.34);
-    let gap = 40.0;
-    let main = width - side - gap;
-    let advice = state.dashboard.coach.get(trades, risk).to_vec();
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing = vec2(gap, 0.0);
-        ui.allocate_ui_with_layout(vec2(main, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.set_width(main);
-            section_title(ui, "Cosa dicono i tuoi trade", "con i filtri scelti");
-            ui.add_space(8.0);
-            if advice.is_empty() {
-                ui.label(kit::text(
-                    "Niente da segnalare per ora.",
-                    size::CALLOUT,
-                    REGULAR,
-                    theme::text_secondary(),
-                ));
-            }
-            ui.spacing_mut().item_spacing.y = 8.0;
-            let column = if advice.len() == 1 { main } else { (main - 12.0) / 2.0 };
-            for pair in advice.chunks(2) {
-                let height = pair
-                    .iter()
-                    .map(|item| widgets::insight_height(ui, column, item))
-                    .fold(0.0, f32::max);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
-                    for item in pair {
-                        widgets::insight_at_least(ui, column, item, height);
-                    }
-                });
-            }
-        });
-        ui.allocate_ui_with_layout(vec2(side, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.set_width(side);
-            let rows: Vec<StatRow> = stats::by_checklist(trades, risk)
-                .into_iter()
-                .filter(|group| group.summary.trades > 0)
-                .map(|group| StatRow {
-                    label: group.key.label().to_owned(),
-                    dot: None,
-                    note: None,
-                    tip: tip_of(group.key.label(), &group.summary),
-                    summary: group.summary,
-                })
-                .collect();
-            stat_rows(ui, side, &state.journal.strategy.name.clone(), &rows);
-            ui.add_space(8.0);
-            widgets::wrapped(
-                ui,
-                kit::text(
-                    "A ogni TP, SL o break-even del replay spunti i punti della checklist \
-                     rispettati.",
-                    size::CAPTION,
-                    REGULAR,
-                    theme::text_tertiary(),
-                ),
-            );
-        });
-    });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{TRADE_COLUMNS, trade_columns};
-
-    #[test]
-    fn a_narrow_list_leaves_columns_out_instead_of_squeezing_them() {
-        assert_eq!(trade_columns(1200.0).len(), TRADE_COLUMNS.len());
-        for width in [680.0, 760.0, 900.0, 1100.0] {
-            let columns = trade_columns(width);
-            let total: f32 = columns.iter().map(|(_, width)| width).sum();
-            assert!((total - width).abs() < 0.5, "{width}: fills the row");
-            for (index, given) in &columns {
-                assert!(*given >= TRADE_COLUMNS[*index].1 - 0.01, "{width}: {index} is squeezed");
-            }
+/// The rest of what is known of a trade, under its row; whether it is to be removed.
+fn trade_details(ui: &mut Ui, state: &mut BacktestState, trade: &TradeRecord, width: f32) -> bool {
+    let parts: Vec<String> = trade
+        .partials
+        .iter()
+        .map(|part| format!("{:.0}% a {}", part.fraction * 100.0, widgets::r_text(part.r)))
+        .collect();
+    let mut facts = vec![
+        ("Entrata", widgets::trim(trade.entry)),
+        ("Stop", widgets::trim(trade.stop)),
+        ("Target", widgets::trim(trade.target)),
+        ("Uscita", widgets::trim(trade.exit)),
+        ("Durata", widgets::duration_text(trade.exit_ms - trade.entry_ms)),
+        ("Pips", widgets::pips_text(trade.pips)),
+        ("R:R previsto", stats::italian(format!("1 : {:.2}", trade.planned_rr))),
+        ("Più avanti", widgets::r_text(trade.mfe_r)),
+        ("Più indietro", widgets::r_text(trade.mae_r)),
+    ];
+    if !parts.is_empty() {
+        facts.push(("Parziali", parts.join(", ")));
+    }
+    ui.add_space(12.0);
+    let per_row = 5;
+    let cell = width / per_row as f32;
+    for row in facts.chunks(per_row) {
+        let (rect, _) = ui.allocate_exact_size(vec2(width, 42.0), Sense::hover());
+        for (index, (name, value)) in row.iter().enumerate() {
+            let x = rect.left() + cell * index as f32;
+            widgets::paint_text(ui, pos2(x, rect.top()), Align2::LEFT_TOP, name, size::CALLOUT, REGULAR, theme::text_secondary());
+            widgets::paint_text_within(ui, pos2(x, rect.top() + 17.0), Align2::LEFT_TOP, value, size::BODY, REGULAR, theme::text_primary(), cell - 10.0);
         }
+    }
+    let mut said = Vec::new();
+    if !trade.checked.is_empty() {
+        said.push(format!("Checklist: {}.", trade.checked.join(", ")));
+    }
+    if let Some(news) = &trade.news {
+        said.push(if news.is_empty() {
+            "Nessuna news ad alto impatto vicino all'entrata.".to_owned()
+        } else {
+            format!("News vicino all'entrata: {}.", news.join(", "))
+        });
+    }
+    for line in said {
+        widgets::wrapped(ui, kit::text(line, size::CALLOUT, REGULAR, theme::text_secondary()));
+        ui.add_space(4.0);
+    }
+    ui.add_space(8.0);
+    let mut remove = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if widgets::line_button(ui, Some(Icon::ChartLine), "Mostra sul grafico", true).clicked() {
+            state.dashboard.go_to = Some(Box::new(trade.clone()));
+        }
+        if let Some(name) = trade.screenshot.as_deref()
+            && widgets::line_button(ui, Some(Icon::Camera), "Apri la foto", true).clicked()
+        {
+            Journal::open_screenshot(name);
+        }
+        remove = widgets::line_button(ui, Some(Icon::Trash), "Togli dal backtest", true).clicked();
+    });
+    ui.add_space(16.0);
+    remove
+}
+
+// MARK: Calendar
+
+const MONTHS: [&str; 12] = [
+    "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto",
+    "Settembre", "Ottobre", "Novembre", "Dicembre",
+];
+
+/// The performance calendar, one month at a time: every day a trade closed on, green or red with
+/// its R. The weekend has its columns only in a month that has a trade on it.
+fn calendar(
+    ui: &mut Ui,
+    month: &mut Option<jiff::civil::Date>,
+    trades: &[&TradeRecord],
+    risk: f64,
+    balance: f64,
+    width: f32,
+) {
+    let days = stats::by_day(trades);
+    let Some(last) = days.last() else {
+        return;
+    };
+    let first = month.unwrap_or_else(|| last.date.first_of_month());
+    let in_month: Vec<&stats::Day> = days.iter().filter(|day| day.date.first_of_month() == first).collect();
+    let total: f64 = in_month.iter().map(|day| day.r).sum();
+    let count: usize = in_month.iter().map(|day| day.trades).sum();
+
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
+    let mut row = ui.new_child(
+        egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    row.spacing_mut().item_spacing.x = 10.0;
+    let mut turn = |ui: &mut Ui, icon: Icon, tip: &str, months: i64| {
+        let (rect, response) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+        if response.hovered() {
+            ui.painter().rect_filled(rect, 6.0, kit::primary(0.07));
+        }
+        icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(12.0, 12.0)), icon, theme::text_secondary());
+        if crate::ui::accessibility::label(response, tip).on_hover_text(tip).clicked() {
+            *month = first.checked_add(jiff::ToSpan::months(months)).ok();
+        }
+    };
+    turn(&mut row, Icon::ChevronLeft, "Mese prima", -1);
+    row.label(kit::text(
+        format!("{} {}", MONTHS[(first.month() - 1) as usize], first.year()),
+        size::HEADLINE + 2.0,
+        REGULAR,
+        theme::text_primary(),
+    ));
+    turn(&mut row, Icon::ChevronRight, "Mese dopo", 1);
+    if month.is_some() && widgets::flat_button(&mut row, "Ultimo mese", None, true, None).clicked() {
+        *month = None;
+    }
+    if count > 0 {
+        let right = widgets::paint_text(ui, pos2(rect.right(), rect.center().y), Align2::RIGHT_CENTER, &widgets::r_text(total), size::HEADLINE + 2.0, REGULAR, widgets::result_color(total));
+        let note = format!("{} in {count} trade", widgets::money_text(stats::money(total, balance, risk), true));
+        widgets::paint_text(ui, pos2(right.left() - 12.0, rect.center().y), Align2::RIGHT_CENTER, &note, size::BODY, REGULAR, theme::text_secondary());
+    }
+    ui.add_space(14.0);
+
+    let offset = |date: jiff::civil::Date| date.weekday().to_monday_zero_offset() as usize;
+    let columns = if in_month.iter().any(|day| offset(day.date) > 4) { 7 } else { 5 };
+    let gap = 6.0;
+    let cell = vec2((width - gap * (columns as f32 - 1.0)) / columns as f32, 72.0);
+    let (head, _) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
+    for (index, title) in WEEKDAYS.iter().enumerate().take(columns) {
+        let left = head.left() + index as f32 * (cell.x + gap);
+        widgets::paint_text(ui, pos2(left, head.top()), Align2::LEFT_TOP, title, size::CALLOUT, REGULAR, theme::text_secondary());
+    }
+    // Monday of the week the month starts in.
+    let mut monday = first.checked_sub(jiff::ToSpan::days(offset(first) as i64)).unwrap_or(first);
+    let next_month = first.checked_add(jiff::ToSpan::months(1)).unwrap_or(first);
+    while monday < next_month {
+        let week: Vec<jiff::civil::Date> = (0..columns as i64)
+            .filter_map(|day| monday.checked_add(jiff::ToSpan::days(day)).ok())
+            .collect();
+        // A week whose days shown are all of another month (it starts on a weekend) is left out.
+        if week.iter().any(|day| day.first_of_month() == first) {
+            let (row, _) = ui.allocate_exact_size(vec2(width, cell.y), Sense::hover());
+            for (column, date) in week.into_iter().enumerate() {
+                if date.first_of_month() == first {
+                    let at = pos2(row.left() + column as f32 * (cell.x + gap), row.top());
+                    let found = days.iter().find(|day| day.date == date);
+                    day_cell(ui, Rect::from_min_size(at, cell), date, found, risk, balance);
+                }
+            }
+            ui.add_space(gap);
+        }
+        let Ok(next) = monday.checked_add(jiff::ToSpan::days(7)) else {
+            break;
+        };
+        monday = next;
+    }
+}
+
+fn day_cell(ui: &Ui, rect: Rect, date: jiff::civil::Date, found: Option<&stats::Day>, risk: f64, balance: f64) {
+    let fill = match found {
+        Some(day) if day.r > 0.005 => widgets::up().gamma_multiply(0.14),
+        Some(day) if day.r < -0.005 => widgets::down().gamma_multiply(0.14),
+        Some(_) => kit::primary(0.08),
+        None => kit::primary(0.03),
+    };
+    ui.painter().rect_filled(rect, 7.0, fill);
+    let inside = rect.shrink2(vec2(10.0, 8.0));
+    widgets::paint_text(ui, inside.left_top(), Align2::LEFT_TOP, &date.day().to_string(), size::CALLOUT, REGULAR, theme::text_secondary());
+    let Some(day) = found else {
+        return;
+    };
+    widgets::paint_text(ui, inside.left_bottom(), Align2::LEFT_BOTTOM, &widgets::r_text(day.r), size::HEADLINE, REGULAR, widgets::result_color(day.r));
+    let note = format!("{} · {}", day.trades, widgets::money_text(stats::money(day.r, balance, risk), true));
+    let room = inside.width() - 62.0;
+    if room > 60.0 {
+        widgets::paint_text_within(ui, inside.right_bottom(), Align2::RIGHT_BOTTOM, &note, size::CALLOUT, REGULAR, theme::text_secondary(), room);
     }
 }

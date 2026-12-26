@@ -5,6 +5,7 @@ pub(in crate::workspace) mod favorites;
 pub(in crate::workspace) mod links;
 pub(in crate::workspace) mod tool_rail;
 pub(in crate::workspace) mod tools;
+pub(in crate::workspace) mod veil;
 
 pub(in crate::workspace) mod shared;
 mod theme;
@@ -333,6 +334,26 @@ impl ChartWorkspace {
         }
     }
 
+    /// Removes the chart's drawings, but not those a replay keeps out of sight: nobody asked for
+    /// what they cannot see to go.
+    fn remove_all_drawings(&mut self, chart_id: u64) {
+        let commands: Vec<DrawingCommand> = self
+            .charts
+            .iter()
+            .find(|chart| chart.id == chart_id)
+            .map(|chart| {
+                chart
+                    .drawings
+                    .iter()
+                    .filter(|d| is_lockable(d) && !self.veil.hides(d))
+                    .map(|d| DrawingCommand::Remove(d.id()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.apply_drawing_commands(chart_id, commands);
+        self.tools.selected = None;
+    }
+
     /// The alert behind "Remove all drawings".
     pub(super) fn confirm_drawings_removal(&mut self, ctx: &egui::Context) {
         let Some(chart_id) = self.tools.confirm_remove else {
@@ -343,7 +364,12 @@ impl ChartWorkspace {
             .iter()
             .find(|chart| chart.id == chart_id)
             .map_or((0, 0), |chart| {
-                let removed = || chart.drawings.iter().filter(|d| is_lockable(d));
+                let removed = || {
+                    chart
+                        .drawings
+                        .iter()
+                        .filter(|d| is_lockable(d) && !self.veil.hides(d))
+                };
                 (
                     removed().count(),
                     removed().filter(|d| is_shared(d)).count(),
@@ -380,21 +406,7 @@ impl ChartWorkspace {
         match result {
             Some(crate::ui::kit::ConfirmOutcome::Confirmed) => {
                 self.tools.confirm_remove = None;
-                let commands: Vec<DrawingCommand> = self
-                    .charts
-                    .iter()
-                    .find(|chart| chart.id == chart_id)
-                    .map(|chart| {
-                        chart
-                            .drawings
-                            .iter()
-                            .filter(|d| is_lockable(d))
-                            .map(|d| DrawingCommand::Remove(d.id()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                self.apply_drawing_commands(chart_id, commands);
-                self.tools.selected = None;
+                self.remove_all_drawings(chart_id);
             }
             Some(crate::ui::kit::ConfirmOutcome::Cancelled) => self.tools.confirm_remove = None,
             None => {}
@@ -445,7 +457,11 @@ impl ChartWorkspace {
         let mut any = false;
         let mut all_locked = true;
         for chart in self.charts.iter().filter(|chart| chart.is_market()) {
-            for drawing in chart.drawings.iter().filter(|d| is_lockable(d)) {
+            for drawing in chart
+                .drawings
+                .iter()
+                .filter(|d| is_lockable(d) && !self.veil.hides(d))
+            {
                 any = true;
                 all_locked &= drawing.locked();
             }
@@ -469,7 +485,7 @@ impl ChartWorkspace {
             let commands: Vec<DrawingCommand> = chart
                 .drawings
                 .iter()
-                .filter(|d| is_lockable(d) && d.locked() != locked)
+                .filter(|d| is_lockable(d) && d.locked() != locked && !self.veil.hides(d))
                 .map(|drawing| {
                     let mut changed = drawing.clone();
                     changed.set_locked(locked);

@@ -7,6 +7,8 @@ use crate::ui::paper::chart_trading::QUICK_TRADE_HEIGHT;
 
 /// The height of the title row, so that its middle is the header's title line.
 const TITLE_ROW: f32 = 2.0 * header_buttons::TITLE_LINE;
+/// The room of the dot and the words that say a market is shut.
+const CLOSED_ROOM: f32 = 116.0;
 /// How far the star's own margins eat into the row's gaps, on each side of it.
 const STAR_TUCK: f32 = 3.0;
 
@@ -147,11 +149,17 @@ impl ChartCard {
                         // The star keeps its place however narrow the card: the words make room.
                         let star_width =
                             ui.spacing().item_spacing.x + header_buttons::SIZE - 2.0 * STAR_TUCK;
+                        // Custom build: a broker's market that rests says so, where no replay
+                        // tells another time.
+                        let closed = source == DataSource::Custom
+                            && !show_replay_badge
+                            && !source.trades_at(symbol, crate::clock::now_ms());
                         let title_max_width = (title_content_width
                             - 26.0
                             - star_width
                             - if show_replay_badge { 72.0 } else { 0.0 }
-                            - if session_badge.is_some() { 104.0 } else { 0.0 })
+                            - if session_badge.is_some() { 104.0 } else { 0.0 }
+                            - if closed { CLOSED_ROOM } else { 0.0 })
                         .max(20.0);
                         // What follows the name is dropped step by step (exchange, then
                         // timeframe) before the name itself is cut short to make room.
@@ -274,6 +282,16 @@ impl ChartCard {
                                 });
                             }
                             _ => {}
+                        }
+                        if closed {
+                            let (dot, _) = ui.allocate_exact_size(Vec2::splat(7.0), Sense::hover());
+                            ui.painter()
+                                .circle_filled(dot.center(), 3.0, theme::text_tertiary());
+                            ui.label(
+                                egui::RichText::new("Mercato chiuso")
+                                    .size(12.0)
+                                    .color(theme::text_secondary()),
+                            );
                         }
                         if show_replay_badge {
                             // The size and fill of an indicator pill (chart_indicator_strip).

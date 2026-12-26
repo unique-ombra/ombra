@@ -40,7 +40,7 @@ fn run(state: &mut RuntimeState, name: &str, args: &[Arg]) -> Result<RuntimeValu
 
 fn point(state: &mut RuntimeState, index: i64, price: f64) -> RuntimeValue {
     let id = allocate(state);
-    let mut fields = HashMap::new();
+    let mut fields = crate::runtime::fast_hash::FastMap::default();
     fields.insert("index".to_owned(), Int(index));
     fields.insert("time".to_owned(), Na);
     fields.insert("price".to_owned(), Float(price));
@@ -632,7 +632,7 @@ fn timed() -> Arg {
 /// A `chart.point` placed by time (no index), as `chart.point.from_time` makes one.
 fn time_point(state: &mut RuntimeState, time: i64, price: f64) -> RuntimeValue {
     let id = allocate(state);
-    let mut fields = HashMap::new();
+    let mut fields = crate::runtime::fast_hash::FastMap::default();
     fields.insert("index".to_owned(), Na);
     fields.insert("time".to_owned(), Int(time));
     fields.insert("price".to_owned(), Float(price));

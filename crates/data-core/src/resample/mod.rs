@@ -141,7 +141,10 @@ impl<'a> Fold<'a> {
     fn push(&mut self, available_ms: i64, values: &Values) {
         // The grid still has a bucket for a time outside the session: after the close it is the
         // last one of the session again, which would be made a second time.
-        if self.timeframe.is_intraday() && !self.grid.is_traded(self.timeframe, available_ms) {
+        if self.timeframe.is_intraday()
+            && !self.within_forex_bar(available_ms)
+            && !self.grid.is_traded(self.timeframe, available_ms)
+        {
             return;
         }
         let Some(part) = contribution(values, self.definition, self.field) else {
@@ -162,6 +165,19 @@ impl<'a> Fold<'a> {
                 }
             }
         }
+    }
+
+    /// Whether `available_ms` is inside the last bar of a currency pair, which trades from its open
+    /// to its end: a bar never crosses the rollover, and the days that hold none have no bar. Saves
+    /// working out New York's clock for every observation. A future's session has breaks inside its
+    /// trading day, so it is always asked.
+    fn within_forex_bar(&self, available_ms: i64) -> bool {
+        self.grid == Grid::Forex
+            && available_ms < self.next_open
+            && self
+                .bars
+                .last()
+                .is_some_and(|bar| available_ms >= bar.open_time)
     }
 
     fn trim(&mut self) {

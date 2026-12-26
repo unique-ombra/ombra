@@ -46,6 +46,12 @@ fn long() -> [Anchor; 3] {
     [at(2, 100.0), at(5, 110.0), at(5, 95.0)]
 }
 
+/// Whether the played part of a position is shaded from `start` to `end`, with no line across it.
+fn shaded(screen: &Screen, start: Pos2, end: Pos2) -> bool {
+    let (drawn, wanted) = (screen.boxes[2].rect, Rect::from_two_pos(start, end));
+    screen.styled.is_empty() && near(drawn.min, wanted.min) && near(drawn.max, wanted.max)
+}
+
 // MARK: Positions
 
 #[test]
@@ -75,17 +81,17 @@ fn position_progress_waits_for_entry_before_reading_hits() {
             let closed = built_on(tool, &anchors, tool.default_style(), &data, logarithmic);
             let scale = scale(logarithmic);
             let entry_hit = pos2(450.0, scale.y(100.0));
-            assert!(near(open.styled[0].path[0], entry_hit));
-            assert!(near(closed.styled[0].path[0], entry_hit));
             assert_eq!(open.boxes[2].rect.left(), 450.0);
             assert_eq!(closed.boxes[2].rect.left(), 450.0);
             assert_eq!(open.boxes[0].rect.left(), 250.0);
-            assert!(near(
-                open.styled[0].path[1],
+            assert!(shaded(
+                &open,
+                entry_hit,
                 pos2(550.0, scale.y(mirror(104.0)))
             ));
-            assert!(near(
-                closed.styled[0].path[1],
+            assert!(shaded(
+                &closed,
+                entry_hit,
                 pos2(650.0, scale.y(mirror(110.0)))
             ));
         }
@@ -105,8 +111,9 @@ fn position_progress_ends_at_the_first_hit_for_both_sides() {
         let anchors = [at(2, 100.0), at(5, target), at(5, stop)];
         let stopped = built_on(tool, &anchors, tool.default_style(), &data, false);
         assert_eq!(stopped.boxes.len(), 3);
-        assert!(near(
-            stopped.styled[0].path[1],
+        assert!(shaded(
+            &stopped,
+            pos2(250.0, 200.0),
             pos2(350.0, (120.0 - stop) as f32 * 10.0)
         ));
         data[3].high = 100.0_f64.max(hit);
@@ -116,8 +123,8 @@ fn position_progress_ends_at_the_first_hit_for_both_sides() {
             let scale = scale(logarithmic);
             assert_eq!(screen.boxes.len(), 3);
             assert_eq!(screen.boxes[2].color, tool.default_style().position.profit);
-            assert!(near(screen.styled[0].path[1], pos2(350.0, scale.y(price))));
-            assert_eq!(screen.styled[0].dash, LineDash::Dashed);
+            let start = pos2(250.0, scale.y(100.0));
+            assert!(shaded(&screen, start, pos2(350.0, scale.y(price))));
         }
     }
 }
@@ -134,8 +141,8 @@ fn open_position_progress_uses_the_close_at_its_right_edge() {
         &data,
         false,
     );
-    assert!(near(screen.styled[0].path[1], pos2(550.0, 160.0)));
-    assert_eq!(screen.labels[2].text, "+40.00\nR 2.00");
+    assert!(shaded(&screen, pos2(250.0, 200.0), pos2(550.0, 160.0)));
+    assert_eq!(screen.labels[2].text, "+400.00\nR 2.00");
     let replay = built_on(
         Tool::LongPosition,
         &long(),
@@ -143,7 +150,7 @@ fn open_position_progress_uses_the_close_at_its_right_edge() {
         &data[..5],
         false,
     );
-    assert!(replay.styled.is_empty());
+    assert_eq!(replay.boxes.len(), 2);
 }
 
 #[test]
@@ -162,7 +169,7 @@ fn position_progress_stays_within_the_drawing() {
     let (zone, progress) = (screen.boxes[0].rect, screen.boxes[2].rect);
     assert!(zone.left() <= progress.left() && progress.right() <= zone.right());
     assert_eq!((progress.left(), progress.right()), (250.0, 450.0));
-    assert_eq!(screen.labels[2].text, "+40.00\nR 2.00");
+    assert_eq!(screen.labels[2].text, "+400.00\nR 2.00");
 }
 
 #[test]
@@ -207,7 +214,8 @@ fn positions_and_forecasts_are_judged_on_the_market_not_the_constructed_bars() {
     let position = [at(1, 100.3), at(2, 106.0), at(2, 90.0)];
     let long = screen(Tool::LongPosition, &position, market);
     assert!(long.labels[2].text.starts_with('+'), "{}", long.labels[2].text);
-    assert!(near(long.styled[0].path[1], pos2(250.0, scale.y(100.5))));
+    assert_eq!(long.boxes[2].rect.right(), 250.0);
+    assert!((long.boxes[2].rect.top() - scale.y(100.5)).abs() < 0.01);
     let forecast = [at(1, 100.0), at(2, 106.0)];
     let judged = screen(Tool::PositionForecast, &forecast, market);
     assert!(texts(&judged).contains(&"Failure"));
@@ -286,8 +294,8 @@ fn a_short_position_has_its_profit_below_the_entry() {
 #[test]
 fn the_stats_say_what_the_formulas_say() {
     let screen = built(Tool::LongPosition, &long());
-    // Entry 100, stop 95, target 110; account 1,000 risking 25 % = 250: a risk quantity of 50
-    // and a leverage quantity of 10, so 10 lots: 100 to win, 50 to lose.
+    // Entry 100, stop 95, target 110; account 50,000 risking 1 % = 500: a risk quantity of 100
+    // and a leverage quantity of 50,000, so 100 lots: 1,000 to win, 500 to lose.
     assert_eq!(
         texts(&screen),
         [
@@ -372,7 +380,7 @@ fn a_position_says_how_it_ended_once_the_bars_have_reached_a_level() {
         false,
     );
     let middle = &screen.labels[2];
-    assert_eq!(middle.text, "+100.00\nR 2.00");
+    assert_eq!(middle.text, "+1,000\nR 2.00");
     assert!(matches!(middle.look, LabelLook::Compact { first, .. } if first == GREEN));
     // Or the stop (95): closed at a loss, in red.
     let mut data = flat();
@@ -385,7 +393,7 @@ fn a_position_says_how_it_ended_once_the_bars_have_reached_a_level() {
         false,
     );
     let middle = &screen.labels[2];
-    assert_eq!(middle.text, "-50.00\nR 2.00");
+    assert_eq!(middle.text, "-500.00\nR 2.00");
     assert!(matches!(middle.look, LabelLook::Compact { first, .. } if first == RED));
     // Opened above the entry, the entry bar's high may have come before the entry traded; and a
     // bar that is not there yet is not read.
@@ -411,7 +419,7 @@ fn a_position_says_how_it_ended_once_the_bars_have_reached_a_level() {
         &data,
         false,
     );
-    assert_eq!(stopped.labels[2].text, "-50.00\nR 2.00");
+    assert_eq!(stopped.labels[2].text, "-500.00\nR 2.00");
     assert_eq!(stopped.boxes.len(), 2);
     assert!(stopped.styled.is_empty());
 }

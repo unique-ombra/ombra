@@ -10,12 +10,12 @@
 use super::Part;
 use super::Projection;
 use super::shape::{
-    Candle, CandleLook, ColorBox, LabelLook, LabelPlace, PivotLabel, Screen, Styled, Tag,
+    Candle, CandleLook, ColorBox, LabelLook, LabelPlace, PivotLabel, Screen, Tag,
     vertex_handles, with_heads,
 };
 use crate::format::group_thousands;
 use crate::i18n::tr;
-use crate::model::chart::kind::{LineDash, Rgba};
+use crate::model::chart::kind::Rgba;
 use crate::model::drawings::style::{DrawingStyle, LineEnd};
 use crate::model::forecast;
 use crate::model::forecast::measure::MeasureKind;
@@ -487,8 +487,8 @@ fn position(
     Some(screen)
 }
 
-/// The part of the trade already played out: the zone it moved into shaded once more, and a dashed
-/// line from where it entered to where it stands. Nothing on the entry bar itself, which has no
+/// The part of the trade already played out: the zone it moved into shaded once more. Custom
+/// build: no dashed line from where it entered to where it stands. Nothing on the entry bar itself, which has no
 /// width to shade.
 fn position_progress(
     screen: &mut Screen,
@@ -518,12 +518,6 @@ fn position_progress(
         } else {
             style.position.stop
         },
-    });
-    screen.styled.push(Styled {
-        path: vec![start, end],
-        color: style.stroke.color,
-        width: style.stroke.width,
-        dash: LineDash::Dashed,
     });
 }
 

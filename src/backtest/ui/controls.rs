@@ -1,7 +1,8 @@
 //! Custom build: the replay's controls in a floating box over the charts, like the favorites
-//! toolbar: a grip to move it by, back to the start, one bar back, play or pause, one bar
-//! forward, the speed and the jumps to the next Asia, London or New York opening. The replay bar at the top keeps the date, the resolution, the timeline and
-//! the way out.
+//! toolbar: a grip to move it by, one bar back, play or pause, one bar
+//! forward, the speed, the jumps to the next Asia, London or New York opening, the time it has
+//! reached (with the timeline and another start under it) and the way out. The bar at the top is
+//! only there to choose where a replay starts.
 //!
 //! The box sits at the bottom left of the charts until it is moved. Dragging the grip keeps its place
 //! in egui's memory until the pointer is let go, and only then reports `Moved` for the caller to
@@ -13,6 +14,7 @@ use crate::model::drawings::favorites::BarPrefs;
 use crate::ui::replay::bar::{self, ReplayBarAction, ReplayBarInput};
 use crate::ui::workspace::favorites_bar::{drag_in_progress, keep_drag, pair, region};
 use crate::ui::{kit, theme};
+use crate::backtest::session;
 use eframe::egui::{self, Context, CursorIcon, Id, Order, PointerButton, Pos2, Rect, Sense, Vec2, pos2, vec2};
 
 const GRIP: f32 = 16.0;
@@ -25,7 +27,7 @@ const BOTTOM_GAP: f32 = 76.0;
 /// drawing toolbar of a selected drawing and the notices sit at the middle.
 const LEFT_GAP: f32 = 16.0;
 /// The size the box has before it has been drawn once (afterwards its drawn size is used).
-const FIRST_SIZE: Vec2 = vec2(560.0, 40.0);
+const FIRST_SIZE: Vec2 = vec2(720.0, 40.0);
 
 pub struct ControlsInput<'a> {
     /// Names the box's area, so each tab has its own.
@@ -161,28 +163,109 @@ fn grip(
 
 fn body(ui: &mut egui::Ui, input: &ControlsInput, actions: &mut Vec<ControlsAction>) {
     let mut replay = Vec::new();
+    bar::shortcuts(ui, &input.bar, &mut replay);
     bar::transport(ui, &input.bar, &mut replay);
     bar::speed_picker(ui, &input.bar, &mut replay);
-    actions.extend(replay.into_iter().map(ControlsAction::Replay));
     divider(ui);
     let enabled = !input.bar.is_preparing && input.bar.engine.session.is_some();
     for session in Session::SKIPPABLE {
-        let response = widgets::flat_button(
-            ui,
-            session.label(),
-            None,
-            enabled,
-            Some(widgets::session_color(session)),
-        )
-        .on_hover_text(format!(
-            "Salta all'apertura di {} ({}): il replay si ferma sulla candela prima",
-            session.label(),
-            session.hours()
-        ));
+        let response = quiet(ui, session.label(), enabled, Some(widgets::session_color(session)))
+            .on_hover_text(format!(
+                "Salta all'apertura di {} ({}): il replay si ferma sulla candela prima",
+                session.label(),
+                session.hours()
+            ));
         if response.clicked() {
             actions.push(ControlsAction::Skip(session));
         }
     }
+    divider(ui);
+    moment(ui, input, &mut replay);
+    divider(ui);
+    if quiet(ui, "Esci", true, None)
+        .on_hover_text("Chiude il replay e torna al mercato di adesso")
+        .clicked()
+    {
+        replay.push(ReplayBarAction::ReturnToLive);
+    }
+    actions.extend(replay.into_iter().map(ControlsAction::Replay));
+}
+
+/// The time the replay has reached; under it, the timeline, the resolution and another start.
+fn moment(ui: &mut egui::Ui, input: &ControlsInput, replay: &mut Vec<ReplayBarAction>) {
+    let text = if input.bar.is_preparing {
+        "Carico lo storico…".to_owned()
+    } else {
+        input.bar.clock_ms.map_or_else(|| "—".to_owned(), when)
+    };
+    let button = quiet(ui, &text, true, None).on_hover_text("Linea del tempo e altro inizio");
+    const WIDTH: f32 = 340.0;
+    kit::menu_popup(&button)
+        .align(egui::RectAlign::TOP_START)
+        .align_alternatives(&[egui::RectAlign::BOTTOM_START])
+        .gap(10.0)
+        .width(WIDTH)
+        .show(|ui| {
+            ui.set_width(WIDTH - 20.0);
+            ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
+            let width = ui.available_width();
+            bar::scrubber(ui, &input.bar, width, replay);
+            ui.horizontal(|ui| bar::pickers(ui, &input.bar, replay));
+            if widgets::flat_button(ui, "Torna all'inizio", Some(width), input.bar.engine.session.is_some(), None).clicked() {
+                replay.push(ReplayBarAction::Restart);
+                ui.close();
+            }
+            if widgets::flat_button(ui, "Scegli un altro inizio", Some(width), true, None).clicked() {
+                replay.push(ReplayBarAction::ChangeStart);
+                ui.close();
+            }
+        });
+}
+
+/// `gio 1 feb 2024, 19:00` on this computer's clock.
+fn when(ms: i64) -> String {
+    const DAYS: [&str; 7] = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
+    const MONTHS: [&str; 12] = [
+        "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic",
+    ];
+    let Some(local) = session::local_datetime(ms) else {
+        return String::new();
+    };
+    format!(
+        "{} {} {} {}, {:02}:{:02}",
+        DAYS[local.weekday().to_monday_zero_offset() as usize],
+        local.day(),
+        MONTHS[(local.month() - 1) as usize],
+        local.year(),
+        local.hour(),
+        local.minute()
+    )
+}
+
+/// Words that are a button only under the pointer: the box holds many and is no wall of plates.
+fn quiet(ui: &mut egui::Ui, label: &str, enabled: bool, dot: Option<egui::Color32>) -> egui::Response {
+    let color = if enabled { theme::text_primary() } else { theme::text_tertiary() };
+    let galley = kit::galley(ui, label, kit::size::BODY, kit::REGULAR, color, f32::INFINITY);
+    let dot_room = if dot.is_some() { 14.0 } else { 0.0 };
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + dot_room + 14.0, 28.0), sense);
+    let response = crate::ui::accessibility::label(response, label);
+    let tint = match (response.is_pointer_button_down_on(), response.hovered()) {
+        (true, _) => 0.14,
+        (_, true) => 0.07,
+        _ => 0.0,
+    };
+    let painter = ui.painter();
+    if enabled && tint > 0.0 {
+        painter.rect_filled(rect, 6.0, kit::primary(tint));
+    }
+    let mut x = rect.left() + 7.0;
+    if let Some(dot) = dot {
+        painter.circle_filled(pos2(x + 4.0, rect.center().y), 3.5, dot);
+        x += dot_room;
+    }
+    painter.galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, color);
+    if enabled { response.on_hover_cursor(CursorIcon::PointingHand) } else { response }
 }
 
 fn divider(ui: &mut egui::Ui) {

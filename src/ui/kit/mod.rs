@@ -78,7 +78,7 @@ pub use form::{
     segments, segments_filling, segments_width, stepper, stepper_arrows, switch, switch_row,
 };
 pub use menu::{
-    HEADING_INSET, MenuRow, context_popup, fitted_context_menu, fitted_context_menu_min,
+    HEADING_INSET, MenuRow, preview_row_height, context_popup, fitted_context_menu, fitted_context_menu_min,
     fitted_menu, fitted_menu_rows, menu_fill, menu_fit, menu_fit_rows, menu_frame, menu_heading,
     menu_item, menu_item_marked, menu_item_with_shortcut, menu_picker, menu_picker_field,
     menu_picker_fitted, menu_picker_hinted, menu_popup, menu_row, menu_scope, menu_separator,

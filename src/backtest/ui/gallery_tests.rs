@@ -95,21 +95,21 @@ pub fn sample_journal() -> Journal {
     journal
 }
 
-/// The window as the workspace lays it out: the balance bar under the charts, the dashboard
-/// over it, the checklist over them.
+/// The window as the workspace lays it out: the statistics on a page of their own, or the balance
+/// bar under the charts with the sheets over them.
 fn window(ui: &mut egui::Ui, state: &mut BacktestState, dashboard: bool) {
     theme::sync(ui.ctx());
     ui.painter().rect_filled(ui.max_rect(), 0.0, theme::background());
+    if dashboard {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(theme::chrome()))
+            .show(ui, |ui| super::dashboard::show(ui, state));
+        return;
+    }
     egui::Panel::bottom(egui::Id::unique("balance"))
         .exact_size(super::balance::HEIGHT)
         .frame(egui::Frame::new().fill(theme::chrome()))
         .show(ui, |ui| super::balance::show(ui, state));
-    if dashboard {
-        egui::Panel::bottom(egui::Id::unique("dashboard"))
-            .exact_size(super::dashboard::DEFAULT_HEIGHT)
-            .frame(egui::Frame::new().fill(theme::chrome()))
-            .show(ui, |ui| super::dashboard::show(ui, state));
-    }
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(theme::background()))
         .show(ui, |_| {});
@@ -127,26 +127,24 @@ fn gallery_of_the_backtest() {
     let _restore = theme::RestoreDefaultTheme;
     // (name, light, tab, checklist sheet, editor, review)
     let pictures = [
+        // name, light, tab, checklist sheet, editor, review
+        ("backtest-summary-dark", false, 0, false, false, false),
+        ("backtest-summary-light", true, 0, false, false, false),
+        ("backtest-unfolded-light", true, 0, false, false, false),
+        ("backtest-trades-dark", false, 1, false, false, false),
+        ("backtest-trades-light", true, 1, false, false, false),
+        ("backtest-calendar-dark", false, 2, false, false, false),
+        ("backtest-calendar-light", true, 2, false, false, false),
+        ("backtest-narrow-unfolded-light", true, 0, false, false, false),
+        ("backtest-narrow-trades-light", true, 1, false, false, false),
         ("backtest-close-dark", false, 0, true, false, false),
         ("backtest-close-light", true, 0, true, false, false),
-        ("backtest-overview-dark", false, 0, false, false, false),
-        ("backtest-overview-light", true, 0, false, false, false),
-        ("backtest-analysis-dark", false, 1, false, false, false),
-        ("backtest-analysis-light", true, 1, false, false, false),
-        ("backtest-trades-dark", false, 2, false, false, false),
-        ("backtest-calendar-dark", false, 3, false, false, false),
-        ("backtest-calendar-light", true, 3, false, false, false),
-        ("backtest-coach-dark", false, 4, false, false, false),
-        ("backtest-coach-light", true, 4, false, false, false),
-        // As wide as the charts are beside the watchlist.
-        ("backtest-narrow-overview-light", true, 0, false, false, false),
-        ("backtest-narrow-analysis-light", true, 1, false, false, false),
-        ("backtest-narrow-trades-light", true, 2, false, false, false),
+        ("backtest-aside-light", true, 0, true, false, false),
         ("backtest-editor-dark", false, 0, false, true, false),
         ("backtest-review-light", true, 0, false, false, true),
     ];
     for (name, light, tab, sheet, editor, review) in pictures {
-        let size = Vec2::new(if name.contains("narrow") { 1237.0 } else { 1500.0 }, 980.0);
+        let size = Vec2::new(if name.contains("narrow") { 960.0 } else { 1500.0 }, 980.0);
         let mut screen = Screen::new(size);
         screen.ctx.set_theme(if light {
             egui::ThemePreference::Light
@@ -154,10 +152,13 @@ fn gallery_of_the_backtest() {
             egui::ThemePreference::Dark
         });
         let mut state = BacktestState::with_journal(sample_journal());
-        state.dashboard.show_tab(tab);
+        state.dashboard.show_tab(tab, !name.contains("summary") && !name.contains("calendar"));
         if sheet {
             state.closing.push_back(3);
             state.journal.trades[2].screenshot = Some("3.png".into());
+            if name.contains("aside") {
+                state.put_close_aside();
+            }
         }
         state.ticks.toggle(0);
         state.ticks.toggle(1);
@@ -170,12 +171,12 @@ fn gallery_of_the_backtest() {
         }
         let mut last = None;
         for _ in 0..4 {
-            last = Some(screen.run(vec![], |ui| window(ui, &mut state, !editor && !review)));
+            last = Some(screen.run(vec![], |ui| window(ui, &mut state, !editor && !review && !sheet)));
         }
         let output = last.unwrap();
-        let button = Screen::rect_of(&output, "Salva nel journal");
+        let button = Screen::rect_of(&output, "Salva");
         screen.save(name, output);
-        if sheet {
+        if sheet && !name.contains("aside") {
             let button = button.expect("the checklist sheet is drawn");
             assert!(button.left() >= 0.0 && button.right() <= size.x, "button at {button:?}");
         }
@@ -245,45 +246,46 @@ fn gallery_of_the_balance_bar() {
     }
 }
 
+/// The page by mouse, in a narrow window: its header fits, a tab turns, a trade unfolds, asks for its
+/// chart, and Esc goes back.
 #[test]
-fn a_finding_wraps_inside_a_narrow_column() {
-    use crate::backtest::insights::{Insight, Tone};
-    let mut screen = Screen::new(Vec2::new(400.0, 400.0));
-    let finding = Insight {
-        tone: Tone::Warning,
-        title: "Stai sbagliando in Asia".into(),
-        detail: "parola ".repeat(60),
-        weight: 1.0,
-    };
-    let mut output = None;
-    for _ in 0..2 {
-        output = Some(screen.run(vec![], |ui| {
-            super::widgets::insight(ui, 300.0, &finding);
-        }));
-    }
-    let output = output.unwrap();
-    let rect = Screen::rect_of(&output, &"parola ".repeat(60)).expect("drawn");
-    assert!(rect.width() <= 300.0, "{rect:?}");
-}
-
-/// The dashboard's tabs and filters fit a narrow window: its header row stays inside it.
-#[test]
-fn the_dashboard_header_fits_a_narrow_window() {
-    let size = Vec2::new(1100.0, 760.0);
-    let mut screen = Screen::new(size);
+fn the_statistics_page_is_read_by_clicking() {
+    use crate::ui::render_tests::Clicker;
+    let mut clicks = Clicker::new(Vec2::new(960.0, 1700.0));
     let mut state = BacktestState::with_journal(sample_journal());
     state.dashboard.open = true;
-    let mut output = None;
+    macro_rules! draw { () => { &mut |ui: &mut egui::Ui| window(ui, &mut state, true) }; }
     for _ in 0..3 {
-        output = Some(screen.run(vec![], |ui| window(ui, &mut state, true)));
+        clicks.frame(vec![], draw!());
     }
-    let output = output.unwrap();
-    let tab = Screen::rect_of(&output, "Panoramica").expect("the tabs are drawn");
-    assert!(tab.right() <= size.x, "tabs run out of the window: {tab:?}");
-    let span = Screen::rect_of(&output, "50 operazioni · dal 13/01/25 01:30 al 14/02/25 11:00");
-    if let Some(span) = span {
-        assert!(span.right() <= size.x, "{span:?}");
-    }
+    let back = clicks.rects_of("Torna al grafico")[0];
+    assert!(back.right() <= 960.0, "{back:?}");
+    let tabs = clicks.rects_of("Calendario")[0];
+    let filters = clicks.rects_of("Tutti i backtest")[0];
+    assert!(tabs.right() < filters.left(), "the tabs run under the filters");
+    assert!(clicks.words().iter().any(|word| word == "Risultato di 50 trade"));
+
+    clicks.click_text("Altre analisi", draw!());
+    clicks.frame(vec![], draw!());
+    assert!(clicks.words().iter().any(|word| word == "Durata media"));
+    clicks.click_text("Trade", draw!());
+    clicks.frame(vec![], draw!());
+    let first = clicks.rects_of("EURUSD")[0].center();
+    clicks.click_at(first, draw!());
+    clicks.frame(vec![], draw!());
+    clicks.click_text("Mostra sul grafico", draw!());
+    let trade = state.dashboard.go_to.take().expect("the way to its chart");
+    assert_eq!(trade.symbol, "EURUSD_PRO");
+
+    let escape = egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    clicks.frame(vec![escape], draw!());
+    assert!(!state.dashboard.open);
 }
 
 /// The account's sheet, a challenge's rules and bar, and the screens of its milestones.
@@ -412,7 +414,11 @@ fn an_account_is_chosen_by_clicking_and_typing() {
 
     state.follow(Some(("EURUSD_PRO", 120)));
     settle(&mut clicks, &mut state);
-    let tile = clicks.rects_of("25.000 $")[1].center();
+    clicks.click_text("Goat Funded", &mut |ui| window(ui, &mut state, false));
+    settle(&mut clicks, &mut state);
+    clicks.click_text("Regole", &mut |ui| window(ui, &mut state, false));
+    settle(&mut clicks, &mut state);
+    let tile = clicks.rects_of("25.000 $")[0].center();
     clicks.click_at(tile, &mut |ui| window(ui, &mut state, false));
     settle(&mut clicks, &mut state);
     assert!(clicks.words().iter().any(|word| word == "Obiettivo di profitto"), "its rules show");

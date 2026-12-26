@@ -83,6 +83,8 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_empty_state(ui));
             return;
         }
+        self.follow_replay_veil();
+        let veiled = self.veil.hidden();
         // The next visit to the empty page starts from fresh data.
         self.empty_page.reset();
 
@@ -450,6 +452,7 @@ impl ChartWorkspace {
                         .with_picture_work(place_now, replace_with)
                         .with_selection(selected)
                         .with_view(timeframe, hide_all_drawings)
+                        .with_veiled(&veiled)
                         .with_behavior(magnet, keep_drawing)
                         .with_style_clipboard(style_clipboard)
                         .with_keys_blocked(dialog_open)
@@ -688,6 +691,7 @@ impl ChartWorkspace {
         drawing_escape |= self.drive_portion_selection(&ctx, grid_rect);
         self.show_favorites_bar(&ctx, grid_rect, window);
         self.show_replay_controls(&ctx, grid_rect, window);
+        self.show_trade_box(&ctx, grid_rect);
 
         if !favorite_toggles.is_empty() || !watchlist_changes.is_empty() {
             let mut store = lock(&self.watchlist);

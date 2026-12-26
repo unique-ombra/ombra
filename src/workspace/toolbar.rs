@@ -117,6 +117,7 @@ impl ChartWorkspace {
                         .collect(),
                 }),
             }),
+            unseen_alerts: self.alerts.unseen(),
             snapshot: crate::ui::workspace::snapshot_menu::SnapshotMenu {
                 busy: self.snapshot_busy(),
                 working: self.snapshot_working(),
@@ -165,6 +166,8 @@ impl ChartWorkspace {
                         self.begin_snapshot(ctx, chart_id, action);
                     }
                 }
+                ToolbarAction::OpenAlerts => actions.push(WorkspaceAction::OpenAlerts),
+                ToolbarAction::OpenSettings => actions.push(WorkspaceAction::OpenSettings),
                 ToolbarAction::SelectPortion => self.begin_portion_selection(),
                 ToolbarAction::SnapshotSettings => self.snapshot.settings_requested = true,
                 ToolbarAction::Undo => self.undo(ctx),

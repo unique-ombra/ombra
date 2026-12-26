@@ -48,82 +48,103 @@ pub fn show(ui: &Ui, response: &Response, menu: &GridMenu) -> Option<Pick> {
     if !response.clicked() && !egui::Popup::is_id_open(ui.ctx(), id) {
         return None;
     }
-    let labels =
-        grid::PRESETS.map(|preset| tr_n!(preset.charts(), "{count} chart", "{count} charts"));
+    let width = width(ui, menu);
+    let popup = kit::menu_popup(response)
+        .align(egui::RectAlign::BOTTOM)
+        .gap(4.0)
+        .width(width + kit::MENU_FRAME_MARGIN);
+    kit::show_popup(response, popup, |ui| body(ui, menu))
+        .and_then(|shown| shown.inner)
+}
+
+fn labels() -> Vec<String> {
+    grid::PRESETS
+        .iter()
+        .map(|preset| tr_n!(preset.charts(), "{count} chart", "{count} charts"))
+        .collect()
+}
+
+fn presets_width(ui: &Ui) -> f32 {
+    let labels = labels();
     // The em space stands in for the check at the end of the current row when measuring.
     let rows: Vec<(&str, Option<&str>)> = labels
         .iter()
         .map(|label| (label.as_str(), Some("\u{2003}")))
         .collect();
-    let presets = kit::menu_width_for_rows(ui, &rows, 0.0) - kit::MENU_FRAME_MARGIN;
-    let width = presets
+    kit::menu_width_for_rows(ui, &rows, 0.0) - kit::MENU_FRAME_MARGIN
+}
+
+/// How wide the menu's content is.
+pub fn width(ui: &Ui, menu: &GridMenu) -> f32 {
+    presets_width(ui)
         + menu
             .link
             .as_ref()
-            .map_or(0.0, |_| DIVIDER + link_charts::width(ui));
-    let popup = kit::menu_popup(response)
-        .align(egui::RectAlign::BOTTOM)
-        .gap(4.0)
-        .width(width + kit::MENU_FRAME_MARGIN);
+            .map_or(0.0, |_| DIVIDER + link_charts::width(ui))
+}
+
+/// The menu's content, in its own popup or in the submenu of another.
+pub fn body(ui: &mut Ui, menu: &GridMenu) -> Option<Pick> {
+    let labels = labels();
+    let presets = presets_width(ui);
+    let width = width(ui, menu);
     // How tall the link column stood last frame: the presets are spread down it.
-    let remembered = response.id.with("grid-menu-column");
+    let remembered = egui::Id::unique("grid-menu-column");
     let height: f32 = match menu.link {
         Some(_) => ui.data(|data| data.get_temp(remembered)).unwrap_or(0.0),
         None => 0.0,
     };
     let mut pick = None;
-    kit::show_popup(response, popup, |ui| {
-        ui.set_width(width);
-        ui.spacing_mut().item_spacing = Vec2::ZERO;
-        ui.horizontal_top(|ui| {
-            let rows = ui.vertical(|ui| {
-                ui.set_width(presets);
-                if height > 0.0 {
-                    ui.add_space(PRESET_INSET);
-                }
-                for (index, (preset, label)) in grid::PRESETS.into_iter().zip(&labels).enumerate() {
-                    if index > 0 {
-                        ui.add_space(preset_gap(height));
-                    }
-                    let glyph = |painter: &egui::Painter, rect: Rect, color: Color32| {
-                        preset_glyph(painter, rect, preset, color);
-                    };
-                    let row = kit::MenuRow {
-                        glyph: Some(&glyph),
-                        current: menu.current == Some(preset),
-                        enabled: preset.charts() <= menu.most,
-                        ..kit::MenuRow::new(label)
-                    };
-                    if kit::menu_row(ui, row).clicked() {
-                        pick = Some(Pick::Preset(preset));
-                        ui.close();
-                    }
-                }
-            });
-            let Some(link) = &menu.link else {
-                return;
-            };
-            let (gap, _) = ui.allocate_exact_size(vec2(DIVIDER, 0.0), Sense::hover());
-            let column = ui.vertical(|ui| link_charts::show(ui, link.sync, &link.excluded));
-            if let Some(sync) = column.inner {
-                pick = Some(Pick::Sync(sync));
+    ui.set_width(width);
+    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    ui.horizontal_top(|ui| {
+        let rows = ui.vertical(|ui| {
+            ui.set_width(presets);
+            if height > 0.0 {
+                ui.add_space(PRESET_INSET);
             }
-            let drawn = column.response.rect.height();
-            if drawn != height {
-                ui.data_mut(|data| data.insert_temp(remembered, drawn));
-                ui.ctx().request_repaint();
+            for (index, (preset, label)) in grid::PRESETS.into_iter().zip(&labels).enumerate() {
+                if index > 0 {
+                    ui.add_space(preset_gap(height));
+                }
+                let glyph = |painter: &egui::Painter, rect: Rect, color: Color32| {
+                    preset_glyph(painter, rect, preset, color);
+                };
+                let row = kit::MenuRow {
+                    glyph: Some(&glyph),
+                    current: menu.current == Some(preset),
+                    enabled: preset.charts() <= menu.most,
+                    ..kit::MenuRow::new(label)
+                };
+                if kit::menu_row(ui, row).clicked() {
+                    pick = Some(Pick::Preset(preset));
+                    ui.close();
+                }
             }
-            let bottom = column
-                .response
-                .rect
-                .bottom()
-                .max(rows.response.rect.bottom());
-            ui.painter().vline(
-                gap.center().x,
-                gap.top()..=bottom,
-                Stroke::new(1.0, theme::separator()),
-            );
         });
+        let Some(link) = &menu.link else {
+            return;
+        };
+        let (gap, _) = ui.allocate_exact_size(vec2(DIVIDER, 0.0), Sense::hover());
+        let column = ui.vertical(|ui| link_charts::show(ui, link.sync, &link.excluded));
+        if let Some(sync) = column.inner {
+            pick = Some(Pick::Sync(sync));
+        }
+        let drawn = column.response.rect.height();
+        if drawn != height {
+            ui.data_mut(|data| data.insert_temp(remembered, drawn));
+            ui.ctx().request_repaint();
+        }
+        let bottom = column
+            .response
+            .rect
+            .bottom()
+            .max(rows.response.rect.bottom());
+        ui.painter().vline(
+            gap.center().x,
+            gap.top()..=bottom,
+            Stroke::new(1.0, theme::separator()),
+        );
     });
     pick
 }

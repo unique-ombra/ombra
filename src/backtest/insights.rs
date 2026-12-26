@@ -40,7 +40,7 @@ const DAYS: [&str; 7] = [
 fn session_phrase(session: Session) -> &'static str {
     match session {
         Session::Asia => "in Asia",
-        Session::London => "a London",
+        Session::London => "a Londra",
         Session::NewYork => "a New York",
         Session::Off => "fuori sessione",
     }
@@ -51,7 +51,7 @@ fn pct(value: Option<f64>) -> String {
 }
 
 fn r(value: f64) -> String {
-    format!("{value:+.1}R")
+    stats::italian(format!("{value:+.1}R"))
 }
 
 /// One slice of the trades (a session, a day...) and the words for it.
@@ -200,7 +200,7 @@ pub fn insights(trades: &[&TradeRecord], risk_percent: f64) -> Vec<Insight> {
             title: "La strategia è in profitto".to_owned(),
             detail: format!(
                 "Profit factor {} su {n} trade, {} netti: ogni trade rende in media {}.",
-                if pf.is_infinite() { "∞".to_owned() } else { format!("{pf:.2}") },
+                if pf.is_infinite() { "∞".to_owned() } else { stats::italian(format!("{pf:.2}")) },
                 r(overall.net_r),
                 r(overall.expectancy.unwrap_or(0.0))
             ),
@@ -325,7 +325,7 @@ fn weak_and_strong(
                     pct(here.win_rate),
                     r(here.net_r),
                     here.profit_factor.map_or("—".to_owned(), |pf| {
-                        if pf.is_infinite() { "∞".to_owned() } else { format!("{pf:.2}") }
+                        if pf.is_infinite() { "∞".to_owned() } else { stats::italian(format!("{pf:.2}")) }
                     })
                 ),
                 weight: here.net_r,
@@ -608,7 +608,7 @@ mod tests {
         assert!(
             insights
                 .iter()
-                .any(|i| i.tone == Tone::Good && i.title == "Punto forte: London")
+                .any(|i| i.tone == Tone::Good && i.title == "Punto forte: Londra")
         );
     }
 

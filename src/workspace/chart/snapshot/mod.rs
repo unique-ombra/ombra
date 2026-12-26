@@ -227,7 +227,12 @@ impl ChartWorkspace {
         let mut drawings = if hidden {
             Vec::new()
         } else {
-            chart.drawings.to_vec()
+            chart
+                .drawings
+                .iter()
+                .filter(|drawing| !self.veil.hides(drawing))
+                .cloned()
+                .collect()
         };
         // No drawing, so hiding those leaves it on the chart.
         drawings.extend(chart.chart.measure_drawing());

@@ -7,6 +7,8 @@
 //! mutation, [`check`]s the snapshot against what is live before it acts. The price and time of
 //! the click are captured once, so moving the pointer to an entry never changes them.
 
+use crate::model::features::{self, Feature};
+use crate::model::chart::template::swatch::TemplateSwatch;
 use crate::i18n::{tr, tr_n};
 use crate::model::PriceFormat;
 use crate::model::alert::{AlertId, AlertState};
@@ -125,6 +127,8 @@ pub struct TemplateRow {
     pub built_in: bool,
     /// Applying it would change nothing: it is the chart's look as it stands.
     pub current: bool,
+    /// Its colours, painted on the row.
+    pub swatch: TemplateSwatch,
 }
 
 /// What a script pane's menu needs to know about its instance.
@@ -348,6 +352,8 @@ pub struct Item {
     pub checked: bool,
     /// The current choice of its group (the applied template): marked at the trailing edge.
     pub current: bool,
+    /// A template's colours, at the trailing edge.
+    pub swatch: Option<TemplateSwatch>,
     pub glyph: Option<Glyph>,
     pub destructive: bool,
     pub children: Vec<Entry>,
@@ -370,6 +376,7 @@ impl Item {
             disabled: None,
             checked: false,
             current: false,
+            swatch: None,
             glyph: None,
             destructive: false,
             children: Vec::new(),
@@ -384,6 +391,7 @@ impl Item {
             disabled: None,
             checked: false,
             current: false,
+            swatch: None,
             glyph: None,
             destructive: false,
             children,
@@ -839,7 +847,68 @@ fn live_items(context: &ChartContext, facts: &Facts, live: &LiveFacts) -> Vec<It
     items
 }
 
+/// Custom build: the simple menu of the plot: what is done with a price, the look, the drawings.
+/// Trading rows are there only with their feature on.
+fn simple_background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
+    let price = context.price();
+    let mut act = Vec::new();
+    if facts.alerts_supported {
+        let label = price.map_or_else(
+            || format!("Alert su {}…", context.title),
+            |p| format!("Alert su {} a {}…", context.title, facts.price_format.format(p)),
+        );
+        act.push(
+            Item::new(Command::AddAlert, label)
+                .disabled_unless(price.is_some(), no_price())
+                .disabled_unless(
+                    price.is_none_or(|p| p > 0.0),
+                    labels::alert_level_above_zero(),
+                )
+                .disabled_unless(!facts.replay, in_replay()),
+        );
+    }
+    act.push(
+        Item::new(Command::Paste, "Incolla")
+            .hint(Hint::Paste)
+            .disabled_unless(facts.clipboard, nothing_to_paste()),
+    );
+    let trading = match &facts.live {
+        Some(live) if features::on(Feature::Brokers) => live_items(context, facts, live),
+        _ if features::on(Feature::Paper) && facts.paper != PaperAccess::Unsupported => vec![
+            Item::new(Command::AddOrder, "Aggiungi un ordine di prova…")
+                .disabled_unless(price.is_some(), no_price())
+                .disabled_unless(!facts.replay, in_replay()),
+        ],
+        _ => Vec::new(),
+    };
+    let mut template = template_submenu(facts);
+    template.label = "Template".to_owned();
+    let look = vec![
+        template,
+        Item::new(Command::ResetChartView, "Reimposta vista").hint(Hint::ResetView),
+    ];
+    let drawings = match facts.drawings {
+        0 => "Rimuovi disegni".to_owned(),
+        1 => "Rimuovi 1 disegno".to_owned(),
+        count => format!("Rimuovi {count} disegni"),
+    };
+    let mut last = vec![
+        Item::new(Command::RemoveDrawings, drawings)
+            .disabled_unless(facts.drawings > 0, nothing_to_remove())
+            .destructive(),
+    ];
+    // With several charts on the tab this is how one goes away.
+    if facts.can_remove {
+        last.push(Item::new(Command::RemoveChart, "Rimuovi grafico"));
+    }
+    last.push(Item::new(Command::OpenSettings, "Impostazioni…"));
+    grouped(vec![act, trading, look, last])
+}
+
 fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
+    if !features::on(Feature::FullBars) {
+        return simple_background(context, facts);
+    }
     let price = context.price();
     let format = facts.price_format;
     let shown = |price: f64| format.format(price);
@@ -1008,9 +1077,10 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
 
 fn template_submenu(facts: &Facts) -> Item {
     let row = |row: &TemplateRow| {
-        Entry::Item(
-            Item::new(Command::ApplyTemplate(row.id), row.name.clone()).current(row.current),
-        )
+        let mut item =
+            Item::new(Command::ApplyTemplate(row.id), row.name.clone()).current(row.current);
+        item.swatch = Some(row.swatch);
+        Entry::Item(item)
     };
     let mut children = vec![Entry::Heading(tr!("My templates").to_owned())];
     let mut saved = facts

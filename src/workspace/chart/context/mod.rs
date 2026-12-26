@@ -140,11 +140,11 @@ impl ChartWorkspace {
         self.focus_chart(chart_id);
         self.context.serial += 1;
         let templates = if matches!(context.target, chart::context::Target::Background) {
-            self.context
-                .templates
-                .entries(&self.store)
+            let entries = self.context.templates.entries(&self.store);
+            entries
                 .into_iter()
                 .map(|entry| TemplateRow {
+                    swatch: self.context.templates.swatch(&self.store, &entry),
                     id: entry.id,
                     name: entry.name,
                     built_in: entry.built_in,
@@ -288,7 +288,11 @@ impl ChartWorkspace {
             paper,
             live,
             quantity,
-            drawings: chart.drawings.iter().filter(|d| is_lockable(d)).count(),
+            drawings: chart
+                .drawings
+                .iter()
+                .filter(|d| is_lockable(d) && !self.veil.hides(d))
+                .count(),
             // The compared markets count as indicators here, and go with them.
             indicators: applied + chart.chart.pine_instances().len() + chart.overlays.len(),
             clipboard: stored_clip(ctx).is_some(),

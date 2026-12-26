@@ -824,7 +824,11 @@ impl DataSource {
 
     /// Whether the market `symbol` names trades at `t_ms`, where its hours are known: a Yahoo
     /// future or currency pair's. Any other market is taken to, as a source's candles say.
+    /// Custom build: and the broker's own series that rest at weekends.
     pub fn trades_at(self, symbol: &str, t_ms: i64) -> bool {
+        if self == Self::Custom && super::custom::rests_at_weekends(symbol) {
+            return super::session::forex::is_open(t_ms);
+        }
         self.contract(symbol)
             .is_none_or(|contract| contract.trades_at(t_ms))
     }

@@ -1,22 +1,19 @@
-//! The strip above the charts while a replay is open: status, transport, speed and
-//! resolution, the timeline, the cursor's clock and the way back to live. Pure view:
-//! it reads the engine and returns `ReplayBarAction`s for the workspace to apply.
+//! The strip above the charts that chooses where a replay starts, and the pieces of the floating box
+//! that plays it (`backtest::ui::controls`): transport, speed, resolution and timeline. Pure view: it
+//! reads the engine and returns `ReplayBarAction`s for the workspace to apply.
 
 use crate::i18n::{tr, tr_c};
 use crate::model::{ReplayEngine, ReplayInterval, ReplaySpeed, ReplayStatus};
-use crate::service::system::timezone::local_utc_offset_secs;
 use crate::ui::accessibility;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::focus::keys_reach;
-use crate::ui::kit::time_text::{compact_text, date_text, time_text};
+use crate::ui::kit::time_text::compact_text;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::theme;
 use eframe::egui::{
     self, Align2, Color32, FontId, Key, Modifiers, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2,
 };
 
-/// Below this width the timeline drops to a second row.
-const WIDE_ROW_MIN_WIDTH: f32 = 1_040.0;
 /// Below this width the start options collapse into one menu.
 const START_OPTIONS_MIN_WIDTH: f32 = 330.0;
 
@@ -48,18 +45,6 @@ pub struct ReplayBarInput<'a> {
     /// What Auto resolved to for the primary chart, when it has granular data.
     pub resolved_interval: Option<ReplayInterval>,
     pub available_intervals: &'a [ReplayInterval],
-}
-
-/// The height the bar needs: one row, or two when the timeline wraps, and a notice below.
-pub fn preferred_height(status: ReplayStatus, width: f32, has_notice: bool) -> f32 {
-    let rows = if matches!(status, ReplayStatus::Ready | ReplayStatus::SelectingStart)
-        || width >= WIDE_ROW_MIN_WIDTH
-    {
-        ROW
-    } else {
-        ROW + SECOND_ROW
-    };
-    rows + if has_notice { NOTICE } else { 0.0 }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -188,10 +173,8 @@ fn interval_text(engine: &ReplayEngine, resolved: Option<ReplayInterval>) -> Str
 
 // MARK: Metrics
 
-/// The height of one row of the bar.
-const ROW: f32 = 40.0;
-/// The second row a narrow bar wraps the timeline onto.
-const SECOND_ROW: f32 = 30.0;
+/// The height of the bar.
+pub const HEIGHT: f32 = 40.0;
 /// Chips, pills and icon buttons.
 const CONTROL: f32 = 24.0;
 /// The primary action of a start row.
@@ -214,22 +197,18 @@ pub fn show(ui: &mut egui::Ui, input: &ReplayBarInput) -> Vec<ReplayBarAction> {
             match engine.status {
                 ReplayStatus::Ready => ready_row(ui, input, &mut actions),
                 ReplayStatus::SelectingStart => selecting_row(ui, input, &mut actions),
-                _ if ui.available_width() >= WIDE_ROW_MIN_WIDTH => {
-                    wide_row(ui, input, &mut actions);
-                }
-                _ => narrow_rows(ui, input, &mut actions),
+                // Once it runs its controls are in the floating box (`backtest::ui::controls`).
+                _ => {}
             }
             if let Some(message) = input.notice {
                 notice_chip(ui, message, &mut actions);
             }
         });
-    // Custom build: no sweep along the bottom edge while history loads; the state pill says so.
-
-    shortcuts(ui, input, &mut actions);
     actions
 }
 
-fn shortcuts(ui: &egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarAction>) {
+/// The keys that step and play, wherever the replay's controls are drawn.
+pub(crate) fn shortcuts(ui: &egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarAction>) {
     if !can_toggle(input.engine, input.is_preparing) || !keys_reach(ui) {
         return;
     }
@@ -284,61 +263,10 @@ fn split_row(
     left(&mut left_ui, actions);
 }
 
-fn wide_row(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarAction>) {
-    split_row(
-        ui,
-        ROW,
-        actions,
-        |ui, actions| {
-            header(ui, input, true);
-            // Custom build: play, steps and speed are in the floating controls.
-            divider(ui);
-            pickers(ui, input, actions);
-            let timeline = (ui.available_width() - GAP).max(80.0);
-            scrubber(ui, input, timeline, actions);
-        },
-        |ui, actions| {
-            close_button(ui, actions);
-            live_button(ui, actions);
-            change_start_button(ui, actions);
-            clock(ui, input.clock_ms, false);
-        },
-    );
-}
-
-fn narrow_rows(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarAction>) {
-    let compact = ui.available_width() < 560.0;
-    split_row(
-        ui,
-        ROW,
-        actions,
-        |ui, _actions| {
-            header(ui, input, !compact);
-        },
-        |ui, actions| {
-            close_button(ui, actions);
-            live_button(ui, actions);
-            change_start_button(ui, actions);
-            clock(ui, input.clock_ms, true);
-        },
-    );
-    let (rect, _) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), SECOND_ROW), Sense::hover());
-    let mut lane = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    lane.spacing_mut().item_spacing.x = GAP;
-    pickers(&mut lane, input, actions);
-    let timeline = (lane.available_width() - GAP).max(60.0);
-    scrubber(&mut lane, input, timeline, actions);
-}
-
 fn ready_row(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarAction>) {
     split_row(
         ui,
-        ROW,
+        HEIGHT,
         actions,
         |ui, actions| {
             header(ui, input, ui.available_width() > 360.0);
@@ -355,7 +283,7 @@ fn ready_row(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut Vec<Replay
 fn selecting_row(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarAction>) {
     split_row(
         ui,
-        ROW,
+        HEIGHT,
         actions,
         |ui, actions| {
             header(ui, input, ui.available_width() > 460.0);
@@ -599,16 +527,6 @@ pub(crate) fn transport(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut
         ui.spacing_mut().item_spacing.x = 2.0;
         if glyph_button(
             ui,
-            Glyph::Restart,
-            !busy && engine.session.is_some(),
-            tr!("Back to start"),
-        )
-        .clicked()
-        {
-            actions.push(ReplayBarAction::Restart);
-        }
-        if glyph_button(
-            ui,
             Glyph::StepBack,
             !busy && can_step_back(engine),
             tr!("Step Back (Shift–Left Arrow)"),
@@ -653,20 +571,22 @@ fn play_button(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut Vec<Repl
         },
     );
     let response = accessibility::label(response, verb);
+    let painter = ui.painter();
     let glyph = if enabled {
-        theme::text_primary()
+        let ink = match (response.is_pointer_button_down_on(), response.hovered()) {
+            (true, _) => 0.7,
+            (_, true) => 0.85,
+            _ => 1.0,
+        };
+        painter.circle_filled(
+            rect.center(),
+            14.0,
+            theme::text_primary().gamma_multiply(ink),
+        );
+        theme::chrome()
     } else {
         theme::text_tertiary()
     };
-    if enabled {
-        flat_tint(
-            ui,
-            rect,
-            response.hovered(),
-            response.is_pointer_button_down_on(),
-        );
-    }
-    let painter = ui.painter();
     if ended {
         // A counter-clockwise arc, open at the top right, ending in an arrow head.
         let radius = 5.2;
@@ -728,7 +648,7 @@ pub(crate) fn speed_picker(
     if let Some(index) = picker_chip(
         ui,
         PickerChip {
-            caption: tr!("Speed"),
+            caption: "Velocità",
             value: speed.unwrap_or(ReplaySpeed::Normal).label(),
             tip: tr!("Playback speed"),
             options: &labels,
@@ -741,7 +661,7 @@ pub(crate) fn speed_picker(
 }
 
 /// Custom build: the bar keeps only the resolution chip; the speed moved to the floating controls.
-fn pickers(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarAction>) {
+pub(crate) fn pickers(ui: &mut egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarAction>) {
     let engine = input.engine;
     let chosen = engine.session.as_ref().map(|session| session.interval);
     let intervals = input.available_intervals;
@@ -864,7 +784,7 @@ fn picker_chip(ui: &mut egui::Ui, chip: PickerChip) -> Option<usize> {
 }
 
 /// The timeline: where the replay began, how far it has come, and (on hover) when a click lands.
-fn scrubber(
+pub(crate) fn scrubber(
     ui: &mut egui::Ui,
     input: &ReplayBarInput,
     width: f32,
@@ -1002,68 +922,9 @@ fn scrubber(
     }
 }
 
-/// `Oct 9, 2026  14:03:07`, right-aligned in a slot that does not move as the digits change.
-fn clock(ui: &mut egui::Ui, ms: Option<i64>, compact: bool) {
-    let Some(ms) = ms else {
-        ui.label(kit::text(
-            "—",
-            kit::size::BODY,
-            REGULAR,
-            theme::text_tertiary(),
-        ));
-        return;
-    };
-    let digits = |ui: &egui::Ui, text: &str, size: f32, weight: f32, color: Color32| {
-        kit::digits(ui, text, size, weight, color, f32::INFINITY)
-    };
-    let (date, time, reference) = if compact {
-        (None, compact_text(ms), "May 28, 88:88".to_owned())
-    } else {
-        let local = ms + local_utc_offset_secs(ms) * 1_000;
-        (
-            Some(date_text(local)),
-            time_text(local),
-            "May 28, 2026 88:88:88".to_owned(),
-        )
-    };
-    let time_galley = digits(ui, &time, 12.5, SEMIBOLD, theme::text_primary());
-    let date_galley = date
-        .as_deref()
-        .map(|date| digits(ui, date, 11.5, REGULAR, theme::text_secondary()));
-    let used = time_galley.size().x + date_galley.as_ref().map_or(0.0, |d| d.size().x + 8.0);
-    let slot = digits(ui, &reference, 12.5, SEMIBOLD, Color32::PLACEHOLDER)
-        .size()
-        .x
-        .max(used);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(slot, CONTROL), Sense::hover());
-    let mut right = rect.right();
-    let painter = ui.painter();
-    right -= time_galley.size().x;
-    painter.galley(
-        Pos2::new(right, rect.center().y - time_galley.size().y / 2.0),
-        time_galley,
-        theme::text_primary(),
-    );
-    if let Some(date_galley) = date_galley {
-        right -= 8.0 + date_galley.size().x;
-        painter.galley(
-            Pos2::new(right, rect.center().y - date_galley.size().y / 2.0),
-            date_galley,
-            theme::text_secondary(),
-        );
-    }
-    response.on_hover_text(tr!("Time of the replay cursor, in your time zone"));
-}
-
 fn close_button(ui: &mut egui::Ui, actions: &mut Vec<ReplayBarAction>) {
     if glyph_button(ui, Glyph::Close, true, tr!("Close Replay")).clicked() {
         actions.push(ReplayBarAction::ReturnToLive);
-    }
-}
-
-fn change_start_button(ui: &mut egui::Ui, actions: &mut Vec<ReplayBarAction>) {
-    if glyph_button(ui, Glyph::Scope, true, tr!("Choose a new starting point")).clicked() {
-        actions.push(ReplayBarAction::ChangeStart);
     }
 }
 
@@ -1538,14 +1399,6 @@ mod tests {
     fn gallery_of_the_bar() {
         use crate::ui::render_tests::Screen;
         let _restore = theme::RestoreDefaultTheme;
-        let timeline: Vec<i64> = (0..400).map(|i| 1_700_000_000_000 + i * 300_000).collect();
-        let started = |index: usize, status: ReplayStatus| {
-            let mut engine = ReplayEngine::default();
-            engine.start(timeline[40], "BTCUSDT", timeline.clone());
-            engine.seek(index as f64 / 399.0);
-            engine.status = status;
-            engine
-        };
         let mut ready = ReplayEngine::default();
         ready.open();
         let mut selecting = ReplayEngine::default();
@@ -1554,15 +1407,6 @@ mod tests {
         let cases: Vec<(ReplayEngine, bool, Option<&str>)> = vec![
             (ready, false, None),
             (selecting, false, None),
-            (started(120, ReplayStatus::Paused), false, None),
-            (started(210, ReplayStatus::Playing), false, None),
-            (started(399, ReplayStatus::Completed), false, None),
-            (started(60, ReplayStatus::Paused), true, None),
-            (
-                started(80, ReplayStatus::Paused),
-                false,
-                Some("This chart has no 1m history; replaying whole bars."),
-            ),
         ];
         let available = [ReplayInterval::Automatic, ReplayInterval::ChartBar];
         for (name, width, light) in [
@@ -1572,13 +1416,7 @@ mod tests {
             ("replay-mid-light", 820.0, true),
             ("replay-narrow-dark", 460.0, false),
         ] {
-            let height: f32 = cases
-                .iter()
-                .map(|(engine, _, notice)| {
-                    preferred_height(engine.status, width, notice.is_some()) + 1.0
-                })
-                .sum::<f32>()
-                + 10.0;
+            let height = (HEIGHT + 1.0) * cases.len() as f32 + 10.0;
             let mut screen = Screen::new(Vec2::new(width, height));
             screen.ctx.set_theme(if light {
                 egui::ThemePreference::Light
@@ -1602,69 +1440,12 @@ mod tests {
                             available_intervals: &available,
                         };
                         egui::Panel::top(egui::Id::unique(("bar", index)))
-                            .exact_size(preferred_height(engine.status, width, notice.is_some()))
+                            .exact_size(HEIGHT)
                             .frame(egui::Frame::new().fill(theme::chrome()))
                             .show(ui, |ui| {
                                 show(ui, &input);
                             });
                     }
-                }));
-            }
-            screen.save(name, last.unwrap());
-        }
-    }
-
-    /// The speed menu, open on a paused bar.
-    #[test]
-    #[ignore = "writes pictures"]
-    fn gallery_of_the_open_menu() {
-        use crate::ui::render_tests::Screen;
-        let _restore = theme::RestoreDefaultTheme;
-        let timeline: Vec<i64> = (0..400).map(|i| 1_700_000_000_000 + i * 300_000).collect();
-        let mut engine = ReplayEngine::default();
-        engine.start(timeline[40], "BTCUSDT", timeline.clone());
-        engine.seek(0.3);
-        let available = [ReplayInterval::Automatic, ReplayInterval::ChartBar];
-        for (name, light) in [("replay-menu-dark", false), ("replay-menu-light", true)] {
-            let mut screen = Screen::new(Vec2::new(1_240.0, 330.0));
-            screen.ctx.set_theme(if light {
-                egui::ThemePreference::Light
-            } else {
-                egui::ThemePreference::Dark
-            });
-            let chip = Pos2::new(330.0, 20.0);
-            let press = |pressed| egui::Event::PointerButton {
-                pos: chip,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            };
-            let mut last = None;
-            for step in 0..6 {
-                let events = match step {
-                    0 | 1 => vec![egui::Event::PointerMoved(chip)],
-                    2 => vec![press(true)],
-                    3 => vec![press(false)],
-                    _ => vec![],
-                };
-                last = Some(screen.run(events, |ui| {
-                    theme::sync(ui.ctx());
-                    ui.painter()
-                        .rect_filled(ui.max_rect(), 0.0, theme::background());
-                    let input = ReplayBarInput {
-                        engine: &engine,
-                        clock_ms: engine.current_ms(),
-                        is_preparing: false,
-                        notice: None,
-                        resolved_interval: Some(ReplayInterval::FiveMinutes),
-                        available_intervals: &available,
-                    };
-                    egui::Panel::top("bar")
-                        .exact_size(ROW)
-                        .frame(egui::Frame::new().fill(theme::chrome()))
-                        .show(ui, |ui| {
-                            show(ui, &input);
-                        });
                 }));
             }
             screen.save(name, last.unwrap());

@@ -171,6 +171,7 @@ impl DegenViewApp {
                     self.graphics_prefs = prefs;
                     ctx.request_repaint();
                 }
+                AppAction::OpenSettings => self.open_settings(ctx),
                 AppAction::OpenSnapshotSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_snapshots);
                 }

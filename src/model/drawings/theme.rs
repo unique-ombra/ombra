@@ -7,6 +7,7 @@
 
 use super::style::{DrawingStyle, MiddleLine, TextStyle};
 use super::synced::FIRST_ID;
+use super::template::{POSITION_OUTLINE, is_position};
 use super::tool::Tool;
 use super::{Anchor, Drawing, DrawingCommand};
 use crate::model::fib::style::{FibLevel, FibStyle};
@@ -148,7 +149,11 @@ fn style_in<'a>(theme: &'a ThemeStyles, tool: &str, text: &str) -> Option<&'a Dr
 /// `current` with the looks of `from`, and everything else as it was.
 fn repainted(tool: Tool, current: DrawingStyle, from: &DrawingStyle) -> DrawingStyle {
     let mut style = current;
-    style.stroke = from.stroke;
+    style.stroke = if is_position(tool) {
+        POSITION_OUTLINE
+    } else {
+        from.stroke
+    };
     style.fill = from.fill;
     style.border = from.border;
     style.middle_line = from.middle_line;
@@ -243,6 +248,20 @@ fn color_levels(levels: &mut [FibLevel], from: &[FibLevel]) {
 mod tests {
     use super::*;
     use crate::model::drawings::apply_commands;
+
+    #[test]
+    fn a_theme_recolours_a_positions_zones_and_keeps_its_outline() {
+        let tool = Tool::LongPosition;
+        let mut from = tool.default_style();
+        from.stroke.color = [0, 0, 0, 255];
+        from.stroke.width = 2.0;
+        from.position.profit = [1, 2, 3, 40];
+        let style = repainted(tool, tool.default_style(), &from);
+        assert_eq!(style.stroke, POSITION_OUTLINE);
+        assert_eq!(style.position.profit, [1, 2, 3, 40]);
+        let line = repainted(Tool::TrendLine, Tool::TrendLine.default_style(), &from);
+        assert_eq!(line.stroke, from.stroke, "a line takes the theme's");
+    }
 
     #[test]
     fn a_theme_repaints_the_look_only_and_the_original_comes_back() {

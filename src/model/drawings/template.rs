@@ -8,7 +8,8 @@
 //! naming rules. Pure: no egui types, no storage.
 
 use crate::model::chart::template::{TemplateError, TemplateId, clean_name};
-use crate::model::drawings::style::DrawingStyle;
+use crate::model::chart::kind::LineDash;
+use crate::model::drawings::style::{DrawingStyle, StrokeStyle};
 use crate::model::drawings::tool::Tool;
 use serde::{Deserialize, Serialize};
 
@@ -170,15 +171,59 @@ pub fn style_for(
     tool: Tool,
     defaults: &std::collections::HashMap<Tool, DrawingStyle>,
 ) -> DrawingStyle {
-    defaults
+    let style = defaults
         .get(&tool)
         .copied()
-        .unwrap_or_else(|| tool.default_style())
+        .unwrap_or_else(|| tool.default_style());
+    house_style(tool, style)
+}
+
+/// The lines of every position: a template recolours its zones, never its outline.
+pub const POSITION_OUTLINE: StrokeStyle = StrokeStyle {
+    color: [156, 156, 156, 255],
+    width: 1.0,
+    dash: LineDash::Solid,
+};
+
+pub fn is_position(tool: Tool) -> bool {
+    matches!(tool, Tool::LongPosition | Tool::ShortPosition)
+}
+
+/// `style` with the size and the outline every position starts with, whatever it was saved with.
+pub fn house_style(tool: Tool, mut style: DrawingStyle) -> DrawingStyle {
+    style.position = style.position.house_sized();
+    if is_position(tool) {
+        style.stroke = POSITION_OUTLINE;
+    }
+    style
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_position_has_the_house_size_whatever_its_default_was_saved_with() {
+        let mut saved = Tool::LongPosition.default_style();
+        saved.position.account = 5_000.0;
+        saved.position.lot = 2.0;
+        saved.position.risk = 100.0;
+        saved.position.risk_percent = false;
+        saved.position.leverage = 1.0;
+        saved.position.profit = [1, 2, 3, 4];
+        saved.stroke.color = [0, 0, 0, 255];
+        saved.stroke.width = 3.0;
+        let defaults = std::collections::HashMap::from([(Tool::LongPosition, saved)]);
+        let style = style_for(Tool::LongPosition, &defaults);
+        assert_eq!(style.stroke, POSITION_OUTLINE, "nor is its outline");
+        let position = style.position;
+        assert_eq!(
+            (position.account, position.lot, position.risk, position.leverage),
+            (50_000.0, 1.0, 1.0, 100.0)
+        );
+        assert!(position.risk_percent);
+        assert_eq!(position.profit, [1, 2, 3, 4], "the colours stay its own");
+    }
     use crate::model::chart::template::{FIRST_USER_ID, MAX_NAME_CHARS};
 
     fn style(width: f32) -> DrawingStyle {

@@ -4,7 +4,7 @@
 //! is. It goes on with every window closed, and takes up again after a restart of the app or of
 //! MetaTrader 5: what is held is counted, not remembered.
 
-use crate::service::metatrader_bridge::{self, BrokerSymbol, JobState, Status, Year};
+use crate::service::metatrader_bridge::{self, BrokerSymbol, Job, JobState, Status, Year};
 use degenview_market_core::calendar::civil_from_days;
 use degenview_market_core::lock::lock;
 use degenview_market_core::market::custom;
@@ -186,6 +186,87 @@ fn start_automatic() {
     });
 }
 
+/// A year of one series asked for by hand: asked again until the bridge has ended it, since a
+/// terminal that closes or stops answering forgets what it was asked.
+struct Single {
+    code: String,
+    year: Year,
+    asked: Option<Instant>,
+    /// What the bridge said of it when it was asked: an outcome of some time before.
+    before: Vec<Job>,
+}
+
+static SINGLES: LazyLock<Mutex<Vec<Single>>> = LazyLock::new(Mutex::default);
+
+/// Downloads what is missing of `year` of `code`: now, or as soon as MetaTrader answers.
+pub fn ask_year(code: &str, year: &Year) {
+    if year.missing.is_empty() || is_year_wanted(code, year.year) {
+        return;
+    }
+    lock(&SINGLES).push(Single {
+        code: code.to_owned(),
+        year: year.clone(),
+        asked: None,
+        before: Vec::new(),
+    });
+    if !cfg!(test) {
+        ask_singles();
+    }
+    keep_looking();
+}
+
+/// Whether a year asked for by hand has not ended yet.
+pub fn is_year_wanted(code: &str, year: i64) -> bool {
+    lock(&SINGLES)
+        .iter()
+        .any(|single| single.code == code && single.year.year == year)
+}
+
+fn ask_singles() {
+    let mut singles = lock(&SINGLES);
+    if singles.is_empty() {
+        return;
+    }
+    let status = metatrader_bridge::status();
+    step_singles(&mut singles, &status, &|code, year| {
+        metatrader_bridge::download(code, year).is_ok()
+    });
+}
+
+/// Lets go of the years that ended and asks for those the bridge knows nothing of.
+fn step_singles(singles: &mut Vec<Single>, status: &Status, ask: &dyn Fn(&str, &Year) -> bool) {
+    if status.link() != metatrader_bridge::Link::Ready {
+        // Whatever it was asked may be lost: again once it answers.
+        singles.iter_mut().for_each(|single| single.asked = None);
+        return;
+    }
+    singles.retain_mut(|single| {
+        let jobs: Vec<Job> = status
+            .jobs
+            .iter()
+            .filter(|job| job.code == single.code && single.year.missing.contains(&(job.from, job.to)))
+            .cloned()
+            .collect();
+        if jobs.iter().any(Job::is_running) {
+            single.asked.get_or_insert_with(Instant::now);
+            single.before.clear();
+            return true;
+        }
+        let is_late = single.asked.is_some_and(|at| at.elapsed() >= ANSWER_WITHIN);
+        if single.asked.is_some() && !jobs.is_empty() && (is_late || jobs != single.before) {
+            return false;
+        }
+        if (single.asked.is_none() || is_late)
+            && status.sends(&single.code)
+            && ask(&single.code, &single.year)
+        {
+            single.asked = Some(Instant::now());
+            single.before = jobs;
+        }
+        true
+    });
+}
+
 /// Asks for nothing more. The years being sent now still arrive.
 pub fn stop() {
     *lock(&RUNNING) = None;
@@ -247,6 +328,7 @@ fn keep_looking() {
             loop {
                 start_automatic();
                 look(&mut asked, &mut counted);
+                ask_singles();
                 std::thread::sleep(LOOK_EVERY);
             }
         });
@@ -431,7 +513,7 @@ fn step<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::service::metatrader_bridge::{Detail, Job, SentSeries};
+    use crate::service::metatrader_bridge::{Detail, SentSeries};
     use degenview_market_core::calendar::days_from_civil;
 
     fn start_of(year: i64) -> i64 {
@@ -547,6 +629,60 @@ mod tests {
         let (asks, view) = step(&mut plan, &now, &symbols, &years, &|_| false);
         assert_eq!(asks, []);
         assert!(view.is_over() && view.share() == 1.0, "{view:?}");
+    }
+
+    #[test]
+    fn a_year_asked_by_hand_is_asked_again_when_metatrader_comes_back() {
+        use std::cell::Cell;
+        let times = Cell::new(0);
+        let ask = |_: &str, _: &Year| {
+            times.set(times.get() + 1);
+            true
+        };
+        let mut singles = vec![Single {
+            code: "GOLD".to_owned(),
+            year: year(2023, false),
+            asked: None,
+            before: vec![],
+        }];
+        let mut away = status(&["GOLD"], vec![]);
+        away.at = 0;
+        step_singles(&mut singles, &away, &ask);
+        assert_eq!((times.get(), singles.len()), (0, 1), "it waits for MetaTrader");
+        step_singles(&mut singles, &status(&["GOLD"], vec![]), &ask);
+        step_singles(&mut singles, &status(&["GOLD"], vec![]), &ask);
+        assert_eq!((times.get(), singles.len()), (1, 1), "asked once");
+        // Half way the terminal closes, and comes back knowing nothing of it.
+        let half = status(&["GOLD"], vec![job("GOLD", 2023, JobState::Working, 50)]);
+        step_singles(&mut singles, &half, &ask);
+        step_singles(&mut singles, &away, &ask);
+        step_singles(&mut singles, &status(&["GOLD"], vec![]), &ask);
+        assert_eq!((times.get(), singles.len()), (2, 1));
+        let done = status(&["GOLD"], vec![job("GOLD", 2023, JobState::Done, 100)]);
+        step_singles(&mut singles, &done, &ask);
+        assert_eq!((times.get(), singles.len()), (2, 0));
+
+        // One that takes longer than an answer may is not asked for again once it has ended.
+        let mut slow = vec![Single {
+            code: "GOLD".to_owned(),
+            year: year(2023, false),
+            asked: Instant::now().checked_sub(ANSWER_WITHIN * 2),
+            before: vec![],
+        }];
+        step_singles(&mut slow, &half, &ask);
+        assert_eq!((times.get(), slow.len()), (2, 1));
+        step_singles(&mut slow, &done, &ask);
+        assert_eq!((times.get(), slow.len()), (2, 0));
+        // An outcome from before is not taken for the answer.
+        let mut again = vec![Single {
+            code: "GOLD".to_owned(),
+            year: year(2023, false),
+            asked: None,
+            before: vec![],
+        }];
+        step_singles(&mut again, &done, &ask);
+        step_singles(&mut again, &done, &ask);
+        assert_eq!((times.get(), again.len()), (3, 1));
     }
 
     #[test]

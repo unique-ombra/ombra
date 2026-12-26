@@ -9,6 +9,7 @@ use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 use crate::backtest::session::{Session, session_at};
 use crate::backtest::ui::widgets::{flat_button, session_color};
 use crate::clock::now_ms;
+use crate::service::metatrader_bridge::Link;
 use crate::service::system::timezone::local_utc_offset_secs;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, sheet, size};
@@ -66,8 +67,8 @@ impl ReplayDateSheetState {
 pub struct History {
     /// Newest first.
     pub years: Vec<HistoryYear>,
-    /// MetaTrader 5 is open and connected: it can be asked.
-    pub ready: bool,
+    /// Whether MetaTrader 5 can be asked now. A download asked for while it cannot waits for it.
+    pub link: Link,
 }
 
 impl History {
@@ -75,6 +76,17 @@ impl History {
     /// replay has every timeframe from M5 up or does not start. False while it is being counted.
     pub fn is_coarse(&self, ms: i64) -> bool {
         self.years.iter().any(|year| is_within(&year.missing, ms))
+    }
+
+    /// The first moment from `from` to `to` with 5-minute bars, when there is one.
+    fn first_fine(&self, from: i64, to: i64) -> Option<i64> {
+        self.years
+            .iter()
+            .flat_map(|year| &year.missing)
+            .map(|(_, end)| *end)
+            .chain([from])
+            .filter(|at| (from..=to).contains(at) && !self.is_coarse(*at))
+            .min()
     }
 
     /// The newest moment from `lo` to `hi` that starts a stretch of 5-minute bars.
@@ -166,7 +178,11 @@ pub fn show(
                 ui.add_space(14.0);
                 if let Some((lo, hi)) = range {
                     let day = |ui: &mut egui::Ui, state: &mut ReplayDateSheetState| {
+                        let before = (state.display_year, state.display_month);
                         calendar_header(ui, state, lo, hi);
+                        if before != (state.display_year, state.display_month) {
+                            follow_month(state, (lo, hi), history);
+                        }
                         ui.add_space(10.0);
                         calendar_grid(ui, state, timeline, (lo, hi), history);
                         ui.add_space(12.0);
@@ -336,10 +352,13 @@ fn history_list(
         theme::text_tertiary(),
     ));
     ui.add_space(6.0);
-    if !history.ready && history.years.iter().any(|year| year.state == YearState::Missing) {
+    let wants = |year: &HistoryYear| matches!(year.state, YearState::Missing | YearState::Running(_));
+    if let Some(waiting) = super::history_sheet::waiting(history.link)
+        && history.years.iter().any(wants)
+    {
         ui.add(
             egui::Label::new(kit::text(
-                tr!("Open MetaTrader 5 to download what is missing."),
+                waiting,
                 size::SUBHEADLINE,
                 REGULAR,
                 theme::text_secondary(),
@@ -359,7 +378,7 @@ fn history_list(
             for year in &history.years {
                 let reached = (first..=last).contains(&year.year);
                 let (open, download) =
-                    year_row(ui, year, history.ready, reached, state.display_year == year.year);
+                    year_row(ui, year, reached, state.display_year == year.year);
                 if open {
                     let to = month_index(year.year, state.display_month).clamp(
                         month_index(first, local_fields(lo).1),
@@ -367,6 +386,9 @@ fn history_list(
                     );
                     let shown = month_index(state.display_year, state.display_month);
                     shift_month(state, to - shown);
+                    if to != shown {
+                        follow_month(state, (lo, hi), Some(history));
+                    }
                 }
                 if download {
                     asked = Some(year.year);
@@ -380,7 +402,6 @@ fn history_list(
 fn year_row(
     ui: &mut egui::Ui,
     year: &HistoryYear,
-    ready: bool,
     reached: bool,
     shown: bool,
 ) -> (bool, bool) {
@@ -431,15 +452,11 @@ fn year_row(
     match year.state {
         YearState::Held => {}
         YearState::Missing => {
-            let hint = if ready {
-                tr!(
-                    "Download the 5-minute bars of {year} from MetaTrader 5",
-                    year = year.year
-                )
-            } else {
-                tr!("Open MetaTrader 5 to download what is missing.").to_owned()
-            };
-            download = kit::hover_button(ui, slot, id, Icon::Download, &hint, true, ready).clicked();
+            let hint = tr!(
+                "Download the 5-minute bars of {year} from MetaTrader 5",
+                year = year.year
+            );
+            download = kit::hover_button(ui, slot, id, Icon::Download, &hint, true, true).clicked();
         }
         YearState::Running(share) => {
             let share = share.clamp(0.0, 1.0);
@@ -609,6 +626,22 @@ fn shift_month(state: &mut ReplayDateSheetState, delta: i64) {
     let index = month_index(state.display_year, state.display_month) + delta;
     state.display_year = index.div_euclid(12);
     state.display_month = index.rem_euclid(12) + 1;
+}
+
+/// Custom build: takes the chosen moment to the month now shown, at the same day and time: the
+/// replay starts in the month on screen, never in the one it was left on. Where only a part of the
+/// month has 5-minute bars, to where they begin.
+fn follow_month(state: &mut ReplayDateSheetState, (lo, hi): (i64, i64), history: Option<&History>) {
+    let (year, month) = (state.display_year, state.display_month);
+    let (_, _, day, hour, minute, _) = local_fields(state.draft_ms);
+    let last = days_in_month(year, month);
+    let moment = from_local(year, month, day.min(last), hour, minute).clamp(lo, hi);
+    let from = from_local(year, month, 1, 0, 0).max(lo);
+    let to = from_local(year, month, last, 23, 59).min(hi);
+    state.draft_ms = history
+        .filter(|history| history.is_coarse(moment))
+        .and_then(|history| history.first_fine(from, to))
+        .unwrap_or(moment);
 }
 
 /// A moment at random at the left, Cancel and Start at the right.
@@ -939,6 +972,46 @@ mod tests {
         assert!(session_opening(&loaded, (2022, 3, 5), Session::London).is_none());
     }
 
+    /// Another month or year on screen is where the replay starts: the day chosen before stayed
+    /// behind, and every start went there.
+    #[test]
+    fn the_chosen_day_follows_the_month_shown() {
+        let range = (from_utc(2015, 1, 2, 7, 0), from_utc(2026, 12, 24, 21, 0));
+        let mut state = ReplayDateSheetState {
+            draft_ms: from_local(2026, 11, 30, 11, 52),
+            display_year: 2023,
+            display_month: 2,
+            ..Default::default()
+        };
+        follow_month(&mut state, range, None);
+        assert_eq!(state.draft_ms, from_local(2023, 2, 28, 11, 52));
+
+        // A year with nothing to play keeps its day, so that the sheet offers its download.
+        let mut held = History {
+            years: vec![HistoryYear {
+                year: 2026,
+                counted: true,
+                missing: vec![(from_utc(2015, 1, 1, 0, 0), from_utc(2026, 9, 27, 0, 0))],
+                state: YearState::Missing,
+            }],
+            link: Link::Ready,
+        };
+        state.display_year = 2022;
+        follow_month(&mut state, range, Some(&held));
+        assert_eq!(state.draft_ms, from_local(2022, 2, 28, 11, 52));
+        assert!(held.is_coarse(state.draft_ms));
+        // Half a month: where its bars begin.
+        state.draft_ms = from_local(2022, 2, 10, 9, 0);
+        (state.display_year, state.display_month) = (2026, 9);
+        follow_month(&mut state, range, Some(&held));
+        assert_eq!(state.draft_ms, from_utc(2026, 9, 27, 0, 0));
+        // Downloaded: the day itself.
+        held.years[0].missing.clear();
+        state.draft_ms = from_local(2022, 2, 10, 9, 0);
+        follow_month(&mut state, range, Some(&held));
+        assert_eq!(state.draft_ms, from_local(2026, 9, 10, 9, 0));
+    }
+
     fn history(ready: bool) -> History {
         let states = [
             YearState::Held,
@@ -964,7 +1037,7 @@ mod tests {
                     }
                 })
                 .collect(),
-            ready,
+            link: if ready { Link::Ready } else { Link::Silent },
         }
     }
 
@@ -1011,7 +1084,7 @@ mod tests {
                             "{name}: the list makes the sheet {tall} tall, not {plain:?}"
                         );
                         if gallery_dir().is_some() {
-                            let ready = history.as_ref().map(|history| history.ready);
+                            let ready = history.as_ref().map(|history| history.link == Link::Ready);
                             screen.save(
                                 &format!("replay-years-{name}-{theme_name}-{ready:?}"),
                                 last,
@@ -1077,8 +1150,11 @@ mod tests {
             click(true, "2022", true),
             (Some(ReplayDateSheetResult::Download(2022)), 2023)
         );
-        // MetaTrader is shut: there is nobody to ask.
-        assert_eq!(click(false, "2022", true).0, None);
+        // MetaTrader is shut: the year is asked for all the same, and waits for it.
+        assert_eq!(
+            click(false, "2022", true).0,
+            Some(ReplayDateSheetResult::Download(2022))
+        );
         // Before the series begins there is nothing to show: it stays where it opened.
         assert_eq!(click(true, "2017", false), (None, 2023));
     }

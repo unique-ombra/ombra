@@ -2553,10 +2553,6 @@ msgstr ""
 msgid "Back"
 msgstr ""
 
-#: src/ui/replay/bar.rs
-msgid "Back to start"
-msgstr ""
-
 #: src/ui/chart/symbol_picker/options/rows.rs
 msgid "Back to stocks"
 msgstr ""
@@ -3993,10 +3989,6 @@ msgstr ""
 
 #: src/pine_studio/sheets.rs
 msgid "Choose a new name for “{name}”."
-msgstr ""
-
-#: src/ui/replay/bar.rs
-msgid "Choose a new starting point"
 msgstr ""
 
 #: src/model/chart/snapshot/studio.rs
@@ -11845,10 +11837,6 @@ msgstr ""
 msgid "MetaTrader 5"
 msgstr ""
 
-#: src/workspace/replay.rs
-msgid "MetaTrader 5 could not be asked for the data: {error}"
-msgstr ""
-
 #: src/ui/connect/mod.rs
 msgid ""
 "MetaTrader 5 could not be downloaded. Check the internet connection and try "
@@ -14052,10 +14040,6 @@ msgstr ""
 
 #: src/ui/connect/mod.rs
 msgid "Open MetaTrader 5"
-msgstr ""
-
-#: src/ui/replay/date_sheet.rs
-msgid "Open MetaTrader 5 to download what is missing."
 msgstr ""
 
 #: src/ui/chart/symbol_picker/notice.rs
@@ -18986,10 +18970,6 @@ msgstr ""
 msgid "Special cash dividend"
 msgstr ""
 
-#: src/ui/replay/bar.rs
-msgid "Speed"
-msgstr ""
-
 #: src/trading/confirm.rs
 #: src/ui/trade/order_sheet/form.rs
 msgid "Spend"
@@ -22107,10 +22087,6 @@ msgstr ""
 
 #: src/ui/workspace/link_charts.rs
 msgid "Time not linked: {charts}. Price-based chart types have no shared time."
-msgstr ""
-
-#: src/ui/replay/bar.rs
-msgid "Time of the replay cursor, in your time zone"
 msgstr ""
 
 #: src/ui/drawing/properties/style.rs

@@ -9,6 +9,9 @@
 pub mod default_look;
 mod everyone;
 
+use crate::model::chart::template::TemplateEntry;
+use crate::model::chart::template::swatch::{TemplateSwatch, ZoneColors};
+use std::collections::HashMap;
 use crate::clock::now_ms;
 use crate::model::ChartAppearance;
 use crate::model::chart::template::{
@@ -43,22 +46,29 @@ impl Store {
 pub struct ChartTemplateStore {
     store: SharedStore,
     book: TemplateBook,
+    /// The position colours each template brings, for its swatch.
+    zones: HashMap<TemplateId, ZoneColors>,
     /// Why the saved templates could not be read; nothing is written while it is set.
     load_error: Option<String>,
 }
 
 impl ChartTemplateStore {
     pub fn new(store: SharedStore) -> Self {
-        let loaded = lock(&store).chart_templates_strict();
+        let (loaded, zones) = {
+            let store = lock(&store);
+            (store.chart_templates_strict(), store.theme_zones())
+        };
         match loaded {
             Ok(templates) => Self {
                 store,
                 book: TemplateBook::new(templates),
+                zones,
                 load_error: None,
             },
             Err(error) => Self {
                 store,
                 book: TemplateBook::default(),
+                zones,
                 load_error: Some(error.to_string()),
             },
         }
@@ -66,6 +76,11 @@ impl ChartTemplateStore {
 
     pub fn book(&self) -> &TemplateBook {
         &self.book
+    }
+
+    /// The colours to show beside `entry`'s name.
+    pub fn swatch(&self, entry: &TemplateEntry) -> TemplateSwatch {
+        TemplateSwatch::new(&entry.appearance, self.zones.get(&entry.id).copied())
     }
 
     pub fn load_error(&self) -> Option<&str> {

@@ -189,7 +189,10 @@ fn history_of(
             })
             .collect(),
     };
-    History { years, ready }
+    History {
+        years,
+        link: status.link(),
+    }
 }
 
 /// The tab's replay: one clock for every chart, when it last stepped, whether it waits for bars
@@ -472,7 +475,7 @@ impl ReplayState {
 }
 
 /// Custom build: the oldest time the user's series `code` holds.
-fn series_start(code: &str) -> Option<i64> {
+pub(super) fn series_start(code: &str) -> Option<i64> {
     let code = degenview_data_core::SymbolCode::parse(code).ok()?;
     let store = crate::service::custom::library().observations().ok()?;
     Some(store.coverage(&code).ok()??.first_event_ms)
@@ -1015,8 +1018,9 @@ impl ChartWorkspace {
             return None;
         }
         sheet.asked.retain(|asked| {
-            asked.at.elapsed() < ANSWER_WITHIN
-                && jobs_of(&status, &asked.code, asked.year).eq(&asked.jobs)
+            history_plan::is_year_wanted(&asked.code, asked.year)
+                || (asked.at.elapsed() < ANSWER_WITHIN
+                    && jobs_of(&status, &asked.code, asked.year).eq(&asked.jobs))
         });
         let years = metatrader_bridge::years(code, FIRST_YEAR);
         Some(history_of(
@@ -1035,25 +1039,16 @@ impl ChartWorkspace {
         else {
             return;
         };
-        match metatrader_bridge::download(code, wanted) {
-            Ok(true) => {
-                let status = metatrader_bridge::status();
-                self.replay.sheet_history.asked.push(Asked {
-                    code: code.to_owned(),
-                    year,
-                    at: Instant::now(),
-                    jobs: jobs_of(&status, code, year).cloned().collect(),
-                });
-            }
-            Ok(false) => {}
-            Err(error) => self.say(
-                tr!(
-                    "MetaTrader 5 could not be asked for the data: {error}",
-                    error = error
-                ),
-                true,
-            ),
-        }
+        let status = metatrader_bridge::status();
+        self.replay.sheet_history.asked.push(Asked {
+            code: code.to_owned(),
+            year,
+            at: Instant::now(),
+            jobs: jobs_of(&status, code, year).cloned().collect(),
+        });
+        history_plan::ask_year(code, wanted);
+        // Always: one closed a moment ago still looks open.
+        crate::service::metatrader::open_again();
     }
 
     /// Custom build: starts at `ms`, first loading the older candles of the user's own series
@@ -1199,6 +1194,7 @@ impl ChartWorkspace {
 mod tests {
     use super::*;
     use crate::model::ReplaySpeed;
+    use crate::service::metatrader_bridge::Link;
     use crate::workspace::test_support::{candle, empty_workspace};
     use degenview_market_core::InstrumentId;
 
@@ -1440,7 +1436,7 @@ mod tests {
         // MetaTrader was closed half way: nothing runs any more, and nothing can be asked.
         status.at -= 120_000;
         assert_eq!(states(&status)[1], (2024, YearState::Missing));
-        assert!(!history_of(&status, "GOLD_PRO", Some(&years), &[], status.at).ready);
+        assert!(history_of(&status, "GOLD_PRO", Some(&years), &[], status.at).link != Link::Ready);
 
         // Not counted yet: the years are there, with nothing said of them.
         let now = 1_796_054_400_000; // 2026

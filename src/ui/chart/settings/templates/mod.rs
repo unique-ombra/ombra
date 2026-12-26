@@ -7,7 +7,7 @@
 //! [`ChartTemplateStore`]); there is no database access in the paint path.
 
 use crate::i18n::tr;
-use crate::model::ChartAppearance;
+use crate::model::chart::template::swatch::TemplateSwatch;
 use crate::model::chart::template::{
     ApplyScope, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, TemplateEntry, TemplateId, app_look,
     clean_name,
@@ -15,6 +15,7 @@ use crate::model::chart::template::{
 use crate::store::SharedStore;
 use crate::store::chart::template::ChartTemplateStore;
 use crate::ui::chart::card::ChartCard;
+use crate::ui::chart::template_swatch;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::dialog;
 use crate::ui::kit::sheet;
@@ -125,6 +126,11 @@ impl TemplateState {
         self.templates(store).book().entries()
     }
 
+    /// The colours to show beside `entry`'s name.
+    pub fn swatch(&mut self, store: &SharedStore, entry: &TemplateEntry) -> TemplateSwatch {
+        self.templates(store).swatch(entry)
+    }
+
     /// Gives `card` the template `id`, taking from it what the scope says. Returns its name, or
     /// why it could not be applied.
     pub fn apply(
@@ -220,9 +226,9 @@ pub fn menu(ui: &mut Ui, state: &mut TemplateState, store: &SharedStore, card: &
     let mut applied: Option<TemplateEntry> = None;
     let popup = egui::Popup::menu(&response)
         .frame(kit::menu_frame())
-        .width(290.0);
+        .width(330.0);
     kit::show_popup(&response, popup, |ui| {
-        ui.set_min_width(280.0);
+        ui.set_min_width(320.0);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         if kit::menu_item(
             ui,
@@ -255,7 +261,8 @@ pub fn menu(ui: &mut Ui, state: &mut TemplateState, store: &SharedStore, card: &
             disabled(ui, tr!("None saved yet"));
         }
         for entry in saved {
-            if template_item(ui, entry) {
+            let swatch = state.templates(store).swatch(entry);
+            if template_item(ui, entry, &swatch) {
                 applied = Some(entry.clone());
                 ui.close();
             }
@@ -322,8 +329,17 @@ fn disabled(ui: &mut Ui, text: &str) {
     kit::menu_item(ui, Icon::Circle, text, false, false);
 }
 
-fn template_item(ui: &mut Ui, entry: &TemplateEntry) -> bool {
-    kit::menu_item(ui, Icon::Palette, &entry.name, true, false)
+fn template_item(ui: &mut Ui, entry: &TemplateEntry, swatch: &TemplateSwatch) -> bool {
+    let paint = |painter: &egui::Painter, rect: Rect| template_swatch::paint(painter, rect, swatch);
+    kit::menu_row(
+        ui,
+        kit::MenuRow {
+            icon: Some(Icon::Palette),
+            preview: Some((template_swatch::SIZE, &paint)),
+            ..kit::MenuRow::new(&entry.name)
+        },
+    )
+    .clicked()
 }
 
 // MARK: Dialogs
@@ -744,9 +760,11 @@ fn manage_dialog(
                             ));
                         }
                         for entry in &entries {
+                            let swatch = state.templates(store).swatch(entry);
                             template_row(
                                 ui,
                                 entry,
+                                &swatch,
                                 new_charts == Some(entry.id),
                                 manage,
                                 &mut actions,
@@ -811,6 +829,7 @@ fn manage_dialog(
 fn template_row(
     ui: &mut Ui,
     entry: &TemplateEntry,
+    swatch: &TemplateSwatch,
     for_new_charts: bool,
     manage: &mut Manage,
     actions: &mut RowActions,
@@ -863,6 +882,9 @@ fn template_row(
                 return;
             }
             ui.horizontal(|ui| {
+                let (picture, _) = ui.allocate_exact_size(template_swatch::SIZE, Sense::hover());
+                template_swatch::paint(ui.painter(), picture, swatch);
+                ui.add_space(6.0);
                 ui.vertical(|ui| {
                     ui.set_max_width((ui.available_width() - 220.0).max(120.0));
                     ui.spacing_mut().item_spacing.y = 2.0;

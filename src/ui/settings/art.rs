@@ -42,6 +42,7 @@ pub fn paint(ui: &Ui, rect: Rect, section: SettingsSection) {
         SettingsSection::Sync => art.sync(),
         SettingsSection::Network => art.network(),
         SettingsSection::Storage => art.storage(),
+        SettingsSection::Advanced => art.graphics(),
         SettingsSection::About => art.about(),
     }
 }

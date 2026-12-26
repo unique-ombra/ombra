@@ -92,7 +92,8 @@ The formulas are TradingView's published ones ("How to use long and short positi
   build there for a target only. It also still shows an open P&L for a position whose entry never
   traded.
 - The rectangle from the candle that first touches entry to the current outcome is shaded again
-  in the profit or stop colour, with a dashed line starting on that candle at the entry price.
+  in the profit or stop colour. Custom build: TradingView's dashed line from the entry is not drawn,
+  and every position has the same outline (`POSITION_OUTLINE`); a template changes only its colours.
   The original target/stop zones keep their drawn bounds. Progress ends at the first TP/SL hit,
   or the last available close
   within the drawing's time span; a trade that ends on its entry bar has no width to shade. Replay
@@ -108,8 +109,8 @@ The formulas are TradingView's published ones ("How to use long and short positi
   (measured the same day). The left and right edges may cross.
 
 Stats show while the position is selected (**doc**: "always show stats" off means so); "Always show
-stats" and "Compact stats" are settings, and so are the account (default 1,000), lot (1), risk (25 %
-of the account or an amount), leverage (1) and quantity precision (**lib** defaults). The tags are
+stats" and "Compact stats" are settings, and so are the account (default 50,000), lot (1), risk (1 %
+of the account or an amount), leverage (100) and quantity precision (custom build; every new position starts from these, whatever its template holds). The tags are
 `Target: 10.00 (10.00%) 1,000, Amount: 1,100`, `Stop: ...` and a middle plate with
 `Long (hypothetical)`, the P&L, the quantity and the reward over risk.
 

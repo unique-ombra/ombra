@@ -346,6 +346,11 @@ impl SettingsHost {
                 SettingsAction::Network(action) => self.apply_network(action, store, ctx),
                 SettingsAction::Graphics(action) => self.apply_graphics(action, store, &mut out),
                 SettingsAction::Form(action) => self.forms.apply(store, action),
+                SettingsAction::SetFeature(feature, shown) => {
+                    // Written under the store's lock, which the page is drawn with.
+                    let _ = store.set_feature(feature, shown);
+                    ctx.request_repaint();
+                }
                 SettingsAction::SetTheme(theme) => {
                     let _ = store.set_setting(crate::ui::theme::THEME_KEY, &theme);
                     crate::ui::theme::apply(ctx, theme);

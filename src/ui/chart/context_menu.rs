@@ -9,6 +9,7 @@
 use crate::model::chart::context::{Command, Entry, Glyph, Hint, Item};
 use crate::model::paper::PaperOrderSide;
 use crate::ui::icons::Icon;
+use crate::ui::chart::template_swatch;
 use crate::ui::{kit, shortcut};
 use eframe::egui::{self, Context, Id, Key, Order, Pos2, Rect, Vec2, pos2, vec2};
 
@@ -74,6 +75,9 @@ fn height_of(entries: &[Entry]) -> f32 {
         + entries
             .iter()
             .map(|entry| match entry {
+                Entry::Item(item) if item.swatch.is_some() => {
+                    kit::preview_row_height(template_swatch::SIZE.y)
+                }
                 Entry::Item(_) => ROW,
                 Entry::Separator => SEPARATOR,
                 Entry::Heading(_) => HEADING,
@@ -248,6 +252,12 @@ fn rows(ui: &mut egui::Ui, entries: &[Entry], focus: Option<usize>) -> Rows {
             }
             Entry::Item(item) => {
                 let hint = item.hint.map(hint_label);
+                let swatch = item.swatch;
+                let paint = move |painter: &egui::Painter, rect: Rect| {
+                    if let Some(swatch) = &swatch {
+                        template_swatch::paint(painter, rect, swatch);
+                    }
+                };
                 let mut response = kit::menu_row(
                     ui,
                     kit::MenuRow {
@@ -260,6 +270,7 @@ fn rows(ui: &mut egui::Ui, entries: &[Entry], focus: Option<usize>) -> Rows {
                         chevron: !item.children.is_empty(),
                         destructive: item.destructive,
                         focused: focus == Some(index),
+                        preview: swatch.is_some().then_some((template_swatch::SIZE, &paint as _)),
                         ..kit::MenuRow::new(&item.label)
                     },
                 );
@@ -321,12 +332,17 @@ fn measure(ui: &egui::Ui, entries: &[Entry]) -> f32 {
                 .size()
                 .x + 24.0
             });
-            let chevron = if item.children.is_empty() && !item.current {
+            let picture = if item.swatch.is_some() {
+                template_swatch::SIZE.x + 14.0
+            } else {
+                0.0
+            };
+            let chevron = if item.children.is_empty() && !item.current && item.swatch.is_none() {
                 0.0
             } else {
                 22.0
             };
-            row_width(text_left, label, hint, chevron)
+            row_width(text_left, label, hint, chevron + picture)
         })
         .fold(0.0f32, f32::max);
     widest.clamp(MIN_WIDTH, MAX_WIDTH)
@@ -681,6 +697,7 @@ mod tests {
                 disabled: disabled.then_some("no"),
                 checked: false,
                 current: false,
+                swatch: None,
                 glyph: None,
                 destructive: false,
                 children: Vec::new(),
@@ -714,6 +731,7 @@ mod tests {
             disabled: Some("no"),
             checked: false,
             current: false,
+            swatch: None,
             glyph: None,
             destructive: false,
             children: Vec::new(),
@@ -730,6 +748,7 @@ mod tests {
             disabled: None,
             checked: false,
             current: false,
+            swatch: None,
             glyph: None,
             destructive: false,
             children: Vec::new(),

@@ -1,8 +1,7 @@
 //! Per-bar runtime scaffolding: bar-state flags, flow control, the evaluation context and a
 //! user-defined function. Ported from `PineRuntimeContext.swift` + `PineRuntimeFunction.swift`.
 
-use std::collections::HashSet;
-
+use super::fast_hash::FastSet;
 use crate::syntax::ast::{Blank, DeclarationMode, Expression, Parameter, Statement};
 use crate::syntax::traversal::blocks_within;
 use degenview_market_core::Kline;
@@ -49,7 +48,7 @@ pub struct RuntimeContext {
     pub bar: Kline,
     pub flags: BarFlags,
     /// Names declared `varip` in this bar's run, which persist across realtime ticks.
-    pub intrabar_names: HashSet<String>,
+    pub intrabar_names: FastSet<String>,
     /// Non-zero inside a user function: the caller's call-site key, so builtins called in the
     /// body keep separate histories per call site.
     pub site_prefix: usize,
@@ -57,10 +56,10 @@ pub struct RuntimeContext {
     /// The library whose code is running (`user/name/version`); None for the script itself.
     pub scope: Option<String>,
     /// Inside a library function: the names that are variables there.
-    pub locals: Option<std::sync::Arc<HashSet<String>>>,
+    pub locals: Option<std::sync::Arc<FastSet<String>>>,
     /// Inside a user function: the locals the body reads a history of (`value[1]`), which keep a
     /// series per call site.
-    pub history_locals: Option<std::sync::Arc<HashSet<String>>>,
+    pub history_locals: Option<std::sync::Arc<FastSet<String>>>,
 }
 
 impl RuntimeContext {
@@ -68,7 +67,7 @@ impl RuntimeContext {
         Self {
             bar,
             flags,
-            intrabar_names: HashSet::new(),
+            intrabar_names: FastSet::default(),
             site_prefix: 0,
             depth: 0,
             scope: None,
@@ -80,7 +79,7 @@ impl RuntimeContext {
     pub fn record(&mut self, mode: DeclarationMode, name: &str) {
         if mode == DeclarationMode::Intrabar {
             self.intrabar_names.insert(name.to_owned());
-        } else {
+        } else if !self.intrabar_names.is_empty() {
             self.intrabar_names.remove(name);
         }
     }
@@ -92,13 +91,13 @@ pub struct RuntimeFunction {
     pub parameters: std::sync::Arc<Vec<Parameter>>,
     pub body: std::sync::Arc<Vec<Statement>>,
     /// Parameters and every name declared in the body; restored after each call.
-    pub locals: std::sync::Arc<HashSet<String>>,
+    pub locals: std::sync::Arc<FastSet<String>>,
     /// `locals` as a list, the order of a call's `saved`.
     pub saved_order: std::sync::Arc<Vec<String>>,
     /// `var`/`varip` locals, which persist per call site between calls.
-    pub persistent_locals: std::sync::Arc<HashSet<String>>,
+    pub persistent_locals: std::sync::Arc<FastSet<String>>,
     /// The locals (and parameters) whose history the body reads: only those keep a series.
-    pub history_locals: std::sync::Arc<HashSet<String>>,
+    pub history_locals: std::sync::Arc<FastSet<String>>,
     /// The library that defines the function; its body runs in that library's scope.
     pub scope: Option<String>,
     /// Whether the importing script may call it (a library's helpers are private).
@@ -112,12 +111,12 @@ pub struct RuntimeFunction {
 
 impl RuntimeFunction {
     pub fn new(parameters: Vec<Parameter>, body: Vec<Statement>, declared_at: usize) -> Self {
-        let mut locals: HashSet<String> = parameters.iter().map(|p| p.slot.clone()).collect();
-        let mut persistent = HashSet::new();
+        let mut locals: FastSet<String> = parameters.iter().map(|p| p.slot.clone()).collect();
+        let mut persistent = FastSet::default();
         collect_declarations(&body, &mut locals, &mut persistent);
         // Shared, so handing a function to a call does not copy its body.
         // Only the function's own names: `close[1]` inside a function still reads the chart's series.
-        let history: HashSet<String> = history_bases(&body)
+        let history: FastSet<String> = history_bases(&body)
             .into_iter()
             .filter(|name| locals.contains(name))
             .collect();
@@ -139,8 +138,8 @@ impl RuntimeFunction {
 
 fn collect_declarations(
     statements: &[Statement],
-    names: &mut HashSet<String>,
-    persistent: &mut HashSet<String>,
+    names: &mut FastSet<String>,
+    persistent: &mut FastSet<String>,
 ) {
     for statement in statements {
         match statement {
@@ -173,8 +172,8 @@ fn collect_declarations(
 }
 
 /// The plain names the statements read a history of: `value` in `value[1]`.
-fn history_bases(statements: &[Statement]) -> HashSet<String> {
-    fn visit_expression(expression: &Expression, found: &mut HashSet<String>) {
+fn history_bases(statements: &[Statement]) -> FastSet<String> {
+    fn visit_expression(expression: &Expression, found: &mut FastSet<String>) {
         if let Expression::History { base, .. } = expression
             && let Expression::Identifier(name, _) = base.as_ref()
         {
@@ -187,7 +186,7 @@ fn history_bases(statements: &[Statement]) -> HashSet<String> {
             visit_expression(child, found);
         }
     }
-    fn visit_statements(statements: &[Statement], found: &mut HashSet<String>) {
+    fn visit_statements(statements: &[Statement], found: &mut FastSet<String>) {
         for statement in statements {
             for expression in crate::syntax::traversal::expressions(statement) {
                 visit_expression(expression, found);
@@ -197,7 +196,7 @@ fn history_bases(statements: &[Statement]) -> HashSet<String> {
             }
         }
     }
-    let mut found = HashSet::new();
+    let mut found = FastSet::default();
     visit_statements(statements, &mut found);
     found
 }

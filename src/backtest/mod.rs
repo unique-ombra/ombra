@@ -350,6 +350,9 @@ pub struct BacktestState {
     pub review: Option<Review>,
     /// Trades that closed and wait for their checklist, oldest first.
     pub closing: VecDeque<u64>,
+    /// The trade whose checklist was put aside to look at the chart again: a strip over the charts
+    /// keeps it waiting, ticks and all.
+    aside: Option<u64>,
     /// Trades that closed this frame: (chart, trade), for their picture.
     just_closed: Vec<(u64, u64)>,
     /// The account of the replay that just started is being chosen.
@@ -398,6 +401,7 @@ impl BacktestState {
             editing_strategy: false,
             review: None,
             closing: VecDeque::new(),
+            aside: None,
             just_closed: Vec::new(),
             choosing: None,
             showing_rules: false,
@@ -1042,6 +1046,25 @@ impl BacktestState {
         None
     }
 
+    /// Puts the checklist asked for now out of the way, to study the chart before ticking it.
+    pub fn put_close_aside(&mut self) {
+        self.aside = self.closing.front().copied();
+    }
+
+    /// Asks for the checklist that was put aside again.
+    pub fn resume_close(&mut self) {
+        self.aside = None;
+    }
+
+    /// Whether the checklist asked for now waits aside. A trade stepped back over is asked about
+    /// afresh when it closes again, and a replay that ended asks for all of them at once.
+    pub fn close_is_aside(&mut self) -> bool {
+        if self.aside != self.closing.front().copied() || self.review.is_some() {
+            self.aside = None;
+        }
+        self.aside.is_some()
+    }
+
     /// Files the checklist ticked for the trade asked about now, and makes the ticks ready for
     /// the next one.
     pub fn save_close(&mut self) {
@@ -1280,6 +1303,44 @@ mod tests {
         assert!(state.take_just_closed().is_empty());
         let record = state.journal.trades.iter().find(|trade| trade.uid == uid).unwrap();
         assert_eq!(record.checklist, Some(ChecklistMark { done: 2, of: 5 }));
+    }
+
+    /// The checklist can be put aside to look at the chart: it waits with its ticks, files nothing,
+    /// and comes back when asked, when the close is played again or when the replay ends.
+    #[test]
+    fn a_checklist_put_aside_waits_with_its_ticks() {
+        let bars = [
+            bar(0, 104.0, 104.0, 103.0, 103.0),
+            bar(1, 103.0, 103.0, 99.5, 101.0),
+            bar(2, 101.0, 107.0, 100.5, 106.0),
+            bar(3, 106.0, 111.0, 105.0, 110.5),
+        ];
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert!(!state.close_is_aside());
+        state.ticks.toggle(1);
+        state.put_close_aside();
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert!(state.close_is_aside());
+        let uid = state.closing_now().expect("still waiting").uid;
+        let record = |state: &BacktestState| {
+            state.journal.trades.iter().find(|trade| trade.uid == uid).unwrap().checklist
+        };
+        assert_eq!(record(&state), None, "nothing is filed by looking away");
+        state.resume_close();
+        assert!(!state.close_is_aside());
+        assert_eq!(state.ticks.done(), 1, "the ticks are where they were");
+        state.put_close_aside();
+        play(&mut state, 120, vec![seen(120)], &bars);
+        assert!(!state.close_is_aside(), "the close was undone");
+        play(&mut state, 180, vec![seen(180)], &bars);
+        assert!(!state.close_is_aside(), "and is asked about afresh");
+        state.ticks.toggle(1);
+        state.save_close();
+        assert_eq!(record(&state).map(|mark| mark.of), Some(5));
     }
 
     /// A close stepped back over before its checklist was saved is asked about again.
@@ -1610,12 +1671,12 @@ mod tests {
         assert_eq!(mark(&state).text, "In attesa");
         assert_eq!(mark(&state).standing, Standing::Waiting);
         at(&mut state, 10, vec![shown(1, 9, 5, 5, false)], &bars);
-        assert_eq!(mark(&state).text, "+1.00R  +100 $");
+        assert_eq!(mark(&state).text, "+1,00R  +100 $");
         assert_eq!(mark(&state).standing, Standing::Gain);
         let uid = state.tracked[0].uid;
         state.partial(uid, 0.5);
         at(&mut state, 10, vec![at_entry(shown(1, 9, 5, 5, false))], &bars);
-        assert_eq!(mark(&state).text, "+0.50R  +50 $\nBE · chiuso 50% +50 $");
+        assert_eq!(mark(&state).text, "+0,50R  +50 $\nBE · chiuso 50% +50 $");
         at(&mut state, 15, vec![at_entry(shown(1, 9, 5, 10, false))], &bars);
         assert_eq!(mark(&state).standing, Standing::Closed);
         assert!(state.marks_on(2, "GOLD_PRO").is_empty(), "another chart's drawing 9 is not it");

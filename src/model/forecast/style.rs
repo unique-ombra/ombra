@@ -34,8 +34,9 @@ fn within64(value: f64, range: (f64, f64), fallback: f64) -> f64 {
 
 /// A Long or Short position's account, risk and colours, and the Position forecast's result colours.
 ///
-/// The sizing is TradingView's (see [`position`](crate::model::forecast::position)); the defaults are the Charting
-/// Library's: an account of 1,000, risking 25 %, a lot of one.
+/// The sizing is TradingView's (see [`position`](crate::model::forecast::position)). Custom build: every new
+/// position starts from an account of 50,000 at 1:100, risking 1 % ([`PositionOptions::house_sized`]).
+/// The colours are the Charting Library's.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct PositionOptions {
@@ -71,11 +72,11 @@ pub const MAX_QTY_PRECISION: u8 = 8;
 impl Default for PositionOptions {
     fn default() -> Self {
         Self {
-            account: 1_000.0,
+            account: 50_000.0,
             lot: 1.0,
-            risk: 25.0,
+            risk: 1.0,
             risk_percent: true,
-            leverage: 1.0,
+            leverage: 100.0,
             qty_precision: 2,
             compact: false,
             always_stats: false,
@@ -89,6 +90,20 @@ impl Default for PositionOptions {
 }
 
 impl PositionOptions {
+    /// These options with the account, lot, risk and leverage every position starts with. A saved
+    /// style or template brings its colours, never a size of its own.
+    pub fn house_sized(self) -> Self {
+        let house = Self::default();
+        Self {
+            account: house.account,
+            lot: house.lot,
+            risk: house.risk,
+            risk_percent: house.risk_percent,
+            leverage: house.leverage,
+            ..self
+        }
+    }
+
     pub fn sanitized(mut self) -> Self {
         let default = Self::default();
         self.account = within64(self.account, (0.0, MAX_ACCOUNT), default.account);
@@ -382,12 +397,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_defaults_are_the_charting_librarys() {
+    fn the_defaults_are_the_house_size_in_the_charting_librarys_colours() {
         let position = PositionOptions::default();
         assert_eq!(
             (position.account, position.lot, position.risk),
-            (1_000.0, 1.0, 25.0)
+            (50_000.0, 1.0, 1.0)
         );
+        assert_eq!(position.leverage, 100.0);
         assert!(position.risk_percent && !position.compact && !position.always_stats);
         assert_eq!(position.profit, [8, 153, 129, 51]);
         assert_eq!(position.success, [76, 175, 80, 255]);
@@ -416,7 +432,7 @@ mod tests {
             ..PositionOptions::default()
         }
         .sanitized();
-        assert_eq!(wild.account, 1_000.0);
+        assert_eq!(wild.account, 50_000.0);
         assert!(wild.lot > 0.0);
         assert_eq!(wild.risk, 100.0, "a percentage cannot be over 100");
         assert!(wild.leverage >= 0.01);
@@ -487,6 +503,6 @@ mod tests {
         // A row that names only some fields reads the rest as the default.
         let partial: PositionOptions = serde_json::from_str(r#"{"account": 5000.0}"#).unwrap();
         assert_eq!(partial.account, 5_000.0);
-        assert_eq!(partial.risk, 25.0);
+        assert_eq!(partial.risk, 1.0);
     }
 }

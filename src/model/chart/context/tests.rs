@@ -314,6 +314,10 @@ fn template(id: u64, name: &str, built_in: bool, current: bool) -> TemplateRow {
         name: name.to_owned(),
         built_in,
         current,
+        swatch: crate::model::chart::template::swatch::TemplateSwatch::new(
+            &crate::model::ChartAppearance::default(),
+            None,
+        ),
     }
 }
 
@@ -900,4 +904,15 @@ fn the_status_line_menu_greys_inputs_while_titles_are_off() {
         .collect();
     // Greyed, and still checked: the choice is kept for when the titles come back.
     assert_eq!(greyed, [("Indicator inputs".to_owned(), true)]);
+}
+
+#[test]
+fn the_simple_menu_of_the_plot_has_six_rows_and_trading_with_its_feature() {
+    let _simple = crate::model::features::Simple::new();
+    let entries = menu(&context(Some(118_000.0)), &facts());
+    let labels: Vec<&str> = items(&entries).iter().map(|item| item.label.as_str()).collect();
+    assert_eq!(labels.len(), 6, "{labels:?}");
+    assert_eq!(labels[4], "Rimuovi 17 disegni");
+    let several = Facts { can_remove: true, ..facts() };
+    assert_eq!(items(&menu(&context(None), &several)).len(), 7, "how a chart goes away");
 }

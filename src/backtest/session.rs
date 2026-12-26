@@ -30,18 +30,9 @@ impl Session {
     pub fn label(self) -> &'static str {
         match self {
             Self::Asia => "Asia",
-            Self::London => "London",
+            Self::London => "Londra",
             Self::NewYork => "New York",
             Self::Off => "Fuori sessione",
-        }
-    }
-
-    pub fn short(self) -> &'static str {
-        match self {
-            Self::Asia => "Asia",
-            Self::London => "London",
-            Self::NewYork => "NY",
-            Self::Off => "Fuori",
         }
     }
 
@@ -72,7 +63,7 @@ fn new_york() -> &'static TimeZone {
 
 /// `ms` as this Mac's wall clock shows it (the app's own offset lookup: jiff here has no system
 /// zone database, and the bundled one would not know which zone the Mac is in).
-fn local_datetime(ms: i64) -> Option<jiff::civil::DateTime> {
+pub fn local_datetime(ms: i64) -> Option<jiff::civil::DateTime> {
     let offset = crate::service::system::timezone::local_utc_offset_secs(ms);
     let at = Timestamp::from_millisecond(ms + offset * 1_000).ok()?;
     Some(TimeZone::UTC.to_datetime(at))

@@ -19,6 +19,7 @@ mod custom;
 pub mod daily_change;
 mod deferred;
 pub mod drawing_favorites;
+mod features;
 pub mod drawing_template;
 pub mod editor_theme;
 pub mod frame_cache;

@@ -1,7 +1,6 @@
 //! Runtime-owned containers: `Object` (a script-defined `type`), `Map` and `Matrix`, ported from
 //! `PineObject.swift`, `PineMap.swift` and `PineMatrix.swift`.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 use super::fast_hash::FastMap;
@@ -13,7 +12,7 @@ use crate::syntax::token::ValueType;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Object {
     pub type_name: String,
-    pub fields: HashMap<String, RuntimeValue>,
+    pub fields: FastMap<String, RuntimeValue>,
 }
 
 /// A `map<K, V>` lookup key. Untyped maps share a key for an integer and the same whole float.

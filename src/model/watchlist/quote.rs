@@ -394,8 +394,12 @@ pub fn evaluate_freshness(
     confirmed_at_ms: i64,
     now_ms: i64,
 ) -> Freshness {
-    // A series of the user's ages only if it says how fast; it has no hours to be shut in.
+    // A series of the user's ages only if it says how fast. The broker's markets rest at weekends:
+    // their last price is then the close, however old.
     if source == DataSource::Custom {
+        if !source.trades_at(symbol, now_ms) {
+            return Freshness::MarketClosed;
+        }
         let stale = own_age_limit_secs(source, symbol)
             .is_some_and(|window| now_ms - confirmed_at_ms > window.saturating_mul(1_000));
         return if stale {
@@ -931,6 +935,23 @@ mod tests {
             ),
             Freshness::Stale
         );
+    }
+
+    #[test]
+    fn the_brokers_pairs_rest_at_weekends_and_its_coins_do_not() {
+        let at = |text: &str| {
+            text.parse::<jiff::Timestamp>().expect("time").as_millisecond()
+        };
+        let read = |symbol, now| {
+            evaluate_freshness((symbol, DataSource::Custom), at("2026-12-24T21:59:00Z"), at(now))
+        };
+        let saturday = "2026-12-26T10:30:00Z";
+        for rests in ["EURUSD_PRO", "GOLD_PRO", "US100_PRO"] {
+            assert_eq!(read(rests, saturday), Freshness::MarketClosed, "{rests}");
+            assert_eq!(read(rests, "2026-12-28T10:30:00Z"), Freshness::Live, "{rests}");
+        }
+        assert_eq!(read("BTCUSD", saturday), Freshness::Live);
+        assert_eq!(read("MY_SERIES", saturday), Freshness::Live, "the user's own has no hours");
     }
 
     #[test]

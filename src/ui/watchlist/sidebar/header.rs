@@ -5,6 +5,7 @@ use super::menus::{MENU_FRAME, menu_width, menu_width_now, submenu_width_now};
 use super::{PromptKind, WatchlistAction, WatchlistSidebarInput, WatchlistSidebarState};
 
 use crate::i18n::{tr, tr_c};
+use crate::model::features::{self, Feature};
 use crate::model::watchlist::{
     Watchlist, WatchlistColumn, WatchlistFlag, WatchlistSort, WatchlistSortKey,
     WatchlistSymbolDisplay,
@@ -28,8 +29,14 @@ pub(super) fn header(
         Pos2::new(controls_right - 12.0, rect.center().y),
         Vec2::splat(24.0),
     );
+    // Custom build: with the simple bars the filter is a row of the options menu.
+    let filter_button = features::on(Feature::FullBars);
     let filter_rect = options_rect.translate(Vec2::new(-32.0, 0.0));
-    let add_rect = filter_rect.translate(Vec2::new(-32.0, 0.0));
+    let add_rect = if filter_button {
+        filter_rect.translate(Vec2::new(-32.0, 0.0))
+    } else {
+        filter_rect
+    };
     let selector_rect = Rect::from_min_max(
         Pos2::new(rect.left() + LEADING_INSET, rect.center().y - 13.0),
         Pos2::new(
@@ -54,6 +61,14 @@ pub(super) fn header(
             list: list.map(|list| list.id),
         });
     }
+    if filter_button {
+        filter_toggle(ui, state, filter_rect);
+    }
+    options_menu(ui, state, list, actions, options_rect, enabled);
+}
+
+/// The magnifier that opens the filter field, and shuts it again.
+fn filter_toggle(ui: &mut egui::Ui, state: &mut WatchlistSidebarState, filter_rect: Rect) {
     let filtering = state.filter_visible || state.filter.is_active();
     let filter = ui.interact(
         filter_rect,
@@ -76,14 +91,17 @@ pub(super) fn header(
         theme::text_primary(),
     );
     if filter.clicked() {
-        state.filter_visible = !state.filter_visible;
-        if state.filter_visible {
-            state.focus_filter = true;
-        } else {
-            state.clear_filter();
-        }
+        toggle_filter(state);
     }
-    options_menu(ui, state, list, actions, options_rect, enabled);
+}
+
+fn toggle_filter(state: &mut WatchlistSidebarState) {
+    state.filter_visible = !state.filter_visible;
+    if state.filter_visible {
+        state.focus_filter = true;
+    } else {
+        state.clear_filter();
+    }
 }
 
 /// The header's list title with its chevron: a plate that hugs them, lit like the other header
@@ -449,6 +467,21 @@ fn options_menu(
                 ui.close();
             }
         });
+
+        if !features::on(Feature::FullBars) {
+            let find = kit::menu_row(
+                ui,
+                kit::MenuRow {
+                    icon: Some(Icon::Magnifier),
+                    current: state.filter_visible,
+                    ..kit::MenuRow::new("Cerca nella lista")
+                },
+            );
+            if find.clicked() {
+                toggle_filter(state);
+                ui.close();
+            }
+        }
 
         let details = kit::menu_row(
             ui,

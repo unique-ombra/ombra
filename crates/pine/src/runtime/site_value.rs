@@ -363,7 +363,7 @@ mod tests {
         let mut target = RuntimeState::default();
         let sample = |price, grid| Object {
             type_name: "Sample".to_owned(),
-            fields: HashMap::from([
+            fields: crate::runtime::fast_hash::FastMap::from_iter([
                 ("price".to_owned(), RuntimeValue::Float(price)),
                 ("grid".to_owned(), grid),
             ]),

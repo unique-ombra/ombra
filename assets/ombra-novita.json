@@ -1,5 +1,32 @@
 [
   {
+    "number": 202612261729,
+    "version": "2026.12.26",
+    "date": "2026-12-26",
+    "new": [
+      "I template del grafico si riconoscono prima di sceglierli: accanto a ogni nome, nel menu del tasto destro, in Templates e in Manage Templates, ci sono le sue candele e i colori di target e stop.",
+      "Ogni nuova posizione long o short parte sempre da conto 50.000, leva 1:100 e rischio 1%, qualunque template si usi. Una singola posizione si può ancora modificare dalle sue impostazioni.",
+      "Le posizioni long e short hanno tutte le stesse linee grigie sottili: i template ne cambiano solo i colori. Non c'è più la linea tratteggiata dall'entrata al prezzo.",
+      "Schermata più semplice: in alto restano pair, timeframe, Indicatori, Replay, Alert, layout e watchlist. Tutto il resto è nel menu con i tre puntini.",
+      "La watchlist mostra nome, prezzo e variazione, così il grafico è più largo. Un secondo clic sul pair apre i dettagli.",
+      "Il tasto destro sul grafico ha sei voci. Le impostazioni passano da 19 pagine a 7.",
+      "Le funzioni non usate sono spente ma non cancellate: si riaccendono da Impostazioni, Avanzate. Lì si possono anche rimettere le barre complete di prima.",
+      "Backtest: quando un trade si chiude puoi premere Riguarda il grafico. La checklist si mette da parte e la compili dopo aver rivisto l'entrata. Chiudere la finestra non salva più una checklist a metà.",
+      "Backtest: le statistiche si aprono a pagina intera, con tre schede. Prima il risultato, poi il consiglio più importante, le sessioni e i giorni. Le altre analisi sono in fondo, da aprire quando servono.",
+      "Backtest: un clic su un trade mostra prezzi, durata e foto, e da lì si va al punto sul grafico.",
+      "Replay: niente più striscia in alto. Data, linea del tempo e uscita sono nel riquadro che si sposta. In basso restano saldo, risultato e trade aperto.",
+      "La scelta del conto ha una pagina per tipo: broker, Goat Funded o con un amico.",
+      "Replay: i disegni fatti prima di avviarlo spariscono dal grafico e ricompaiono quando esci. Quelli che fai durante il replay restano.",
+      "Backtest: Mostra sul grafico apre il pair e il timeframe del trade, carica le candele di quel giorno e disegna entrata, SL, TP, uscita e risultato. Nascondi lo toglie."
+    ],
+    "fixed": [
+      "Backtest: scegliendo un altro mese o anno nel calendario, il replay parte da lì. Prima restava sulla data di partenza, spesso novembre 2026.",
+      "Backtest: lo storico di un anno si può chiedere anche se MetaTrader non risponde. Il download parte da solo appena torna, e riprende se MetaTrader si chiude a metà.",
+      "Nel fine settimana i pair di MetaTrader dicono Mercato chiuso. Prima dicevano Live e continuavano il conto alla rovescia della candela.",
+      "Grafici H4 e indicatori si caricano un po' più in fretta."
+    ]
+  },
+  {
     "number": 202612252235,
     "version": "2026.12.25-4",
     "date": "2026-12-25",

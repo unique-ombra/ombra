@@ -4,6 +4,11 @@ use super::journal::{Outcome, TradeRecord};
 use super::session::{Session, local_hour_and_weekday};
 use crate::model::forecast::position::Side;
 
+/// Custom build: a number as it is written in Italian: a comma, and a real minus sign.
+pub fn italian(text: String) -> String {
+    text.replace('.', ",").replace('-', "−")
+}
+
 /// The headline figures of a set of trades.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Summary {
@@ -273,27 +278,6 @@ pub fn r_histogram(trades: &[&TradeRecord]) -> Vec<(f64, usize)> {
     edges.into_iter().zip(counts).collect()
 }
 
-/// The session with the best win rate among those with at least one decided trade; none while
-/// fewer than two sessions have one, since there is nothing to compare it with.
-pub fn best_session(groups: &[Group<Session>]) -> Option<Session> {
-    let decided: Vec<&Group<Session>> = groups
-        .iter()
-        .filter(|group| group.summary.win_rate.is_some())
-        .collect();
-    if decided.len() < 2 {
-        return None;
-    }
-    decided
-        .into_iter()
-        .max_by(|a, b| {
-            let rate = |g: &Group<Session>| g.summary.win_rate.unwrap_or(0.0);
-            rate(a)
-                .total_cmp(&rate(b))
-                .then(a.summary.net_r.total_cmp(&b.summary.net_r))
-        })
-        .map(|group| group.key)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,7 +336,6 @@ mod tests {
         // 1.02 * 0.99 * 0.99 * 1.0 * 1.03 - 1
         assert!((s.net_percent - 2.9693).abs() < 0.001);
         let sessions = by_session(&refs, 1.0);
-        assert_eq!(best_session(&sessions), Some(Session::Asia));
         assert_eq!(sessions[2].summary.win_rate, Some(0.0));
     }
 
@@ -380,13 +363,6 @@ mod tests {
         let even = [trade(0.0, Session::London), trade(0.0, Session::Asia)];
         let refs: Vec<&TradeRecord> = even.iter().collect();
         assert_eq!(summary(&refs, 1.0).profit_factor, None);
-    }
-
-    #[test]
-    fn one_session_traded_is_not_the_best_of_anything() {
-        let trades = [trade(-1.0, Session::NewYork), trade(-1.0, Session::NewYork)];
-        let refs: Vec<&TradeRecord> = trades.iter().collect();
-        assert_eq!(best_session(&by_session(&refs, 1.0)), None);
     }
 
     #[test]

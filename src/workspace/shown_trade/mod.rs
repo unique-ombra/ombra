@@ -1,0 +1,232 @@
+//! Custom build: "Mostra sul grafico" of the backtest: takes a chart to a trade of the journal,
+//! whatever it showed (another pair, another timeframe, candles that begin years later), and keeps
+//! the trade drawn on it until it is put away.
+
+use super::ChartWorkspace;
+use crate::backtest::journal::{Outcome, TradeRecord};
+use crate::backtest::session;
+use crate::backtest::trade::ExitKind;
+use crate::backtest::ui::widgets;
+use crate::model::drawings::template::style_for;
+use crate::model::forecast::position::Side;
+use crate::model::watchlist::WatchlistInstrument;
+use crate::model::{Drawing, Geometry, Tool};
+use crate::ui::{Scrolled, TradeView};
+use crate::ui::kit::{self, REGULAR, size};
+use crate::ui::theme;
+use degenview_market_core::lock::lock;
+use degenview_market_core::market::custom;
+use degenview_market_core::{DataSource, Timeframe};
+use eframe::egui;
+
+pub(super) struct ShownTrade {
+    chart_id: u64,
+    trade: TradeRecord,
+    view: TradeView,
+    /// The timeframe the chart was taken to the trade on; none until it was.
+    placed: Option<Timeframe>,
+    /// The backtest it was asked in: another one puts it away.
+    run: Option<u64>,
+}
+
+impl ShownTrade {
+    /// The moment `chart_id` needs its candles back to.
+    pub(super) fn reach(&self, chart_id: u64) -> Option<i64> {
+        (self.chart_id == chart_id).then_some(self.trade.entry_ms)
+    }
+
+    /// Whether `drawing` is the position the trade was played on: the trade is drawn in its place.
+    fn is_of(&self, drawing: &Drawing) -> bool {
+        let same = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(1.0);
+        matches!(drawing.geometry(), Some(Geometry::Position { side, entry, .. })
+            if *side == self.trade.side && same(entry.price, self.trade.entry))
+    }
+}
+
+impl ChartWorkspace {
+    pub(super) fn show_trade(&mut self, trade: TradeRecord, ctx: &egui::Context) {
+        let name = custom::shown(&trade.symbol);
+        if self.replay.is_active() {
+            let view = self.replay_view();
+            if view.symbol.as_deref() != Some(trade.symbol.as_str()) {
+                self.say(format!("Esci dal replay per vedere questo trade su {name}."), false);
+                return;
+            }
+            if self.replay.end_ms().is_some_and(|end| trade.entry_ms >= end) {
+                self.say("Il replay è fermo prima di questo trade: esci dal replay per vederlo.", false);
+                return;
+            }
+        }
+        if self.chart_of(&trade.symbol).is_none() {
+            let Some(item) = self.instrument_of(&trade.symbol) else {
+                self.say(format!("Apri un grafico di {name} per vedere questo trade."), false);
+                return;
+            };
+            self.open_watchlist_instrument(&item, ctx);
+        }
+        let Some(chart_id) = self.chart_of(&trade.symbol) else {
+            self.say(format!("Non riesco ad aprire {name}."), true);
+            return;
+        };
+        self.focus_chart(chart_id);
+        let shared = self.shared_timeframe;
+        let held = self.charts.iter().find(|chart| chart.id == chart_id).map(|chart| chart.timeframe_in(shared));
+        if let Ok(timeframe) = Timeframe::parse(&trade.timeframe)
+            && held != Some(timeframe)
+        {
+            self.apply_timeframe(timeframe, ctx);
+        }
+        let view = self.trade_view(&trade);
+        self.shown_trade = Some(ShownTrade {
+            chart_id,
+            view,
+            trade,
+            placed: None,
+            run: self.backtest.run_id(),
+        });
+        ctx.request_repaint();
+    }
+
+    /// The chart that shows `symbol`: the focused one before the others.
+    fn chart_of(&self, symbol: &str) -> Option<u64> {
+        let focused = self.resolved_focused_id();
+        self.charts
+            .iter()
+            .filter(|chart| chart.is_market() && chart.symbol == symbol)
+            .min_by_key(|chart| Some(chart.id) != focused)
+            .map(|chart| chart.id)
+    }
+
+    /// What to open for `symbol`: a trade does not say where its market comes from.
+    fn instrument_of(&self, symbol: &str) -> Option<WatchlistInstrument> {
+        let listed = lock(&self.watchlist)
+            .lists()
+            .iter()
+            .flat_map(|list| list.instruments())
+            .find(|item| item.instrument.symbol == symbol)
+            .cloned();
+        listed.or_else(|| {
+            super::replay::series_start(symbol)?;
+            Some(WatchlistInstrument::from_market(DataSource::Custom, symbol, &custom::shown(symbol)))
+        })
+    }
+
+    fn trade_view(&mut self, trade: &TradeRecord) -> TradeView {
+        let tool = match trade.side {
+            Side::Long => Tool::LongPosition,
+            Side::Short => Tool::ShortPosition,
+        };
+        let colors = style_for(tool, self.drawing_templates().defaults()).position;
+        TradeView {
+            side: trade.side,
+            entry_ms: trade.entry_ms,
+            exit_ms: trade.exit_ms,
+            entry: trade.entry,
+            stop: trade.stop,
+            target: trade.target,
+            exit: trade.exit,
+            ended: match trade.kind {
+                ExitKind::Manual => "",
+                kind => kind.label(),
+            },
+            result: widgets::r_text(trade.r),
+            won: match trade.outcome() {
+                Outcome::Win => Some(true),
+                Outcome::Loss => Some(false),
+                Outcome::BreakEven => None,
+            },
+            partials: trade.partials.iter().map(|part| (part.at_ms, part.price)).collect(),
+            profit: colors.profit,
+            loss: colors.stop,
+        }
+    }
+
+    /// Once a frame: takes the chart to the trade as soon as its candles are in, and tells every
+    /// chart what to draw.
+    pub(super) fn tick_shown_trade(&mut self) {
+        let shared = self.shared_timeframe;
+        let run = self.backtest.run_id();
+        let keep = self.shown_trade.as_ref().is_some_and(|shown| {
+            shown.run == run
+                && self
+                    .charts
+                    .iter()
+                    .any(|chart| chart.id == shown.chart_id && chart.symbol == shown.trade.symbol)
+        });
+        if !keep {
+            self.shown_trade = None;
+        }
+        let mut hidden = std::collections::HashSet::new();
+        let mut too_old = false;
+        for chart in &mut self.charts {
+            let shown = self.shown_trade.as_mut().filter(|shown| shown.chart_id == chart.id);
+            chart.chart.set_trade_view(shown.as_ref().map(|shown| shown.view.clone()));
+            let Some(shown) = shown else {
+                continue;
+            };
+            hidden.extend(chart.drawings.iter().filter(|drawing| shown.is_of(drawing)).map(Drawing::id));
+            let timeframe = chart.timeframe_in(shared);
+            let entry = shown.trade.entry_ms;
+            if shown.placed == Some(timeframe) || chart.awaits_first_answer() || self.replay.is_rebasing() {
+                continue;
+            }
+            let holds = chart.candles.first().is_some_and(|first| first.open_time <= entry);
+            let coming = !chart.older.is_exhausted() && chart.replay_wants_older(timeframe, Some(entry));
+            if chart.candles.is_empty() || (!holds && coming) {
+                continue;
+            }
+            shown.placed = Some(timeframe);
+            let cut = self.replay.cut_for(chart, shared);
+            let candles = super::chart::displayed_candles(&chart.candles, cut);
+            let span = (entry, shown.trade.exit_ms);
+            too_old = chart.chart.show_trade_span(span, candles) != Scrolled::Done;
+        }
+        self.veil.stand_in(hidden);
+        if too_old {
+            self.shown_trade = None;
+            self.say("Le candele di questo timeframe non arrivano fino a questo trade.", false);
+        }
+    }
+
+    /// What is shown and the way to put it away, over the foot of the charts.
+    pub(super) fn show_trade_box(&mut self, ctx: &egui::Context, area: egui::Rect) {
+        let Some(shown) = &self.shown_trade else {
+            return;
+        };
+        let trade = &shown.trade;
+        let side = match trade.side {
+            Side::Long => "Long",
+            Side::Short => "Short",
+        };
+        let said = if shown.placed.is_some() {
+            format!("{side} {}, {}", custom::shown(&trade.symbol), session::local_text(trade.entry_ms))
+        } else {
+            "Carico le candele del trade\u{2026}".to_owned()
+        };
+        let mut close = false;
+        egui::Area::new(egui::Id::unique(("shown-trade", self.id)))
+            .order(egui::Order::Middle)
+            .pivot(egui::Align2::RIGHT_BOTTOM)
+            .fixed_pos(area.right_bottom() - egui::vec2(76.0, 64.0))
+            .show(ctx, |ui| {
+                kit::menu_frame()
+                    .inner_margin(egui::Margin::symmetric(12, 7))
+                    .shadow(egui::Shadow::NONE)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            ui.label(kit::text(&shown.view.result, size::BODY, REGULAR, widgets::result_color(trade.r)));
+                            ui.label(kit::text(said, size::BODY, REGULAR, theme::text_primary()));
+                            close = widgets::line_button(ui, None, "Nascondi", true).clicked();
+                        });
+                    });
+            });
+        if close {
+            self.shown_trade = None;
+            ctx.request_repaint();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

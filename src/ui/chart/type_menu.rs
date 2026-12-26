@@ -13,7 +13,7 @@ use eframe::egui::{
 };
 
 const ROW_HEIGHT: f32 = 26.0;
-const MENU_WIDTH: f32 = 214.0;
+pub const MENU_WIDTH: f32 = 214.0;
 const GLYPH: f32 = 15.0;
 
 /// The menu under the toolbar's chart-type button, anchored on that button's `response`. Returns
@@ -100,6 +100,40 @@ pub fn menu(
                 );
             }
             ui.data_mut(|data| data.insert_temp(query_id, query));
+        });
+    picked
+}
+
+/// Custom build: the types as rows of a submenu, without the search field; the one clicked.
+pub fn rows(
+    ui: &mut egui::Ui,
+    (source, has_volume): (DataSource, bool),
+    current: ChartType,
+) -> Option<ChartType> {
+    let mut picked = None;
+    egui::ScrollArea::vertical()
+        .max_height(kit::MENU_MAX_HEIGHT)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for group in ChartGroup::ALL {
+                kit::menu_heading(ui, crate::model::labels::chart_group(group));
+                for kind in ChartType::in_group(group) {
+                    let reason = kind
+                        .unsupported(source, has_volume)
+                        .map(crate::model::labels::unsupported_reason);
+                    let (clicked, response) = row(ui, kind, kind == current, reason.is_none());
+                    match reason {
+                        Some(reason) => {
+                            response.on_hover_text(reason);
+                        }
+                        None if clicked => {
+                            picked = Some(kind);
+                            ui.close();
+                        }
+                        None => {}
+                    }
+                }
+            }
         });
     picked
 }
