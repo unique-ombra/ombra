@@ -8213,18 +8213,6 @@ msgstr "Conservar solo en local"
 msgid "Keep data for (days)"
 msgstr "Conservar los datos (días)"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing"
-msgstr "Mantener dibujo"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: off (back to the crosshair)"
-msgstr "Mantener dibujo: desactivado (vuelve a la cruz)"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: on (stay on the tool)"
-msgstr "Mantener dibujo: activado (sigue en la herramienta)"
-
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keep images for"
 msgstr "Conservar las imágenes durante"
@@ -9205,10 +9193,6 @@ msgstr "Las credenciales de MCP no se pueden proteger contra ediciones de la bas
 msgid "Made when you apply an address"
 msgstr "Se crea al aplicar una dirección"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Magnet"
-msgstr "Imán"
-
 #: src/model/drawings/tool.rs
 msgid "Magnet off"
 msgstr "Imán desactivado"
@@ -9971,18 +9955,6 @@ msgstr "Se esperan datos nuevos cada (minutos)"
 #: src/ui/drawing/properties/templates.rs
 msgid "New drawings start with the built-in style again"
 msgstr "Los dibujos nuevos vuelven a empezar con el estilo integrado"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: no sync"
-msgstr "Dibujos nuevos: sin sincronizar"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync globally"
-msgstr "Dibujos nuevos: sincronizados en todas partes"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync in layout"
-msgstr "Dibujos nuevos: sincronizados en el diseño"
 
 #: src/ui/trade/panel_header.rs
 msgid "New order"
@@ -15664,10 +15636,6 @@ msgstr "Sincronizar marco temporal"
 #: src/ui/settings/sync.rs
 msgid "Sync is off. Everything on this Mac is still here, and your other Macs will ask what to do with their copies."
 msgstr "La sincronización está desactivada. Todo lo de este Mac sigue aquí y tus otros Mac preguntarán qué hacer con sus copias."
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Sync new drawings"
-msgstr "Sincronizar los dibujos nuevos"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."

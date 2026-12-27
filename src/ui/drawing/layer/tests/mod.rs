@@ -658,6 +658,7 @@ struct Rig {
     /// The indicators' levels the card would hand the layer.
     levels: Vec<ScriptLevel>,
     keep_drawing: bool,
+    letter: Option<&'static str>,
     hide_all: bool,
     timeframe: Timeframe,
     modifiers: Modifiers,
@@ -728,6 +729,7 @@ impl Rig {
             magnet: MagnetMode::Off,
             levels: Vec::new(),
             keep_drawing: true,
+            letter: None,
             hide_all: false,
             timeframe: Timeframe::DAY_1,
             modifiers: Modifiers::NONE,
@@ -790,6 +792,7 @@ impl Rig {
             .with_selection(self.selected.clone())
             .with_view(self.timeframe, self.hide_all)
             .with_behavior(self.magnet, self.keep_drawing)
+            .with_letter(self.letter)
             .with_style_clipboard(self.style_clipboard)
             .with_pending_content(self.pending.clone())
             .with_picture_work(std::mem::take(&mut self.place_now), self.replace.take())
@@ -2021,7 +2024,7 @@ fn shift_at_the_press_keeps_the_first_point_of_a_drag_off_the_magnet() {
 }
 
 #[test]
-fn a_brush_stroke_keeps_a_sample_per_bar_and_price_and_curves_them() {
+fn a_brush_stroke_follows_the_pointer_between_bars_and_curves_it() {
     let mut rig = Rig::with_tool(Tool::Brush);
     // Across three of the rig's 100 px bars, then down within the third, 1 px at a time.
     let path: Vec<Pos2> = (0..=200)
@@ -2032,20 +2035,18 @@ fn a_brush_stroke_keeps_a_sample_per_bar_and_price_and_curves_them() {
     assert_eq!(rig.drawings.len(), 1);
     assert_eq!(rig.undo_steps, 1);
     let points = rig.last().anchors();
-    // Every time is a bar's, and a bar is sampled again only where the price moves on.
+    // Custom build: the stroke follows the pointer between bars too, never in stairs: the run
+    // across stays level and goes forward sample by sample.
+    let across: Vec<_> = points
+        .iter()
+        .take_while(|point| point.price == points[0].price)
+        .collect();
+    assert!(across.len() > 90, "{}", across.len());
     assert!(
-        points.iter().all(|point| point.time_ms % 60_000 == 0),
-        "{points:?}"
+        across.windows(2).all(|pair| pair[1].time_ms > pair[0].time_ms),
+        "{across:?}"
     );
-    let flat = |time_ms| {
-        points
-            .iter()
-            .filter(|point| point.time_ms == time_ms && point.price == points[0].price)
-            .count()
-    };
-    assert_eq!((flat(60_000), flat(120_000), flat(180_000)), (1, 1, 1));
-    // Nothing is thinned: the 60 px straight down keep a sample every 2 px, as TradingView.
-    assert!(points.len() >= 32 && points.len() <= 36, "{}", points.len());
+    assert!(across.iter().any(|point| point.time_ms % 60_000 != 0));
     assert!(matches!(rig.last(), Drawing::Brush { smooth: true, .. }));
 
     // A click without a drag leaves a dot.
@@ -3091,4 +3092,17 @@ fn the_arrow_keys_nudge_a_selected_position_and_back_again_is_where_it_was() {
         }
         assert_eq!(rig.last().anchors().to_vec(), before, "across, future {future}");
     }
+}
+
+#[test]
+fn a_range_letter_is_one_click_and_is_lettered() {
+    let mut rig = Rig::with_tool(Tool::HorizontalRay);
+    rig.letter = Some("α");
+    rig.click(pos2(350.0, 60.0));
+    let Drawing::Shape { text, style, filing, .. } = rig.last() else {
+        panic!("{:?}", rig.last());
+    };
+    assert_eq!(text, "α");
+    assert_eq!((style.text.size, style.stroke.width), (19.0, 1.0));
+    assert!(filing.drawn_at.is_some());
 }

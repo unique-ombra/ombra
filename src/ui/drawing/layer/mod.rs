@@ -30,6 +30,9 @@ mod pattern_shapes;
 #[cfg(test)]
 mod pattern_tests;
 mod shape;
+mod range;
+pub(crate) use range::LETTERS;
+pub(in crate::ui) use range::taken as ranges_taken;
 mod snap;
 mod table_shapes;
 #[cfg(test)]
@@ -106,6 +109,10 @@ pub struct DrawingFrame<'a> {
     /// Stay on the tool after a drawing is committed; off returns to the crosshair, except for
     /// the tools that always stay ([`Tool::stays_armed`]).
     pub keep_drawing: bool,
+    /// Custom build: the range letter the next horizontal ray carries.
+    pub letter: Option<&'static str>,
+    /// Custom build: the range letters that are over ([`ranges_taken`]).
+    pub taken: std::collections::HashSet<u64>,
     /// Per-tool styles that replace the built-in defaults.
     pub defaults: Option<&'a HashMap<Tool, DrawingStyle>>,
     /// The saved drawing templates, for the toolbar's quick Template menu.
@@ -216,6 +223,8 @@ impl<'a> DrawingFrame<'a> {
             hide_all: false,
             veiled: None,
             keep_drawing: true,
+            letter: None,
+            taken: Default::default(),
             defaults: None,
             templates: None,
             style_clipboard: None,
@@ -275,6 +284,11 @@ impl<'a> DrawingFrame<'a> {
     pub fn with_view(mut self, timeframe: Timeframe, hide_all: bool) -> Self {
         self.timeframe = timeframe;
         self.hide_all = hide_all;
+        self
+    }
+
+    pub fn with_letter(mut self, letter: Option<&'static str>) -> Self {
+        self.letter = letter;
         self
     }
 
@@ -371,6 +385,7 @@ impl<'a> DrawingFrame<'a> {
     fn shows(&self, drawing: &Drawing) -> bool {
         !self.hide_all
             && drawing.is_visible(self.timeframe)
+            && !self.taken.contains(&drawing.id())
             && !self.veiled.is_some_and(|veiled| veiled.contains(&drawing.id()))
     }
 
@@ -501,6 +516,11 @@ impl Projection<'_> {
             };
             if let Some(time) = reach_time(self.times.bars(), anchor) {
                 points[end].x = self.x(time);
+            }
+            // The line stops at the first candle that comes back to it.
+            let start = if end == 1 { *a } else { *b };
+            if let Some(time) = range::touch_time(self.times.bars(), start) {
+                points[end].x = points[end].x.min(self.x(time));
             }
         }
         points
@@ -1182,6 +1202,25 @@ impl DrawingLayer {
             && let Some(point) = pointer
         {
             self.measure_to(proj.clamp(point), modifiers, frame, proj);
+            // Custom build: a freehand stroke takes every move the frame brought, so a quick
+            // hand still draws a curve.
+            if matches!(&self.gesture, Some(Gesture::Draft(draft))
+                if draft.tool.spec().placement == Placement::Freehand)
+            {
+                let moves: Vec<Pos2> = ui.input(|input| {
+                    input
+                        .events
+                        .iter()
+                        .filter_map(|event| match event {
+                            egui::Event::PointerMoved(at) => Some(*at),
+                            _ => None,
+                        })
+                        .collect()
+                });
+                for at in moves {
+                    self.continue_drag(proj.clamp(at), modifiers, frame, proj);
+                }
+            }
             self.continue_drag(proj.clamp(point), modifiers, frame, proj);
         }
         if response.drag_stopped_by(primary) {
@@ -1250,10 +1289,18 @@ impl DrawingLayer {
         // Shift straightens the line.
         let magnet = if brush || (modifiers.shift && !modifiers.command) {
             MagnetMode::Off
+        } else if tool == Tool::HorizontalRay && frame.letter.is_some() {
+            // A range letter goes on the wick.
+            MagnetMode::Strong
         } else {
             frame.magnet.inverted(modifiers.command)
         };
-        let mut anchor = proj.bar_anchor(point, magnet).0;
+        let (mut anchor, snapped) = proj.bar_anchor(point, magnet);
+        // Custom build: a freehand stroke follows the pointer itself, between bars too. Held to
+        // the bars' middles it climbs in stairs.
+        if !snapped && tool.spec().placement == Placement::Freehand {
+            anchor = proj.anchor(point);
+        }
         // Custom build: a position's entry takes the price of a drawn line it is put close to,
         // whatever the magnet says; Shift alone holds this off too.
         if matches!(tool, Tool::LongPosition | Tool::ShortPosition)
@@ -1633,7 +1680,9 @@ impl DrawingLayer {
                     // Measured sample to sample: a pointer resting beside its bar's middle
                     // adds nothing.
                     let far_enough = draft.placed.last().is_none_or(|last| {
-                        proj.point(*last).distance(proj.point(anchor)) >= BRUSH_MIN_STEP
+                        proj.exact_point(*last)
+                            .distance(proj.exact_point(anchor))
+                            >= BRUSH_MIN_STEP
                     });
                     if far_enough && draft.placed.len() < MAX_POINTS {
                         draft.placed.push(anchor);
@@ -1700,7 +1749,11 @@ impl DrawingLayer {
                     opening
                         .zip(at.zip(release))
                         .is_some_and(|(press, (at, anchor))| {
-                            dragged_apart(press, at, draft.placed[0], anchor, proj)
+                            if tool.spec().placement == Placement::Freehand {
+                                press.distance(at) >= MIN_DRAG
+                            } else {
+                                dragged_apart(press, at, draft.placed[0], anchor, proj)
+                            }
                         });
                 if let Some(anchor) = release
                     && (dragged_far || opening.is_none())
@@ -2018,6 +2071,24 @@ impl DrawingLayer {
             return;
         };
         drawing.smooth_stroke();
+        if tool == Tool::HorizontalRay {
+            let bars = proj.times.bars();
+            if let Some(look) = frame.letter.and_then(range::template) {
+                let mut style = look.style;
+                // Under a low the letter stands below its line.
+                if let Some(at) = anchors.first()
+                    && let Some(bar) = bars.iter().rev().find(|bar| bar.open_time <= at.time_ms)
+                    && at.price <= (bar.low + bar.high) / 2.0
+                {
+                    style.text.valign = crate::model::drawings::style::VerticalAlign::Bottom;
+                }
+                drawing.set_style(style);
+                drawing.set_text(&look.text);
+            }
+            if let Some(filing) = drawing.filing_mut() {
+                filing.drawn_at = bars.last().map(|bar| bar.open_time);
+            }
+        }
         if closed && let Some(Geometry::Polyline { closed, .. }) = drawing.geometry_mut() {
             *closed = true;
         }

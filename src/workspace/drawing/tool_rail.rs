@@ -34,6 +34,7 @@ impl ChartWorkspace {
             magnet: self.tools.prefs.magnet,
             keep_drawing: self.tools.prefs.keep_drawing,
             drawing_sync: self.tools.prefs.sync,
+            letter: self.tools.letter,
             hide_all: self.tools.hide_all,
             all_locked,
             has_drawings,
@@ -50,6 +51,10 @@ impl ChartWorkspace {
         for action in tool_sidebar::show(ui, &input) {
             match action {
                 ToolSidebarAction::Arm(tool) => self.arm_tool(tool),
+                ToolSidebarAction::ArmRange(letter) => {
+                    self.arm_tool(Tool::HorizontalRay);
+                    self.tools.letter = Some(letter);
+                }
                 ToolSidebarAction::ArmZoomIn => self.arm_zoom_in(),
                 ToolSidebarAction::ZoomOut => self.zoom_out_focused(),
                 ToolSidebarAction::SetCursor(mode) => {

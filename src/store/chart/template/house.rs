@@ -4,7 +4,7 @@
 //! nothing of theirs is replaced, and what they delete afterwards stays deleted.
 
 use crate::model::chart::template::ChartAppearanceTemplate;
-use crate::model::drawings::template::DrawingTemplate;
+use crate::model::drawings::template::{DrawingTemplate, SMALL_WORDS};
 use crate::model::{DrawingStyle, Tool};
 use crate::store::scripts::{ScriptStore, ScriptStoreError, declared_type, with_trailing_newline};
 use crate::store::{SettingEntries, Store};
@@ -13,6 +13,10 @@ use serde_json::{Map, Value};
 use std::collections::HashMap;
 
 const TEMPLATES: &str = include_str!("../../../../assets/house/templates.json");
+/// The range letters α β γ α₁ β₁ on the horizontal ray, given on their own: they came later.
+const RANGES: &str = include_str!("../../../../assets/house/ranges.json");
+const RANGES_GIVEN: &str = "house.ranges";
+const SMALL_WORDS_GIVEN: &str = "house.small_words.2";
 /// Set once each was done.
 const TEMPLATES_GIVEN: &str = "house.templates";
 const INDICATORS_GIVEN: &str = "house.indicators";
@@ -43,9 +47,6 @@ struct House {
     defaults: HashMap<Tool, DrawingStyle>,
 }
 
-/// The words the line templates wrote before, and how they write them now.
-const WORDS: [(&str, &str); 4] = [("dlv", "DLV"), ("ilq", "LIQ"), ("elq", "ELQ"), ("klv", "KLV")];
-
 fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
@@ -73,11 +74,7 @@ impl Store {
                     own.id == template.id || (own.tool == template.tool && same_name(&own.name, &template.name))
                 });
                 match own {
-                    Some(own) => {
-                        if let Some((_, word)) = WORDS.iter().find(|(before, _)| *before == own.text) {
-                            own.text = (*word).to_owned();
-                        }
-                    }
+                    Some(_) => {}
                     None => drawings.push(template),
                 }
             }
@@ -99,6 +96,51 @@ impl Store {
                 self.set_setting(DRAWING_DEFAULTS, &defaults)?;
             }
             self.set_setting(TEMPLATES_GIVEN, &1)
+        })
+    }
+
+    pub fn give_house_ranges(&self) -> rusqlite::Result<()> {
+        if self.setting_strict::<u32>(RANGES_GIVEN)?.is_some() {
+            return Ok(());
+        }
+        let ranges: Vec<DrawingTemplate> = serde_json::from_str(RANGES)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        self.in_transaction(|| -> rusqlite::Result<()> {
+            let mut drawings = self.drawing_templates_strict()?;
+            for template in ranges {
+                if !drawings.iter().any(|own| {
+                    own.id == template.id || (own.tool == template.tool && same_name(&own.name, &template.name))
+                }) {
+                    drawings.push(template);
+                }
+            }
+            self.replace_drawing_templates(&drawings)?;
+            self.set_setting(RANGES_GIVEN, &1)
+        })
+    }
+
+    /// The line templates that write their word in capitals write it small again, once.
+    pub fn give_small_words(&self) -> rusqlite::Result<()> {
+        if self.setting_strict::<u32>(SMALL_WORDS_GIVEN)?.is_some() {
+            return Ok(());
+        }
+        self.in_transaction(|| -> rusqlite::Result<()> {
+            let mut drawings = self.drawing_templates_strict()?;
+            for template in &mut drawings {
+                if let Some((_, word)) = SMALL_WORDS.iter().find(|(written, _)| *written == template.text) {
+                    template.text = (*word).to_owned();
+                }
+                // The range letters start smaller.
+                if template.tool == Tool::HorizontalRay {
+                    let ranges: Vec<DrawingTemplate> = serde_json::from_str(RANGES)
+                        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+                    if let Some(range) = ranges.iter().find(|range| range.id == template.id) {
+                        template.style = range.style;
+                    }
+                }
+            }
+            self.replace_drawing_templates(&drawings)?;
+            self.set_setting(SMALL_WORDS_GIVEN, &1)
         })
     }
 
@@ -139,7 +181,7 @@ mod tests {
             assert!(store.theme_zones().contains_key(&chart.id), "{name} has its positions");
         }
         let book = TemplateBook::new(drawings);
-        for (name, word) in [("Consegna", "DLV"), ("Liq", "LIQ"), ("elq", "ELQ"), ("1112", "KLV")] {
+        for (name, word) in [("Consegna", "dlv"), ("Liq", "ilq"), ("elq", "elq"), ("1112", "klv")] {
             assert_eq!(book.named(Tool::TrendLine, name).expect(name).text, word);
         }
         let defaults: HashMap<Tool, DrawingStyle> = store.setting(DRAWING_DEFAULTS).unwrap();
@@ -160,7 +202,7 @@ mod tests {
         samurai.appearance.bullish = [1, 2, 3];
         store.replace_chart_templates(std::slice::from_ref(&samurai)).unwrap();
         let mut line = house.drawings.iter().find(|template| template.name == "Liq").unwrap().clone();
-        line.text = "ilq".to_owned();
+        line.text = "LIQ".to_owned();
         line.style.stroke.color = [9, 9, 9, 255];
         store.replace_drawing_templates(&[line]).unwrap();
         let mut own = Tool::TrendLine.default_style();
@@ -175,6 +217,22 @@ mod tests {
         assert_eq!(drawings[0].style.stroke.color, [9, 9, 9, 255]);
         let defaults: HashMap<Tool, DrawingStyle> = store.setting(DRAWING_DEFAULTS).unwrap();
         assert_eq!(defaults[&Tool::TrendLine].stroke.color, [7, 7, 7, 255]);
+    }
+
+    #[test]
+    fn the_range_letters_are_added_once_beside_what_is_there() {
+        let store = Store::open_in_memory().unwrap();
+        store.give_house_templates().unwrap();
+        store.give_house_ranges().unwrap();
+        let drawings = store.drawing_templates_strict().unwrap();
+        assert_eq!(drawings.len(), 30);
+        let book = TemplateBook::new(drawings);
+        for name in ["α", "β", "γ", "α₁", "β₁"] {
+            assert_eq!(book.named(Tool::HorizontalRay, name).expect(name).text, name);
+        }
+        store.replace_drawing_templates(&[]).unwrap();
+        store.give_house_ranges().unwrap();
+        assert!(store.drawing_templates_strict().unwrap().is_empty());
     }
 
     #[test]

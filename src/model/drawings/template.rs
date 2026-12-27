@@ -13,6 +13,10 @@ use crate::model::drawings::style::{DrawingStyle, StrokeStyle};
 use crate::model::drawings::tool::Tool;
 use serde::{Deserialize, Serialize};
 
+/// Custom build: the words the line templates wrote in capitals for a while, and as they are.
+pub const SMALL_WORDS: [(&str, &str); 4] =
+    [("DLV", "dlv"), ("LIQ", "ilq"), ("ELQ", "elq"), ("KLV", "klv")];
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct DrawingTemplate {
     pub id: TemplateId,

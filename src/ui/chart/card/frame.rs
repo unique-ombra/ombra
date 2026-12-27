@@ -726,6 +726,7 @@ impl ChartCard {
         }
         // A plot with no room can be inside out, which the drawings' geometry is not made for.
         let event_markers = if main_visible {
+            drawing.taken = crate::ui::drawing::layer::ranges_taken(drawing.drawings, bars);
             layer.paint(&clipped, &projection, drawing);
             let event_markers = self.event_markers(data, view, plot);
             Self::paint_event_markers(&clipped, &event_markers, style.fill.foot());

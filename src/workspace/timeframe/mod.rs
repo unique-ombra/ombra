@@ -4,6 +4,8 @@
 //! chart is on it. Unlinked, a chart can hold one of its own (`Chart::own_timeframe`), and what
 //! the toolbar, a linked tab or the tab's title speak of is the focused chart's.
 
+pub(super) mod held;
+
 use super::ChartWorkspace;
 use super::chart::Chart;
 use crate::model::ChartSyncSettings;
@@ -98,14 +100,19 @@ impl ChartWorkspace {
     /// Puts every chart on `timeframe` and reloads its candles. Replay re-bases and rulers (which
     /// measure bars of the old timeframe) go.
     pub(super) fn reload_for_timeframe(&mut self, timeframe: Timeframe, ctx: &egui::Context) {
+        let shared = self.shared_timeframe;
+        let held: Vec<_> = (self.charts.iter())
+            .map(|chart| chart.place_to_hold(chart.timeframe_in(shared), self.replay.cut_for(chart, shared)))
+            .collect();
         self.shared_timeframe = timeframe;
         self.replay.rebase_on_new_bars(None);
         self.drop_rulers();
         self.forget_views(None);
         self.link_state.series_changed();
-        for chart in &mut self.charts {
+        for (chart, held) in self.charts.iter_mut().zip(held) {
             chart.own_timeframe = None;
             chart.reload(timeframe, ctx);
+            chart.held = held;
         }
     }
 
@@ -114,9 +121,11 @@ impl ChartWorkspace {
         let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
             return;
         };
+        let held = chart.place_to_hold(chart.timeframe_in(shared), self.replay.cut_for(chart, shared));
         chart.own_timeframe = (timeframe != shared).then_some(timeframe);
         chart.drop_rulers();
         chart.reload(timeframe, ctx);
+        chart.held = held;
         self.replay.rebase_on_new_bars(Some(chart_id));
         self.forget_views(Some(chart_id));
         self.link_state.series_changed();

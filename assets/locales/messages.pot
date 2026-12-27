@@ -10262,18 +10262,6 @@ msgstr ""
 msgid "Keep data for (days)"
 msgstr ""
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing"
-msgstr ""
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: off (back to the crosshair)"
-msgstr ""
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: on (stay on the tool)"
-msgstr ""
-
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keep images for"
 msgstr ""
@@ -11497,10 +11485,6 @@ msgstr ""
 msgid "Made when you apply an address"
 msgstr ""
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Magnet"
-msgstr ""
-
 #: src/model/drawings/tool.rs
 msgid "Magnet off"
 msgstr ""
@@ -12466,18 +12450,6 @@ msgstr ""
 
 #: src/ui/drawing/properties/templates.rs
 msgid "New drawings start with the built-in style again"
-msgstr ""
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: no sync"
-msgstr ""
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync globally"
-msgstr ""
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync in layout"
 msgstr ""
 
 #: src/ui/setup/progress.rs
@@ -15797,6 +15769,7 @@ msgstr ""
 
 #: src/ui/replay/bar.rs
 #: src/ui/replay/date_sheet.rs
+#: src/workspace/simple_tests.rs
 msgid "Random"
 msgstr ""
 
@@ -17259,7 +17232,6 @@ msgid "Rows layout"
 msgstr ""
 
 #: src/model/drawings/tool.rs
-#: src/ui/workspace/tool_sidebar.rs
 msgid "Ruler"
 msgstr ""
 
@@ -19617,10 +19589,6 @@ msgstr ""
 msgid ""
 "Sync is off. Everything on this Mac is still here, and your other Macs will "
 "ask what to do with their copies."
-msgstr ""
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Sync new drawings"
 msgstr ""
 
 #: src/ui/workspace/link_charts.rs
@@ -24332,12 +24300,10 @@ msgid "Zero takes it from the two anchors."
 msgstr ""
 
 #: src/ui/chart/buttons.rs
-#: src/ui/workspace/tool_sidebar.rs
 msgid "Zoom in"
 msgstr ""
 
 #: src/ui/chart/buttons.rs
-#: src/ui/workspace/tool_sidebar.rs
 msgid "Zoom out"
 msgstr ""
 

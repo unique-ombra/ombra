@@ -48,11 +48,15 @@ pub struct Filing {
     /// chart's own. Never written: a shared drawing's row says it ([`super::synced::Scope`]).
     #[serde(skip)]
     pub reach: Option<Reach>,
+    /// Custom build: the last bar the chart showed when a horizontal ray was drawn, so a range
+    /// that is over takes only the letters that were already there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_at: Option<i64>,
 }
 
 impl Filing {
     pub fn is_empty(&self) -> bool {
-        !self.is_filed() && self.z.is_none()
+        !self.is_filed() && self.z.is_none() && self.drawn_at.is_none()
     }
 
     /// Whether the user named the drawing or put it in a group.

@@ -9206,18 +9206,6 @@ msgstr "僅保留在這台 Mac"
 msgid "Keep data for (days)"
 msgstr "資料保留天數"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing"
-msgstr "連續繪圖"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: off (back to the crosshair)"
-msgstr "連續繪圖：關（回到十字游標）"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: on (stay on the tool)"
-msgstr "連續繪圖：開（保持目前工具）"
-
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keep images for"
 msgstr "圖片保留時間"
@@ -10298,10 +10286,6 @@ msgstr "MOEX 市場的寫法如 SBER 或 GAZP"
 msgid "Made when you apply an address"
 msgstr "套用位址時產生"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Magnet"
-msgstr "磁吸"
-
 #: src/model/drawings/tool.rs
 msgid "Magnet off"
 msgstr "磁吸關閉"
@@ -11147,18 +11131,6 @@ msgstr "預期新資料間隔（分鐘）"
 #: src/ui/drawing/properties/templates.rs
 msgid "New drawings start with the built-in style again"
 msgstr "新繪圖將重新使用內建樣式"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: no sync"
-msgstr "新繪圖：不同步"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync globally"
-msgstr "新繪圖：全域同步"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync in layout"
-msgstr "新繪圖：在版面配置內同步"
 
 #: src/ui/setup/progress.rs
 msgid "New in Ombra"
@@ -17475,10 +17447,6 @@ msgstr "在版面配置內同步"
 #: src/ui/settings/sync.rs
 msgid "Sync is off. Everything on this Mac is still here, and your other Macs will ask what to do with their copies."
 msgstr "同步已關閉。這台 Mac 上的所有內容仍然保留，你的其他 Mac 會詢問如何處理它們的副本。"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Sync new drawings"
-msgstr "同步新繪圖"
 
 #: src/ui/workspace/link_charts.rs
 msgid "Sync symbol"

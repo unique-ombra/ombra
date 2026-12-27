@@ -1,5 +1,21 @@
 [
   {
+    "number": 202612271923,
+    "version": "2026.12.27-2",
+    "date": "2026-12-27",
+    "new": [
+      "Se guardi una zona vecchia del grafico e cambi timeframe, il grafico resta su quelle date e non torna più al presente. Se torni al timeframe di prima ritrovi la stessa visuale. Se invece stai guardando le candele più recenti, funziona come prima.",
+      "Lettere per i range α β γ α₁ β₁ nella barra a sinistra: scegli la lettera e clicca sullo stoppino. Quando il prezzo prende β il range sparisce (β₁ toglie α₁ e β₁).",
+      "Le linee si fermano alla prima candela che le tocca, senza più trapassare il grafico.",
+      "Il percorso finisce con un cerchietto al posto della freccia.",
+      "Barra a sinistra più pulita: via righello, zoom, magnete, continua a disegnare e mappamondo. I disegni nuovi sono sempre sincronizzati.",
+      "Le scritte dei template di linee tornano minuscole."
+    ],
+    "fixed": [
+      "Disegnare a mano libera è più naturale: il tratto segue il mouse invece di salire a scalini sulle candele, e il tremolio viene ammorbidito."
+    ]
+  },
+  {
     "number": 202612271022,
     "version": "2026.12.27",
     "date": "2026-12-27",

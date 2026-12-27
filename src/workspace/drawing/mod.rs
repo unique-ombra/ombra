@@ -166,7 +166,14 @@ impl ChartWorkspace {
     pub(super) fn drawing_templates(&mut self) -> &mut DrawingTemplateStore {
         if self.tools.templates.is_none() {
             let templates = DrawingTemplateStore::new(self.store.clone());
-            let prefs = templates.prefs();
+            let mut prefs = templates.prefs();
+            // Custom build: new drawings are always synced everywhere and a tool is one-shot;
+            // the strip has no tiles for either.
+            // Not under test, where each sync and keep drawing case sets its own.
+            if !cfg!(test) {
+                prefs.sync = Some(crate::model::drawings::synced::Reach::Global);
+                prefs.keep_drawing = false;
+            }
             self.tools.prefs = prefs;
             self.tools.saved_prefs = prefs;
             self.tools.cursor = prefs.cursor;

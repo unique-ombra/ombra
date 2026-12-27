@@ -32,6 +32,8 @@ impl ChartWorkspace {
                 .waiting_for(chart.id)
                 // Custom build: a trade of years ago keeps the candles it is drawn on.
                 .or_else(|| self.shown_trade.as_ref()?.reach(chart.id))
+                // Custom build: so does the past a chart stays on.
+                .or_else(|| chart.held_reach(timeframe))
                 .or_else(|| self.replay.cut_for(chart, shared));
             chart.trim_for_scripts(cut);
             chart.request_older(timeframe, cut, ctx);

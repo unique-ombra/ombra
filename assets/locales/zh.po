@@ -8177,18 +8177,6 @@ msgstr "仅保留在本机"
 msgid "Keep data for (days)"
 msgstr "数据保留天数"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing"
-msgstr "连续绘图"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: off (back to the crosshair)"
-msgstr "连续绘图：关（回到十字光标）"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: on (stay on the tool)"
-msgstr "连续绘图：开（保持当前工具）"
-
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keep images for"
 msgstr "图片保留时长"
@@ -9169,10 +9157,6 @@ msgstr "无法保护 MCP 凭据免遭这台电脑 上数据库的改动（{error
 msgid "Made when you apply an address"
 msgstr "应用地址时生成"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Magnet"
-msgstr "磁吸"
-
 #: src/model/drawings/tool.rs
 msgid "Magnet off"
 msgstr "磁吸关闭"
@@ -9935,18 +9919,6 @@ msgstr "预计新数据间隔（分钟）"
 #: src/ui/drawing/properties/templates.rs
 msgid "New drawings start with the built-in style again"
 msgstr "新绘图将重新使用内置样式"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: no sync"
-msgstr "新绘图：不同步"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync globally"
-msgstr "新绘图：全局同步"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync in layout"
-msgstr "新绘图：在布局内同步"
 
 #: src/ui/trade/panel_header.rs
 msgid "New order"
@@ -15607,10 +15579,6 @@ msgstr "同步周期"
 #: src/ui/settings/sync.rs
 msgid "Sync is off. Everything on this Mac is still here, and your other Macs will ask what to do with their copies."
 msgstr "同步已关闭。本机上的所有内容仍然保留，你的其他 Mac 会询问如何处理它们的副本。"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Sync new drawings"
-msgstr "同步新绘图"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."

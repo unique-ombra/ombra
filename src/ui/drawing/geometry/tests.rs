@@ -832,3 +832,11 @@ fn a_brush_curve_is_the_one_tradingview_draws() {
     assert_eq!(brush_curve(&[pos2(3.0, 4.0)]), [pos2(3.0, 4.0)]);
     assert!(brush_curve(&[]).is_empty());
 }
+
+#[test]
+fn steadying_flattens_a_zigzag_and_keeps_the_ends() {
+    let zigzag: Vec<_> = (0..21).map(|i| pos2(i as f32 * 2.0, (i % 2) as f32 * 2.0)).collect();
+    let out = steady(&zigzag, 4);
+    assert_eq!((out[0], out[20]), (zigzag[0], zigzag[20]));
+    assert!(out[5..16].iter().all(|p| (p.y - 1.0).abs() < 0.1));
+}

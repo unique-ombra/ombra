@@ -3327,7 +3327,7 @@
      "always_show": false
     }
    },
-   "text": "DLV",
+   "text": "dlv",
    "created_at": 1797461061829,
    "updated_at": 1798243907732
   },
@@ -3464,7 +3464,7 @@
      "always_show": false
     }
    },
-   "text": "LIQ",
+   "text": "ilq",
    "created_at": 1797461061829,
    "updated_at": 1798243938828
   },
@@ -5045,7 +5045,7 @@
      "always_show": false
     }
    },
-   "text": "ELQ",
+   "text": "elq",
    "created_at": 1798244094904,
    "updated_at": 1798244094904
   },
@@ -5114,7 +5114,7 @@
      "always_show": false
     }
    },
-   "text": "KLV",
+   "text": "klv",
    "created_at": 1798244220736,
    "updated_at": 1798244220736
   },

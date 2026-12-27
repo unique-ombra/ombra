@@ -76,6 +76,10 @@ impl ChartWorkspace {
         {
             self.apply_timeframe(timeframe, ctx);
         }
+        // The trade is where to go, not the past that was in view.
+        if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
+            chart.held = None;
+        }
         let view = self.trade_view(&trade);
         self.shown_trade = Some(ShownTrade {
             chart_id,
@@ -167,6 +171,10 @@ impl ChartWorkspace {
             hidden.extend(chart.drawings.iter().filter(|drawing| shown.is_of(drawing)).map(Drawing::id));
             let timeframe = chart.timeframe_in(shared);
             let entry = shown.trade.entry_ms;
+            // Seen once, a change of timeframe keeps what is in view.
+            if shown.placed.is_some() && chart.held.is_some() {
+                shown.placed = Some(timeframe);
+            }
             if shown.placed == Some(timeframe) || chart.awaits_first_answer() || self.replay.is_rebasing() {
                 continue;
             }

@@ -309,6 +309,8 @@ pub enum ReplayGap {
     Loading,
     /// The market or the chart's history does not reach that far.
     Unavailable,
+    /// Custom build: the past the chart stays on through a change of timeframe is being fetched.
+    Place,
 }
 
 pub struct ChartCard {
@@ -1157,6 +1159,8 @@ mod events;
 mod events_tests;
 mod frame;
 mod header;
+mod held_place;
+pub use held_place::{HeldPlace, ViewMark};
 pub(in crate::ui) mod header_buttons;
 mod indicator_hit;
 mod legend;

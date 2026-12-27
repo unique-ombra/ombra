@@ -8751,18 +8751,6 @@ msgstr "सिर्फ़ इसी Mac पर रखें"
 msgid "Keep data for (days)"
 msgstr "डेटा रखें (दिन)"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing"
-msgstr "ड्रॉइंग जारी रखें"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: off (back to the crosshair)"
-msgstr "ड्रॉइंग जारी रखें: बंद (क्रॉसहेयर पर लौटें)"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: on (stay on the tool)"
-msgstr "ड्रॉइंग जारी रखें: चालू (टूल पर बने रहें)"
-
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keep images for"
 msgstr "इमेज कब तक रखें"
@@ -9821,10 +9809,6 @@ msgstr "इस कंप्यूटर पर MCP क्रेडेंशि�
 msgid "Made when you apply an address"
 msgstr "पता लागू करने पर बनता है"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Magnet"
-msgstr "मैग्नेट"
-
 #: src/model/drawings/tool.rs
 msgid "Magnet off"
 msgstr "मैग्नेट बंद"
@@ -10650,18 +10634,6 @@ msgstr "नया डेटा हर (मिनट) में अपेक्�
 #: src/ui/drawing/properties/templates.rs
 msgid "New drawings start with the built-in style again"
 msgstr "नई ड्रॉइंग फिर से बिल्ट-इन स्टाइल से शुरू होंगी"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: no sync"
-msgstr "नई ड्रॉइंग: सिंक नहीं"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync globally"
-msgstr "नई ड्रॉइंग: ग्लोबल रूप से सिंक"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync in layout"
-msgstr "नई ड्रॉइंग: लेआउट में सिंक"
 
 #: src/ui/setup/progress.rs
 msgid "New in Ombra"
@@ -16843,10 +16815,6 @@ msgstr "लेआउट में सिंक करें"
 #: src/ui/settings/sync.rs
 msgid "Sync is off. Everything on this Mac is still here, and your other Macs will ask what to do with their copies."
 msgstr "सिंक बंद है। इस Mac पर सब कुछ अब भी मौजूद है, और आपके दूसरे Mac पूछेंगे कि उनकी कॉपी का क्या करना है।"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Sync new drawings"
-msgstr "नई ड्रॉइंग सिंक करें"
 
 #: src/ui/workspace/link_charts.rs
 msgid "Sync symbol"

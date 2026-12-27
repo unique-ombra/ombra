@@ -11,6 +11,8 @@ pub(in crate::workspace) struct DrawingTools {
     /// The Zoom In mode of the tool rail. A mode of its own, never a drawing tool: a drag on a
     /// plot selects a rectangle to zoom to. Exclusive with `active`; not saved.
     pub(super) zoom_armed: bool,
+    /// Custom build: the range letter in hand with the horizontal ray.
+    pub(super) letter: Option<&'static str>,
     /// The cursor the pointer rests on when no drawing tool or Zoom In holds it. Seeded from the
     /// saved options (`prefs.cursor`) and written back to them when the user picks another.
     pub(super) cursor: CursorMode,
@@ -49,6 +51,7 @@ impl Default for DrawingTools {
         Self {
             active: Tool::Cursor,
             zoom_armed: false,
+            letter: None,
             cursor: CursorMode::default(),
             prefs: DrawingPrefs::default(),
             saved_prefs: DrawingPrefs::default(),
@@ -123,6 +126,7 @@ impl DrawingTools {
     pub(in crate::workspace) fn arm(&mut self, tool: Tool) -> bool {
         let changed = self.zoom_armed || self.active != tool;
         self.zoom_armed = false;
+        self.letter = None;
         self.active = tool;
         changed
     }
@@ -142,6 +146,7 @@ impl DrawingTools {
     pub(in crate::workspace) fn put_down(&mut self) -> bool {
         let held = self.zoom_armed || self.active != Tool::Cursor;
         self.zoom_armed = false;
+        self.letter = None;
         self.active = Tool::Cursor;
         held
     }
@@ -163,6 +168,10 @@ impl DrawingTools {
     /// Whether the drawing properties window is up.
     pub(in crate::workspace) fn properties_open(&self) -> bool {
         self.properties.is_some()
+    }
+
+    pub(in crate::workspace) fn letter(&self) -> Option<&'static str> {
+        self.letter
     }
 
     /// How drawings snap to the bars' prices.

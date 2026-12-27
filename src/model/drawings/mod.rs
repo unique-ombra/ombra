@@ -1995,6 +1995,32 @@ pub mod lenient {
                 if let Some(filing) = drawing.filing_mut() {
                     filing.sanitize();
                 }
+                // Custom build: the range letters drawn too small to read grow.
+                if let Drawing::Shape {
+                    geometry: super::Geometry::HorizontalRay { .. },
+                    style,
+                    text,
+                    ..
+                } = &mut drawing
+                    && ["α", "β", "γ", "α₁", "β₁"].contains(&text.as_str())
+                {
+                    let size = if text.chars().count() > 1 { 15.0 } else { 19.0 };
+                    if style.text.size < size {
+                        style.text.size = size;
+                    }
+                }
+                // Custom build: the line templates' words are written small again.
+                if let Drawing::Shape { geometry, text, .. } = &mut drawing
+                    && matches!(
+                        geometry,
+                        super::Geometry::TrendLine { .. } | super::Geometry::HorizontalRay { .. }
+                    )
+                    && let Some((_, word)) = super::template::SMALL_WORDS
+                        .iter()
+                        .find(|(written, _)| written == text)
+                {
+                    *text = (*word).to_owned();
+                }
                 drawing
             })
             .unwrap_or(Drawing::Unreadable(value))

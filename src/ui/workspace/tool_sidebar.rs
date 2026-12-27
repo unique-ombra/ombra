@@ -51,6 +51,8 @@ pub struct ToolSidebarInput {
     pub keep_drawing: bool,
     /// How far a new drawing is shared.
     pub drawing_sync: Option<Reach>,
+    /// Custom build: the range letter in hand.
+    pub letter: Option<&'static str>,
     pub hide_all: bool,
     /// Every drawing on the tab is locked (and there is at least one).
     pub all_locked: bool,
@@ -71,6 +73,8 @@ pub struct ToolSidebarInput {
 pub enum ToolSidebarAction {
     /// Arm `tool` (a tile, or a row of a menu). Arming the armed tool changes nothing.
     Arm(Tool),
+    /// Custom build: take up the horizontal ray that carries this range letter.
+    ArmRange(&'static str),
     /// Arm the Zoom In mode. Arming it again changes nothing.
     ArmZoomIn,
     /// Go back to the view the last zoom came from.
@@ -250,7 +254,7 @@ impl Menu {
     }
 }
 
-fn slots() -> [Slot; 8] {
+fn slots() -> [Slot; 7] {
     [
         Slot::Cursor,
         Slot::Menu(Menu::Lines),
@@ -259,7 +263,6 @@ fn slots() -> [Slot; 8] {
         Slot::Menu(Menu::Forecast),
         Slot::Menu(Menu::Shapes),
         Slot::Menu(Menu::Notes),
-        Slot::Tool(Tool::Ruler, Icon::Ruler, tr!("Ruler")),
     ]
 }
 
@@ -360,6 +363,49 @@ pub fn tool_icon(tool: Tool) -> Icon {
     }
 }
 
+fn range_letters(
+    ui: &mut Ui,
+    input: &ToolSidebarInput,
+    x: f32,
+    y: &mut f32,
+    limit: f32,
+    actions: &mut Vec<ToolSidebarAction>,
+) {
+    let rule = |ui: &Ui, y: &mut f32| {
+        ui.painter().rect_filled(
+            Rect::from_center_size(pos2(x + BUTTON / 2.0, *y + 1.0), vec2(22.0, 1.0)),
+            0.5,
+            theme::separator(),
+        );
+        *y += SPACING + 3.0;
+    };
+    rule(ui, y);
+    for letter in crate::ui::drawing::LETTERS {
+        if *y + BUTTON > limit {
+            return;
+        }
+        let rect = Rect::from_min_size(pos2(x, *y), Vec2::splat(BUTTON));
+        let response = ui.interact(rect, egui::Id::unique(("range-letter", letter)), egui::Sense::click());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, letter));
+        if input.letter == Some(letter) || response.hovered() {
+            ui.painter().rect_filled(rect, 6.0, theme::separator());
+        }
+        let inner = letter.chars().count() > 1;
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            letter,
+            egui::FontId::proportional(if inner { 14.0 } else { 17.0 }),
+            if inner { theme::text_secondary() } else { theme::text_primary() },
+        );
+        if response.clicked() {
+            actions.push(ToolSidebarAction::ArmRange(letter));
+        }
+        *y += BUTTON + SPACING;
+    }
+    rule(ui, y);
+}
+
 pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
     let mut actions = Vec::new();
     let strip = ui.max_rect();
@@ -399,48 +445,8 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
         y += BUTTON + SPACING;
     }
 
-    // Zoom in sits under the ruler, as TradingView's does. It is a mode of the pointer rather
-    // than a drawing tool, so it is lit from its own state. Zoom out appears under it only while
-    // the focused chart has a zoom to go back from, and the options below make room.
-    let zoom = |icon, label, active| Tile {
-        icon,
-        label,
-        tooltip: label,
-        active,
-        tint: None,
-        enabled: input.has_market,
-        badge: 0,
-        key: "",
-        mark: None,
-    };
-    // Like the options below, they give way to the bottom group on a short window.
+    // Custom build: no ruler, zoom, magnet, keep drawing or sync tiles.
     let limit = strip.bottom() - 135.0 - 10.0;
-    let rect = Rect::from_min_size(pos2(x, y), Vec2::splat(BUTTON));
-    let lit = if input.zoom_armed {
-        Active::Filled
-    } else {
-        Active::Off
-    };
-    if rect.bottom() <= limit
-        && tile_button(
-            ui,
-            rect,
-            &zoom(Icon::ZoomIn, tr!("Zoom in"), lit),
-            strip.right(),
-        )
-        .clicked()
-    {
-        actions.push(ToolSidebarAction::ArmZoomIn);
-    }
-    y += BUTTON + SPACING;
-    if input.can_zoom_out && y + BUTTON <= limit {
-        let rect = Rect::from_min_size(pos2(x, y), Vec2::splat(BUTTON));
-        let tile = zoom(Icon::ZoomOut, tr!("Zoom out"), Active::Off);
-        if tile_button(ui, rect, &tile, strip.right()).clicked() {
-            actions.push(ToolSidebarAction::ZoomOut);
-        }
-        y += BUTTON + SPACING;
-    }
 
     // The drawing options: magnet, keep drawing, lock and hide. They take the room the bottom
     // group leaves; on a short window the last ones are dropped (their shortcuts and the plot's
@@ -498,58 +504,6 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
         ),
         (
             toggle(
-                Icon::Magnet,
-                tr!("Magnet"),
-                input.magnet.label(),
-                "magnet",
-                input.magnet != MagnetMode::Off,
-                true,
-                match input.magnet {
-                    MagnetMode::Off => None,
-                    MagnetMode::Weak => Some("W"),
-                    MagnetMode::Strong => Some("S"),
-                },
-            ),
-            ToolSidebarAction::SetMagnet(input.magnet.next()),
-        ),
-        (
-            toggle(
-                Icon::KeepDrawing,
-                tr!("Keep drawing"),
-                if input.keep_drawing {
-                    tr!("Keep drawing: on (stay on the tool)")
-                } else {
-                    tr!("Keep drawing: off (back to the crosshair)")
-                },
-                "keep",
-                input.keep_drawing,
-                true,
-                None,
-            ),
-            ToolSidebarAction::ToggleKeepDrawing,
-        ),
-        (
-            toggle(
-                Icon::Globe,
-                tr!("Sync new drawings"),
-                match input.drawing_sync {
-                    None => tr!("New drawings: no sync"),
-                    Some(Reach::Layout) => tr!("New drawings: sync in layout"),
-                    Some(Reach::Global) => tr!("New drawings: sync globally"),
-                },
-                "sync",
-                input.drawing_sync.is_some(),
-                true,
-                match input.drawing_sync {
-                    None => None,
-                    Some(Reach::Layout) => Some("L"),
-                    Some(Reach::Global) => Some("G"),
-                },
-            ),
-            ToolSidebarAction::SetDrawingSync(next_reach(input)),
-        ),
-        (
-            toggle(
                 if input.all_locked {
                     Icon::LockFill
                 } else {
@@ -594,6 +548,10 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
             && (input.checklist_shown.is_none() || !features::on(Feature::Checklist))
         {
             continue;
+        }
+        // Custom build: the range letters, between rules, above the lock.
+        if action == ToolSidebarAction::ToggleLockAll {
+            range_letters(ui, input, x, &mut y, limit, &mut actions);
         }
         if y + BUTTON > limit {
             break;
@@ -1315,6 +1273,7 @@ mod tests {
                 magnet: MagnetMode::Weak,
                 keep_drawing: true,
                 drawing_sync: None,
+                letter: None,
                 hide_all: false,
                 all_locked: false,
                 has_drawings: true,
@@ -1352,6 +1311,7 @@ mod tests {
             magnet: MagnetMode::Off,
             keep_drawing: true,
             drawing_sync: None,
+            letter: None,
             hide_all: false,
             all_locked: false,
             has_drawings: true,
@@ -2107,68 +2067,6 @@ mod tests {
         assert_eq!(actions, vec![ToolSidebarAction::Arm(Tool::SineLine)]);
         assert!(Menu::Patterns.contains(Tool::ElliottTripleCombo));
         assert!(!Menu::Patterns.contains(Tool::Arc) && !Menu::Shapes.contains(Tool::SineLine));
-    }
-
-    #[test]
-    fn zoom_in_sits_under_the_ruler_and_a_click_arms_the_mode() {
-        let ctx = egui::Context::default();
-        let (mut time, size) = (0.0, vec2(900.0, 900.0));
-        let mut input = state();
-        input.has_market = true;
-        for _ in 0..3 {
-            frame(&ctx, &mut time, size, Vec::new(), &input);
-        }
-        // The ruler is the ninth row's neighbour above: rows are 40 points apart from y = 10.
-        let ruler = 10.0 + 40.0 * 7.0 + BUTTON / 2.0;
-        let zoom = ruler + 40.0;
-        let actions = click(&ctx, &mut time, size, pos2(22.0, ruler), &input);
-        assert_eq!(actions, vec![ToolSidebarAction::Arm(Tool::Ruler)]);
-        let actions = click(&ctx, &mut time, size, pos2(22.0, zoom), &input);
-        assert_eq!(actions, vec![ToolSidebarAction::ArmZoomIn]);
-        // The mode is its own state: lit from it, whatever drawing tool is armed.
-        input.zoom_armed = true;
-        let actions = click(&ctx, &mut time, size, pos2(22.0, zoom), &input);
-        assert_eq!(actions, vec![ToolSidebarAction::ArmZoomIn]);
-    }
-
-    #[test]
-    fn zoom_out_appears_under_zoom_in_only_with_a_zoom_to_go_back_from() {
-        let ctx = egui::Context::default();
-        let (mut time, size) = (0.0, vec2(900.0, 900.0));
-        let mut input = state();
-        input.has_market = true;
-        let zoom_out = 10.0 + 40.0 * 9.0 + BUTTON / 2.0;
-        for _ in 0..3 {
-            frame(&ctx, &mut time, size, Vec::new(), &input);
-        }
-        // Nothing there: the row below Zoom in is the magnet, whose click is not Zoom out.
-        let actions = click(&ctx, &mut time, size, pos2(22.0, zoom_out), &input);
-        assert!(!actions.contains(&ToolSidebarAction::ZoomOut));
-        input.can_zoom_out = true;
-        for _ in 0..3 {
-            frame(&ctx, &mut time, size, Vec::new(), &input);
-        }
-        let actions = click(&ctx, &mut time, size, pos2(22.0, zoom_out), &input);
-        assert_eq!(actions, vec![ToolSidebarAction::ZoomOut]);
-    }
-
-    #[test]
-    fn on_a_short_window_zoom_out_gives_way_to_the_bottom_group() {
-        let ctx = egui::Context::default();
-        let (mut time, size) = (0.0, vec2(900.0, 520.0));
-        let mut input = state();
-        input.has_market = true;
-        input.can_zoom_out = true;
-        for _ in 0..3 {
-            frame(&ctx, &mut time, size, Vec::new(), &input);
-        }
-        let zoom_out = 10.0 + 40.0 * 9.0 + BUTTON / 2.0;
-        let actions = click(&ctx, &mut time, size, pos2(22.0, zoom_out), &input);
-        assert!(!actions.contains(&ToolSidebarAction::ZoomOut));
-        // Zoom in itself still fits there.
-        let zoom = zoom_out - 40.0;
-        let actions = click(&ctx, &mut time, size, pos2(22.0, zoom), &input);
-        assert_eq!(actions, vec![ToolSidebarAction::ArmZoomIn]);
     }
 
     #[test]

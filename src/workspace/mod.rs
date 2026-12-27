@@ -705,6 +705,7 @@ impl ChartWorkspace {
         self.tick_replay();
         self.tick_backtest(&ctx);
         self.tick_shown_trade();
+        self.tick_held_places();
         if backtest_page {
             self.show_backtest_page(ui);
             self.show_backtest_overlays(&ctx);

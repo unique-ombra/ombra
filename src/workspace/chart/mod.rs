@@ -101,6 +101,8 @@ pub(super) struct Chart {
     pub(super) older_inbox: Option<OlderRequest>,
     /// Custom build: a replay years back loaded a long stretch ([`Chart::trim_for_scripts`]).
     pub(super) deep_history: bool,
+    /// Custom build: the past it stays on through changes of timeframe.
+    pub(super) held: Option<super::timeframe::held::Held>,
     pub(super) fetch_generation: Arc<AtomicU64>,
     pub(super) chart: ChartCard,
     pub(super) scale_mode: PriceScaleMode,
@@ -234,6 +236,7 @@ impl Chart {
             older: OlderHistory::default(),
             older_inbox: None,
             deep_history: false,
+            held: None,
             fetch_generation: Arc::new(AtomicU64::new(0)),
             chart: ChartCard::default(),
             scale_mode: PriceScaleMode::default(),

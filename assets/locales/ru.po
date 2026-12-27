@@ -8786,18 +8786,6 @@ msgstr "Оставить только локально"
 msgid "Keep data for (days)"
 msgstr "Хранить данные (дней)"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing"
-msgstr "Оставаться в режиме рисования"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: off (back to the crosshair)"
-msgstr "Режим рисования: выкл (возврат к перекрестию)"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: on (stay on the tool)"
-msgstr "Режим рисования: вкл (оставаться на инструменте)"
-
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keep images for"
 msgstr "Хранить изображения"
@@ -9841,10 +9829,6 @@ msgstr "Учётные данные MCP не могут быть защищен�
 msgid "Made when you apply an address"
 msgstr "Создаётся при применении адреса"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Magnet"
-msgstr "Магнит"
-
 #: src/model/drawings/tool.rs
 msgid "Magnet off"
 msgstr "Магнит выкл"
@@ -10650,18 +10634,6 @@ msgstr "Новые данные ожидаются каждые (минут)"
 #: src/ui/drawing/properties/templates.rs
 msgid "New drawings start with the built-in style again"
 msgstr "Новые рисунки снова используют встроенный стиль"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: no sync"
-msgstr "Новые рисунки: без синхронизации"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync globally"
-msgstr "Новые рисунки: синхронизация везде"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync in layout"
-msgstr "Новые рисунки: синхронизация в макете"
 
 #: src/ui/trade/panel_header.rs
 msgid "New order"
@@ -16630,10 +16602,6 @@ msgid ""
 msgstr ""
 "Синхронизация отключена. Все данные на этом Mac сохранены, а другие ваши Mac "
 "спросят, что делать с их копиями."
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Sync new drawings"
-msgstr "Синхронизация новых рисунков"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."

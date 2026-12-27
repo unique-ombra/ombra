@@ -8213,18 +8213,6 @@ msgstr "Nur lokal behalten"
 msgid "Keep data for (days)"
 msgstr "Daten aufbewahren (Tage)"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing"
-msgstr "Weiterzeichnen"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: off (back to the crosshair)"
-msgstr "Weiterzeichnen: aus (zurück zum Fadenkreuz)"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Keep drawing: on (stay on the tool)"
-msgstr "Weiterzeichnen: an (Werkzeug bleibt aktiv)"
-
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keep images for"
 msgstr "Bilder aufbewahren"
@@ -9205,10 +9193,6 @@ msgstr "MCP-Zugangsdaten können auf diesem Computer nicht vor Änderungen an de
 msgid "Made when you apply an address"
 msgstr "Wird beim Anwenden einer Adresse erstellt"
 
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Magnet"
-msgstr "Magnet"
-
 #: src/model/drawings/tool.rs
 msgid "Magnet off"
 msgstr "Magnet aus"
@@ -9971,18 +9955,6 @@ msgstr "Neue Daten erwartet alle (Minuten)"
 #: src/ui/drawing/properties/templates.rs
 msgid "New drawings start with the built-in style again"
 msgstr "Neue Zeichnungen beginnen wieder mit dem integrierten Stil"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: no sync"
-msgstr "Neue Zeichnungen: nicht synchronisiert"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync globally"
-msgstr "Neue Zeichnungen: überall synchronisiert"
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "New drawings: sync in layout"
-msgstr "Neue Zeichnungen: im Layout synchronisiert"
 
 #: src/ui/trade/panel_header.rs
 msgid "New order"
@@ -15664,10 +15636,6 @@ msgstr "Zeiteinheit synchronisieren"
 #: src/ui/settings/sync.rs
 msgid "Sync is off. Everything on this Mac is still here, and your other Macs will ask what to do with their copies."
 msgstr "Die Synchronisation ist aus. Auf diesem Mac ist noch alles vorhanden, und deine anderen Macs fragen, was mit ihren Kopien geschehen soll."
-
-#: src/ui/workspace/tool_sidebar.rs
-msgid "Sync new drawings"
-msgstr "Neue Zeichnungen synchronisieren"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."

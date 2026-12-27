@@ -16,7 +16,7 @@ use crate::model::{Drawing, DrawingCommand, DrawingStyle, Tool};
 use crate::ui::ViewMove;
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::workspace::grid::{card, drop, splitter};
-use crate::ui::{self, ChartCardAction, CrosshairInfo, DrawingFrame, PickKind, ReplayChartFrame};
+use crate::ui::{self, ChartCardAction, CrosshairInfo, DrawingFrame, PickKind, ReplayChartFrame, ReplayGap};
 use degenview_chart_core::grid;
 use degenview_market_core::InstrumentId;
 use degenview_market_core::lock::lock;
@@ -113,6 +113,7 @@ impl ChartWorkspace {
         let cursor = self.tools.cursor();
         let values_tooltip = self.tools.values_tooltip();
         let selected_drawing = self.tools.selection().cloned();
+        let letter = self.tools.letter();
         let (magnet, keep_drawing, hide_all_drawings) = (
             self.tools.magnet(),
             self.tools.keeps_drawing(),
@@ -345,7 +346,13 @@ impl ChartWorkspace {
                     let replay_ms = self.replay.cut_for(chart, shared_timeframe);
                     chart.chart.set_series_cutoff(replay_ms);
                     chart.chart.set_replay_end(self.replay.end_ms());
-                    let gap = chart.replay_gap(timeframe, replay_ms);
+                    // Custom build: a chart on its way to the past it stays on does not flash the present.
+                    let placing = chart.awaits_place() && !chart.awaits_first_answer();
+                    let gap = if placing {
+                        Some(ReplayGap::Place)
+                    } else {
+                        chart.replay_gap(timeframe, replay_ms)
+                    };
                     chart.chart.set_replay_gap(gap);
                     chart.chart.set_timeframe(timeframe);
                     let mut setup = self.script_setups.view(chart_id);
@@ -379,7 +386,7 @@ impl ChartWorkspace {
                         displayed_candles(&chart.candles, replay_ms),
                         forming,
                     );
-                    let candles: &[degenview_market_core::Kline] = &shown;
+                    let candles: &[degenview_market_core::Kline] = if placing { &[] } else { &shown };
                     if linked {
                         chart.chart.follow_sync(
                             &mut self.sync_hub,
@@ -454,6 +461,7 @@ impl ChartWorkspace {
                         .with_view(timeframe, hide_all_drawings)
                         .with_veiled(&veiled)
                         .with_behavior(magnet, keep_drawing)
+                        .with_letter(letter)
                         .with_style_clipboard(style_clipboard)
                         .with_keys_blocked(dialog_open)
                         .with_cursor(cursor)

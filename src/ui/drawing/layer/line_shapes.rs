@@ -137,8 +137,13 @@ fn level(style: &DrawingStyle, proj: &Projection, at: Pos2, stored: Anchor, ray:
     } else {
         plot.left()
     };
-    if in_view && left <= plot.right() {
-        let (from, to) = (pos2(left, y), pos2(plot.right(), y));
+    // Custom build: a ray stops at the first candle that comes back to it.
+    let right = ray
+        .then(|| super::range::touch_time(proj.times.bars(), stored))
+        .flatten()
+        .map_or(plot.right(), |time| proj.x(time).min(plot.right()));
+    if in_view && left <= right {
+        let (from, to) = (pos2(left, y), pos2(right, y));
         screen.lines.push(vec![from, to]);
         screen.text = Some(TextPlace::Line { from, to });
         let handle = if ray {

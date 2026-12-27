@@ -656,16 +656,22 @@ fn finished(mut screen: Screen, style: &DrawingStyle) -> Option<Screen> {
     Some(screen)
 }
 
+/// Custom build: how many times a freehand stroke's samples are averaged with their neighbours,
+/// which takes the hand's tremor and the pointer's pixel steps out of it.
+const STEADY_PASSES: usize = 4;
+
 fn freehand(
     points: &[crate::model::Anchor],
     smooth: bool,
     style: &DrawingStyle,
     proj: &Projection,
 ) -> Option<Screen> {
-    let raw: Vec<Pos2> = points.iter().map(|point| proj.point(*point)).collect();
+    // Custom build: each sample at its own time, never moved onto a bar.
+    let raw: Vec<Pos2> = points.iter().map(|point| proj.exact_point(*point)).collect();
     if !geo::all_finite(&raw) {
         return None;
     }
+    let raw = geo::steady(&raw, STEADY_PASSES);
     let smoothed = if smooth {
         geo::brush_curve(&raw)
     } else {
@@ -838,10 +844,25 @@ fn shape(
             }
         }
         Geometry::Path { .. } => {
-            let (line, heads) =
-                with_heads(anchors.clone(), style.head_start, style.head_end, width);
+            // Custom build: an end with an arrow carries a small open ring instead.
+            let mut line = anchors.clone();
+            let mut rings = Vec::new();
+            let radius = 2.5 + width;
+            for (wanted, tip, next) in [
+                (style.head_end, line.len().wrapping_sub(1), line.len().wrapping_sub(2)),
+                (style.head_start, 0, 1),
+            ] {
+                if wanted == LineEnd::Arrow && line.len() >= 2 {
+                    let center = line[tip];
+                    let toward = (line[next] - center).normalized();
+                    line[tip] = center + toward * radius.min(line[next].distance(center));
+                    let mut ring = geo::ellipse_polygon(center, radius, radius);
+                    ring.extend(ring.first().copied());
+                    rings.push(ring);
+                }
+            }
             screen.lines.push(line);
-            screen.solids = heads;
+            screen.lines.extend(rings);
             screen.handles = vertex_handles(&anchors);
         }
         Geometry::Polyline { closed, .. } => {

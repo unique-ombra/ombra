@@ -130,6 +130,7 @@ impl ChartCard {
                     ReplayGap::Loading => {
                         tr!("Loading older candles for the replay\u{2026}").to_owned()
                     }
+                    ReplayGap::Place => "Loading the candles of this period\u{2026}".to_owned(),
                     ReplayGap::Unavailable => tr!(
                         "No {timeframe} candles this far back",
                         timeframe = self.timeframe.map(Timeframe::label).unwrap_or_default()
@@ -282,6 +283,8 @@ impl ChartCard {
             );
         }
         let moving = self.marker_claims_drag();
+        // Custom build: the range letters that are over.
+        drawing.taken = crate::ui::drawing::layer::ranges_taken(drawing.drawings, bars);
         drawing.escape_consumed |= self.layer.cancel_measure_on_escape(ui, response);
         // A mode that takes the pointer's presses (not a hover over a legend row or a marker)
         // leaves a half-placed measurement no way to be finished.

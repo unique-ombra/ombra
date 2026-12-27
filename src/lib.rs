@@ -60,6 +60,12 @@ pub fn run_gui_with(
         if let Err(error) = store.give_house_templates() {
             crash_report::note(&format!("the templates were not given: {error}"));
         }
+        if let Err(error) = store.give_house_ranges() {
+            crash_report::note(&format!("the range letters were not given: {error}"));
+        }
+        if let Err(error) = store.give_small_words() {
+            crash_report::note(&format!("the line words were not changed: {error}"));
+        }
         if let Some(mut library) = store::scripts::ScriptStore::default_location()
             && let Err(error) = store.give_house_indicators(&mut library)
         {

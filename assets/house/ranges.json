@@ -1,0 +1,347 @@
+[
+ {
+  "id": 1798380000000001,
+  "name": "α",
+  "tool": "HorizontalRay",
+  "style": {
+   "stroke": {
+    "color": [
+     31,
+     42,
+     85,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     31,
+     42,
+     85,
+     255
+    ],
+    "size": 19.0,
+    "bold": false,
+    "italic": false,
+    "align": "left",
+    "valign": "top"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "text": "α",
+  "created_at": 1798380000000,
+  "updated_at": 1798380000000
+ },
+ {
+  "id": 1798380000000002,
+  "name": "β",
+  "tool": "HorizontalRay",
+  "style": {
+   "stroke": {
+    "color": [
+     31,
+     42,
+     85,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     31,
+     42,
+     85,
+     255
+    ],
+    "size": 19.0,
+    "bold": false,
+    "italic": false,
+    "align": "left",
+    "valign": "top"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "text": "β",
+  "created_at": 1798380000000,
+  "updated_at": 1798380000000
+ },
+ {
+  "id": 1798380000000003,
+  "name": "γ",
+  "tool": "HorizontalRay",
+  "style": {
+   "stroke": {
+    "color": [
+     31,
+     42,
+     85,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     31,
+     42,
+     85,
+     255
+    ],
+    "size": 19.0,
+    "bold": false,
+    "italic": false,
+    "align": "left",
+    "valign": "top"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "text": "γ",
+  "created_at": 1798380000000,
+  "updated_at": 1798380000000
+ },
+ {
+  "id": 1798380000000004,
+  "name": "α₁",
+  "tool": "HorizontalRay",
+  "style": {
+   "stroke": {
+    "color": [
+     91,
+     123,
+     213,
+     255
+    ],
+    "width": 0.7,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     91,
+     123,
+     213,
+     255
+    ],
+    "size": 15.0,
+    "bold": false,
+    "italic": false,
+    "align": "left",
+    "valign": "top"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "text": "α₁",
+  "created_at": 1798380000000,
+  "updated_at": 1798380000000
+ },
+ {
+  "id": 1798380000000005,
+  "name": "β₁",
+  "tool": "HorizontalRay",
+  "style": {
+   "stroke": {
+    "color": [
+     91,
+     123,
+     213,
+     255
+    ],
+    "width": 0.7,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     91,
+     123,
+     213,
+     255
+    ],
+    "size": 15.0,
+    "bold": false,
+    "italic": false,
+    "align": "left",
+    "valign": "top"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "text": "β₁",
+  "created_at": 1798380000000,
+  "updated_at": 1798380000000
+ }
+]

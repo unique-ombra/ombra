@@ -113,6 +113,10 @@ fn open() -> Result<Arc<dyn ObservationStore>, StoreError> {
 /// Tests keep observations in memory, so they never touch a person's data.
 #[cfg(test)]
 fn open() -> Result<Arc<dyn ObservationStore>, StoreError> {
+    // A live test names the copy of a real database it reads.
+    if let Some(file) = std::env::var_os("OMBRA_CANDLES") {
+        return Ok(Arc::new(degenview_data_sqlite::SqliteStore::open(std::path::Path::new(&file))?));
+    }
     Ok(Arc::new(degenview_data_core::MemoryStore::new()))
 }
 

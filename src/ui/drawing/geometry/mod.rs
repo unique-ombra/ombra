@@ -519,6 +519,24 @@ pub fn brush_curve(points: &[Pos2]) -> Vec<Pos2> {
     curve
 }
 
+/// Custom build: every inner point becomes the 1-2-1 mean of itself and its neighbours, `passes`
+/// times. The ends stay.
+pub fn steady(points: &[Pos2], passes: usize) -> Vec<Pos2> {
+    let mut current = points.to_vec();
+    if current.len() < 3 {
+        return current;
+    }
+    let mut next = current.clone();
+    for _ in 0..passes {
+        for (index, three) in current.windows(3).enumerate() {
+            let [before, at, after] = [three[0], three[1], three[2]];
+            next[index + 1] = at + ((before - at) + (after - at)) / 4.0;
+        }
+        std::mem::swap(&mut current, &mut next);
+    }
+    current
+}
+
 /// Chaikin corner cutting, `passes` times, ends kept. Skipped (the points returned as they are)
 /// once the result would pass `limit` points.
 pub fn smooth(points: &[Pos2], passes: usize, limit: usize) -> Vec<Pos2> {
