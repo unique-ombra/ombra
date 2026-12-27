@@ -1,0 +1,9201 @@
+{
+ "charts": [
+  {
+   "id": 1798202403769914000,
+   "name": "OLD STYLE",
+   "description": "GRIGIO NERO TPVERDEROSSO",
+   "appearance": {
+    "bullish": [
+     255,
+     255,
+     255
+    ],
+    "bearish": [
+     184,
+     184,
+     184
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       219,
+       219,
+       219,
+       255
+      ],
+      "down_body": [
+       184,
+       184,
+       184,
+       255
+      ],
+      "up_border": [
+       99,
+       99,
+       99,
+       255
+      ],
+      "down_border": [
+       99,
+       99,
+       99,
+       255
+      ],
+      "up_wick": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "down_wick": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "color_by_previous_close": true
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798202403769,
+   "updated_at": 1798202403769
+  },
+  {
+   "id": 1798233321299997000,
+   "name": "Tiffany e Cacao",
+   "description": "Azzurro Tiffany e cioccolato fondente, zona a nastro tratteggiato e scritte dentro le linee.",
+   "appearance": {
+    "bullish": [
+     79,
+     209,
+     197
+    ],
+    "bearish": [
+     90,
+     51,
+     38
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       79,
+       209,
+       197,
+       255
+      ],
+      "down_body": [
+       90,
+       51,
+       38,
+       255
+      ],
+      "up_border": [
+       14,
+       140,
+       132,
+       255
+      ],
+      "down_border": [
+       59,
+       31,
+       22,
+       255
+      ],
+      "up_wick": [
+       14,
+       140,
+       132,
+       255
+      ],
+      "down_wick": [
+       59,
+       31,
+       22,
+       255
+      ],
+      "color_by_previous_close": false
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299997001,
+   "name": "Tavola Cianografica",
+   "description": "Disegno d'architetto a china cobalto, vuote in salita e piene in discesa, con correzioni a matita rossa.",
+   "appearance": {
+    "bullish": [
+     219,
+     230,
+     255
+    ],
+    "bearish": [
+     31,
+     79,
+     216
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       219,
+       230,
+       255,
+       255
+      ],
+      "down_body": [
+       31,
+       79,
+       216,
+       255
+      ],
+      "up_border": [
+       31,
+       79,
+       216,
+       255
+      ],
+      "down_border": [
+       31,
+       79,
+       216,
+       255
+      ],
+      "up_wick": [
+       31,
+       79,
+       216,
+       255
+      ],
+      "down_wick": [
+       31,
+       79,
+       216,
+       255
+      ],
+      "color_by_previous_close": false
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299997002,
+   "name": "Ligne Claire",
+   "description": "Fumetto franco-belga: turchese e pomodoro campiti, contorni e stoppini a china indaco.",
+   "appearance": {
+    "bullish": [
+     34,
+     211,
+     192
+    ],
+    "bearish": [
+     255,
+     84,
+     54
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       34,
+       211,
+       192,
+       255
+      ],
+      "down_body": [
+       255,
+       84,
+       54,
+       255
+      ],
+      "up_border": [
+       43,
+       37,
+       112,
+       255
+      ],
+      "down_border": [
+       43,
+       37,
+       112,
+       255
+      ],
+      "up_wick": [
+       43,
+       37,
+       112,
+       255
+      ],
+      "down_wick": [
+       43,
+       37,
+       112,
+       255
+      ],
+      "color_by_previous_close": false
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299997003,
+   "name": "Vetro di Murano",
+   "description": "Corpi tenui come vetro soffiato con bordo forte smeraldo e prugna, rifiniture in oro.",
+   "appearance": {
+    "bullish": [
+     111,
+     221,
+     172
+    ],
+    "bearish": [
+     207,
+     127,
+     227
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       111,
+       221,
+       172,
+       255
+      ],
+      "down_body": [
+       207,
+       127,
+       227,
+       255
+      ],
+      "up_border": [
+       0,
+       143,
+       93,
+       255
+      ],
+      "down_border": [
+       138,
+       31,
+       168,
+       255
+      ],
+      "up_wick": [
+       0,
+       143,
+       93,
+       255
+      ],
+      "down_wick": [
+       138,
+       31,
+       168,
+       255
+      ],
+      "color_by_previous_close": false
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299997004,
+   "name": "Onda di Hokusai",
+   "description": "Blu di Prussia e schiuma azzurra, con il sigillo vermiglio dell'incisore.",
+   "appearance": {
+    "bullish": [
+     185,
+     214,
+     232
+    ],
+    "bearish": [
+     22,
+     62,
+     110
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       185,
+       214,
+       232,
+       255
+      ],
+      "down_body": [
+       22,
+       62,
+       110,
+       255
+      ],
+      "up_border": [
+       22,
+       62,
+       110,
+       255
+      ],
+      "down_border": [
+       22,
+       62,
+       110,
+       255
+      ],
+      "up_wick": [
+       22,
+       62,
+       110,
+       255
+      ],
+      "down_wick": [
+       22,
+       62,
+       110,
+       255
+      ],
+      "color_by_previous_close": false
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798235486710816000,
+   "name": "PERSONAL TEMPLATE",
+   "description": null,
+   "appearance": {
+    "bullish": [
+     255,
+     255,
+     255
+    ],
+    "bearish": [
+     184,
+     184,
+     184
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "down_body": [
+       184,
+       184,
+       184,
+       255
+      ],
+      "up_border": [
+       99,
+       99,
+       99,
+       255
+      ],
+      "down_border": [
+       99,
+       99,
+       99,
+       255
+      ],
+      "up_wick": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "down_wick": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "color_by_previous_close": true
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798235486710,
+   "updated_at": 1798235486710
+  },
+  {
+   "id": 1798244654910000000,
+   "name": "Samurai",
+   "description": null,
+   "appearance": {
+    "bullish": [
+     255,
+     255,
+     255
+    ],
+    "bearish": [
+     21,
+     22,
+     26
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "down_body": [
+       21,
+       22,
+       26,
+       255
+      ],
+      "up_border": [
+       193,
+       18,
+       31,
+       255
+      ],
+      "down_border": [
+       21,
+       22,
+       26,
+       255
+      ],
+      "up_wick": [
+       193,
+       18,
+       31,
+       255
+      ],
+      "down_wick": [
+       193,
+       18,
+       31,
+       255
+      ],
+      "color_by_previous_close": true
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798244654910
+  },
+  {
+   "id": 1798244654910000001,
+   "name": "Corvo",
+   "description": null,
+   "appearance": {
+    "bullish": [
+     115,
+     130,
+     255
+    ],
+    "bearish": [
+     21,
+     22,
+     26
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       115,
+       130,
+       255,
+       255
+      ],
+      "down_body": [
+       21,
+       22,
+       26,
+       255
+      ],
+      "up_border": [
+       21,
+       22,
+       26,
+       255
+      ],
+      "down_border": [
+       21,
+       22,
+       26,
+       255
+      ],
+      "up_wick": [
+       21,
+       22,
+       26,
+       255
+      ],
+      "down_wick": [
+       85,
+       102,
+       255,
+       255
+      ],
+      "color_by_previous_close": true
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798244654910
+  },
+  {
+   "id": 1798244654910000002,
+   "name": "Mentolo",
+   "description": null,
+   "appearance": {
+    "bullish": [
+     46,
+     230,
+     197
+    ],
+    "bearish": [
+     11,
+     31,
+     42
+    ],
+    "axis_decimals": null,
+    "axis_small_prices": "zero_count",
+    "style": {
+     "chart_type": "candles",
+     "candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": [
+       46,
+       230,
+       197,
+       255
+      ],
+      "down_body": [
+       11,
+       31,
+       42,
+       255
+      ],
+      "up_border": [
+       0,
+       107,
+       94,
+       255
+      ],
+      "down_border": [
+       11,
+       31,
+       42,
+       255
+      ],
+      "up_wick": [
+       0,
+       107,
+       94,
+       255
+      ],
+      "down_wick": [
+       0,
+       168,
+       146,
+       255
+      ],
+      "color_by_previous_close": true
+     },
+     "hollow": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "bars": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "high_low": {
+      "thin": false,
+      "ticks": true,
+      "up": null,
+      "down": null,
+      "color_by_previous_close": false,
+      "labels": false
+     },
+     "volume_candles": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "heikin_ashi": {
+      "body": true,
+      "border": true,
+      "wick": true,
+      "up_body": null,
+      "down_body": null,
+      "up_border": null,
+      "down_border": null,
+      "up_wick": null,
+      "down_wick": null,
+      "color_by_previous_close": false
+     },
+     "line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "line_markers": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "step_line": {
+      "source": "close",
+      "color": null,
+      "width": 2,
+      "dash": "solid",
+      "marker_size": 3
+     },
+     "area": {
+      "source": "close",
+      "line": null,
+      "width": 2,
+      "top": null,
+      "bottom": null
+     },
+     "hlc_area": {
+      "high_line": null,
+      "low_line": null,
+      "close_line": null,
+      "high_fill": null,
+      "low_fill": null,
+      "width": 2
+     },
+     "baseline": {
+      "source": "close",
+      "level_percent": 50.0,
+      "top_line": null,
+      "bottom_line": null,
+      "top_fill": null,
+      "bottom_fill": null,
+      "width": 2
+     },
+     "columns": {
+      "source": "close",
+      "up": null,
+      "down": null,
+      "color_by_previous_close": true
+     },
+     "renko": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "wicks": false,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "kagi": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "source": "close",
+      "up": null,
+      "down": null,
+      "width": 3
+     },
+     "line_break": {
+      "lines": 3,
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      }
+     },
+     "point_figure": {
+      "size": {
+       "method": "atr",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 1.0
+      },
+      "reversal": 3,
+      "source": "close",
+      "up": null,
+      "down": null,
+      "outlines": false
+     },
+     "range": {
+      "size": {
+       "method": "percent",
+       "amount": 1.0,
+       "atr_length": 14,
+       "percent": 0.5
+      },
+      "look": "candles",
+      "candle": {
+       "body": true,
+       "border": true,
+       "wick": true,
+       "up_body": null,
+       "down_body": null,
+       "up_border": null,
+       "down_border": null,
+       "up_wick": null,
+       "down_wick": null,
+       "color_by_previous_close": false
+      },
+      "bars": {
+       "thin": false,
+       "ticks": true,
+       "up": null,
+       "down": null,
+       "color_by_previous_close": false,
+       "labels": false
+      }
+     }
+    },
+    "canvas": {
+     "background": {
+      "mode": "solid",
+      "solid": [
+       255,
+       255,
+       255,
+       255
+      ],
+      "top": null,
+      "bottom": null
+     },
+     "vertical_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "horizontal_grid": {
+      "visible": false,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "pane_separator": {
+      "visible": true,
+      "color": null,
+      "dash": "solid",
+      "width": 1
+     },
+     "crosshair": {
+      "visible": true,
+      "color": [
+       0,
+       0,
+       0,
+       126
+      ],
+      "dash": "dotted",
+      "width": 1
+     },
+     "watermark": {
+      "mode": "hidden",
+      "color": null
+     },
+     "scales": {
+      "text_color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "text_size": "pt12",
+      "line_color": null
+     },
+     "buttons": {
+      "navigation": "on_hover",
+      "pane": "on_hover"
+     },
+     "margins": {
+      "top": 10,
+      "bottom": 8,
+      "right": 10
+     },
+     "chart_values": false
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798244654910
+  }
+ ],
+ "drawings": [
+  {
+   "id": 1797462000000025,
+   "name": "Consegna",
+   "tool": "TrendLine",
+   "style": {
+    "stroke": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": true,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": false,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "right",
+     "always_show": false
+    }
+   },
+   "text": "DLV",
+   "created_at": 1797461061829,
+   "updated_at": 1798243907732
+  },
+  {
+   "id": 1797462000000026,
+   "name": "LINE",
+   "tool": "TrendLine",
+   "style": {
+    "stroke": {
+     "color": [
+      99,
+      99,
+      99,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 10.0,
+     "bold": false,
+     "italic": false,
+     "align": "right",
+     "valign": "top"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": false,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "right",
+     "always_show": false
+    }
+   },
+   "created_at": 1797461061829,
+   "updated_at": 1797461061829
+  },
+  {
+   "id": 1797462000000027,
+   "name": "Liq",
+   "tool": "TrendLine",
+   "style": {
+    "stroke": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": true,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": false,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "right",
+     "always_show": false
+    }
+   },
+   "text": "LIQ",
+   "created_at": 1797461061829,
+   "updated_at": 1798243938828
+  },
+  {
+   "id": 1797462000000020,
+   "name": "OLD STYLE",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      8,
+      153,
+      129,
+      51
+     ],
+     "stop": [
+      242,
+      54,
+      69,
+      51
+     ],
+     "success": [
+      76,
+      175,
+      80,
+      255
+     ],
+     "failure": [
+      242,
+      54,
+      69,
+      255
+     ],
+     "label": [
+      88,
+      88,
+      88,
+      255
+     ]
+    }
+   },
+   "created_at": 1797461061829,
+   "updated_at": 1797461061829
+  },
+  {
+   "id": 1797462000000024,
+   "name": "OLD STYLE",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      8,
+      153,
+      129,
+      51
+     ],
+     "stop": [
+      242,
+      54,
+      69,
+      51
+     ],
+     "success": [
+      76,
+      175,
+      80,
+      255
+     ],
+     "failure": [
+      242,
+      54,
+      69,
+      255
+     ],
+     "label": [
+      88,
+      88,
+      88,
+      255
+     ]
+    }
+   },
+   "created_at": 1797461061829,
+   "updated_at": 1797461061829
+  },
+  {
+   "id": 1798233321299897095,
+   "name": "Tiffany e Cacao",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      23,
+      184,
+      173,
+      43
+     ],
+     "stop": [
+      194,
+      112,
+      61,
+      43
+     ],
+     "success": [
+      14,
+      140,
+      132,
+      255
+     ],
+     "failure": [
+      59,
+      31,
+      22,
+      255
+     ],
+     "label": [
+      59,
+      31,
+      22,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897096,
+   "name": "Tiffany e Cacao",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      23,
+      184,
+      173,
+      43
+     ],
+     "stop": [
+      194,
+      112,
+      61,
+      43
+     ],
+     "success": [
+      14,
+      140,
+      132,
+      255
+     ],
+     "failure": [
+      59,
+      31,
+      22,
+      255
+     ],
+     "label": [
+      59,
+      31,
+      22,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897189,
+   "name": "Tavola Cianografica",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      31,
+      79,
+      216,
+      28
+     ],
+     "stop": [
+      240,
+      72,
+      36,
+      34
+     ],
+     "success": [
+      31,
+      79,
+      216,
+      255
+     ],
+     "failure": [
+      31,
+      79,
+      216,
+      255
+     ],
+     "label": [
+      29,
+      63,
+      166,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897190,
+   "name": "Tavola Cianografica",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      31,
+      79,
+      216,
+      28
+     ],
+     "stop": [
+      240,
+      72,
+      36,
+      34
+     ],
+     "success": [
+      31,
+      79,
+      216,
+      255
+     ],
+     "failure": [
+      31,
+      79,
+      216,
+      255
+     ],
+     "label": [
+      29,
+      63,
+      166,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897283,
+   "name": "Ligne Claire",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      34,
+      211,
+      192,
+      48
+     ],
+     "stop": [
+      255,
+      84,
+      54,
+      40
+     ],
+     "success": [
+      43,
+      37,
+      112,
+      255
+     ],
+     "failure": [
+      43,
+      37,
+      112,
+      255
+     ],
+     "label": [
+      43,
+      37,
+      112,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897284,
+   "name": "Ligne Claire",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      34,
+      211,
+      192,
+      48
+     ],
+     "stop": [
+      255,
+      84,
+      54,
+      40
+     ],
+     "success": [
+      43,
+      37,
+      112,
+      255
+     ],
+     "failure": [
+      43,
+      37,
+      112,
+      255
+     ],
+     "label": [
+      43,
+      37,
+      112,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897377,
+   "name": "Vetro di Murano",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      0,
+      179,
+      116,
+      36
+     ],
+     "stop": [
+      163,
+      43,
+      196,
+      36
+     ],
+     "success": [
+      0,
+      143,
+      93,
+      255
+     ],
+     "failure": [
+      138,
+      31,
+      168,
+      255
+     ],
+     "label": [
+      184,
+      125,
+      0,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897378,
+   "name": "Vetro di Murano",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      0,
+      179,
+      116,
+      36
+     ],
+     "stop": [
+      163,
+      43,
+      196,
+      36
+     ],
+     "success": [
+      0,
+      143,
+      93,
+      255
+     ],
+     "failure": [
+      138,
+      31,
+      168,
+      255
+     ],
+     "label": [
+      184,
+      125,
+      0,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897471,
+   "name": "Onda di Hokusai",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      76,
+      143,
+      192,
+      48
+     ],
+     "stop": [
+      216,
+      67,
+      42,
+      36
+     ],
+     "success": [
+      22,
+      62,
+      110,
+      255
+     ],
+     "failure": [
+      22,
+      62,
+      110,
+      255
+     ],
+     "label": [
+      22,
+      62,
+      110,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798233321299897472,
+   "name": "Onda di Hokusai",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      76,
+      143,
+      192,
+      48
+     ],
+     "stop": [
+      216,
+      67,
+      42,
+      36
+     ],
+     "success": [
+      22,
+      62,
+      110,
+      255
+     ],
+     "failure": [
+      22,
+      62,
+      110,
+      255
+     ],
+     "label": [
+      22,
+      62,
+      110,
+      255
+     ]
+    }
+   },
+   "created_at": 1798233321299,
+   "updated_at": 1798233321299
+  },
+  {
+   "id": 1798237775925148000,
+   "name": "PERSONAL SHORT",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      0,
+      184,
+      208,
+      75
+     ],
+     "stop": [
+      70,
+      70,
+      70,
+      51
+     ],
+     "success": [
+      76,
+      175,
+      80,
+      255
+     ],
+     "failure": [
+      242,
+      54,
+      69,
+      255
+     ],
+     "label": [
+      88,
+      88,
+      88,
+      255
+     ]
+    }
+   },
+   "created_at": 1798237775925,
+   "updated_at": 1798237775925
+  },
+  {
+   "id": 1798238651719000000,
+   "name": "PERSONAL LONG",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      0,
+      184,
+      208,
+      75
+     ],
+     "stop": [
+      70,
+      70,
+      70,
+      51
+     ],
+     "success": [
+      76,
+      175,
+      80,
+      255
+     ],
+     "failure": [
+      242,
+      54,
+      69,
+      255
+     ],
+     "label": [
+      88,
+      88,
+      88,
+      255
+     ]
+    }
+   },
+   "created_at": 1798238651719,
+   "updated_at": 1798238651719
+  },
+  {
+   "id": 1798244094904222000,
+   "name": "elq",
+   "tool": "TrendLine",
+   "style": {
+    "stroke": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dotted"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": true,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": false,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "right",
+     "always_show": false
+    }
+   },
+   "text": "ELQ",
+   "created_at": 1798244094904,
+   "updated_at": 1798244094904
+  },
+  {
+   "id": 1798244220736482000,
+   "name": "1112",
+   "tool": "TrendLine",
+   "style": {
+    "stroke": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": true,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      41,
+      98,
+      255,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": false,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "right",
+     "always_show": false
+    }
+   },
+   "text": "KLV",
+   "created_at": 1798244220736,
+   "updated_at": 1798244220736
+  },
+  {
+   "id": 1798244654910000100,
+   "name": "Samurai",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      193,
+      18,
+      31,
+      41
+     ],
+     "stop": [
+      21,
+      22,
+      26,
+      41
+     ],
+     "success": [
+      193,
+      18,
+      31,
+      255
+     ],
+     "failure": [
+      21,
+      22,
+      26,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798244654910
+  },
+  {
+   "id": 1798244654910000101,
+   "name": "Samurai",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      193,
+      18,
+      31,
+      41
+     ],
+     "stop": [
+      21,
+      22,
+      26,
+      41
+     ],
+     "success": [
+      193,
+      18,
+      31,
+      255
+     ],
+     "failure": [
+      21,
+      22,
+      26,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798244654910
+  },
+  {
+   "id": 1798244654910000102,
+   "name": "Corvo",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      85,
+      102,
+      255,
+      41
+     ],
+     "stop": [
+      21,
+      22,
+      26,
+      41
+     ],
+     "success": [
+      85,
+      102,
+      255,
+      255
+     ],
+     "failure": [
+      21,
+      22,
+      26,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798244654910
+  },
+  {
+   "id": 1798244654910000103,
+   "name": "Corvo",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      85,
+      102,
+      255,
+      41
+     ],
+     "stop": [
+      21,
+      22,
+      26,
+      41
+     ],
+     "success": [
+      85,
+      102,
+      255,
+      255
+     ],
+     "failure": [
+      21,
+      22,
+      26,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798244654910
+  },
+  {
+   "id": 1798244654910000104,
+   "name": "Mentolo",
+   "tool": "LongPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      30,
+      205,
+      175,
+      51
+     ],
+     "stop": [
+      11,
+      31,
+      42,
+      41
+     ],
+     "success": [
+      31,
+      207,
+      176,
+      255
+     ],
+     "failure": [
+      11,
+      31,
+      42,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798280650793
+  },
+  {
+   "id": 1798244654910000105,
+   "name": "Mentolo",
+   "tool": "ShortPosition",
+   "style": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      30,
+      205,
+      175,
+      51
+     ],
+     "stop": [
+      11,
+      31,
+      42,
+      41
+     ],
+     "success": [
+      31,
+      207,
+      176,
+      255
+     ],
+     "failure": [
+      11,
+      31,
+      42,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "created_at": 1798244654910,
+   "updated_at": 1798280661838
+  }
+ ],
+ "themes": {
+  "1798233321299997000": {
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      23,
+      184,
+      173,
+      43
+     ],
+     "stop": [
+      194,
+      112,
+      61,
+      43
+     ],
+     "success": [
+      14,
+      140,
+      132,
+      255
+     ],
+     "failure": [
+      59,
+      31,
+      22,
+      255
+     ],
+     "label": [
+      59,
+      31,
+      22,
+      255
+     ]
+    }
+   },
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      23,
+      184,
+      173,
+      43
+     ],
+     "stop": [
+      194,
+      112,
+      61,
+      43
+     ],
+     "success": [
+      14,
+      140,
+      132,
+      255
+     ],
+     "failure": [
+      59,
+      31,
+      22,
+      255
+     ],
+     "label": [
+      59,
+      31,
+      22,
+      255
+     ]
+    }
+   }
+  },
+  "1798233321299997001": {
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      31,
+      79,
+      216,
+      28
+     ],
+     "stop": [
+      240,
+      72,
+      36,
+      34
+     ],
+     "success": [
+      31,
+      79,
+      216,
+      255
+     ],
+     "failure": [
+      31,
+      79,
+      216,
+      255
+     ],
+     "label": [
+      29,
+      63,
+      166,
+      255
+     ]
+    }
+   },
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      31,
+      79,
+      216,
+      28
+     ],
+     "stop": [
+      240,
+      72,
+      36,
+      34
+     ],
+     "success": [
+      31,
+      79,
+      216,
+      255
+     ],
+     "failure": [
+      31,
+      79,
+      216,
+      255
+     ],
+     "label": [
+      29,
+      63,
+      166,
+      255
+     ]
+    }
+   }
+  },
+  "1798233321299997003": {
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      0,
+      179,
+      116,
+      36
+     ],
+     "stop": [
+      163,
+      43,
+      196,
+      36
+     ],
+     "success": [
+      0,
+      143,
+      93,
+      255
+     ],
+     "failure": [
+      138,
+      31,
+      168,
+      255
+     ],
+     "label": [
+      184,
+      125,
+      0,
+      255
+     ]
+    }
+   },
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      0,
+      179,
+      116,
+      36
+     ],
+     "stop": [
+      163,
+      43,
+      196,
+      36
+     ],
+     "success": [
+      0,
+      143,
+      93,
+      255
+     ],
+     "failure": [
+      138,
+      31,
+      168,
+      255
+     ],
+     "label": [
+      184,
+      125,
+      0,
+      255
+     ]
+    }
+   }
+  },
+  "1798233321299997002": {
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      34,
+      211,
+      192,
+      48
+     ],
+     "stop": [
+      255,
+      84,
+      54,
+      40
+     ],
+     "success": [
+      43,
+      37,
+      112,
+      255
+     ],
+     "failure": [
+      43,
+      37,
+      112,
+      255
+     ],
+     "label": [
+      43,
+      37,
+      112,
+      255
+     ]
+    }
+   },
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      34,
+      211,
+      192,
+      48
+     ],
+     "stop": [
+      255,
+      84,
+      54,
+      40
+     ],
+     "success": [
+      43,
+      37,
+      112,
+      255
+     ],
+     "failure": [
+      43,
+      37,
+      112,
+      255
+     ],
+     "label": [
+      43,
+      37,
+      112,
+      255
+     ]
+    }
+   }
+  },
+  "1798233321299997004": {
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      76,
+      143,
+      192,
+      48
+     ],
+     "stop": [
+      216,
+      67,
+      42,
+      36
+     ],
+     "success": [
+      22,
+      62,
+      110,
+      255
+     ],
+     "failure": [
+      22,
+      62,
+      110,
+      255
+     ],
+     "label": [
+      22,
+      62,
+      110,
+      255
+     ]
+    }
+   },
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      76,
+      143,
+      192,
+      48
+     ],
+     "stop": [
+      216,
+      67,
+      42,
+      36
+     ],
+     "success": [
+      22,
+      62,
+      110,
+      255
+     ],
+     "failure": [
+      22,
+      62,
+      110,
+      255
+     ],
+     "label": [
+      22,
+      62,
+      110,
+      255
+     ]
+    }
+   }
+  },
+  "1798202403769914000": {
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      8,
+      153,
+      129,
+      51
+     ],
+     "stop": [
+      242,
+      54,
+      69,
+      51
+     ],
+     "success": [
+      76,
+      175,
+      80,
+      255
+     ],
+     "failure": [
+      242,
+      54,
+      69,
+      255
+     ],
+     "label": [
+      88,
+      88,
+      88,
+      255
+     ]
+    }
+   },
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      8,
+      153,
+      129,
+      51
+     ],
+     "stop": [
+      242,
+      54,
+      69,
+      51
+     ],
+     "success": [
+      76,
+      175,
+      80,
+      255
+     ],
+     "failure": [
+      242,
+      54,
+      69,
+      255
+     ],
+     "label": [
+      88,
+      88,
+      88,
+      255
+     ]
+    }
+   }
+  },
+  "1798235486710816000": {
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      0,
+      184,
+      208,
+      75
+     ],
+     "stop": [
+      70,
+      70,
+      70,
+      51
+     ],
+     "success": [
+      76,
+      175,
+      80,
+      255
+     ],
+     "failure": [
+      242,
+      54,
+      69,
+      255
+     ],
+     "label": [
+      88,
+      88,
+      88,
+      255
+     ]
+    }
+   },
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      0,
+      184,
+      208,
+      75
+     ],
+     "stop": [
+      70,
+      70,
+      70,
+      51
+     ],
+     "success": [
+      76,
+      175,
+      80,
+      255
+     ],
+     "failure": [
+      242,
+      54,
+      69,
+      255
+     ],
+     "label": [
+      88,
+      88,
+      88,
+      255
+     ]
+    }
+   }
+  },
+  "1798244654910000000": {
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      193,
+      18,
+      31,
+      41
+     ],
+     "stop": [
+      21,
+      22,
+      26,
+      41
+     ],
+     "success": [
+      193,
+      18,
+      31,
+      255
+     ],
+     "failure": [
+      21,
+      22,
+      26,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      193,
+      18,
+      31,
+      41
+     ],
+     "stop": [
+      21,
+      22,
+      26,
+      41
+     ],
+     "success": [
+      193,
+      18,
+      31,
+      255
+     ],
+     "failure": [
+      21,
+      22,
+      26,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   }
+  },
+  "1798244654910000001": {
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      85,
+      102,
+      255,
+      41
+     ],
+     "stop": [
+      21,
+      22,
+      26,
+      41
+     ],
+     "success": [
+      85,
+      102,
+      255,
+      255
+     ],
+     "failure": [
+      21,
+      22,
+      26,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      85,
+      102,
+      255,
+      41
+     ],
+     "stop": [
+      21,
+      22,
+      26,
+      41
+     ],
+     "success": [
+      85,
+      102,
+      255,
+      255
+     ],
+     "failure": [
+      21,
+      22,
+      26,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   }
+  },
+  "1798244654910000002": {
+   "LongPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": true,
+     "profit": [
+      31,
+      207,
+      176,
+      41
+     ],
+     "stop": [
+      11,
+      31,
+      42,
+      41
+     ],
+     "success": [
+      31,
+      207,
+      176,
+      255
+     ],
+     "failure": [
+      11,
+      31,
+      42,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   },
+   "ShortPosition": {
+    "stroke": {
+     "color": [
+      156,
+      156,
+      156,
+      255
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "fill": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      51
+     ]
+    },
+    "text": {
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ],
+     "size": 14.0,
+     "bold": false,
+     "italic": false,
+     "align": "center",
+     "valign": "middle"
+    },
+    "extend_left": false,
+    "extend_right": false,
+    "middle_line": {
+     "enabled": false,
+     "color": [
+      128,
+      128,
+      128,
+      255
+     ],
+     "width": 1.0,
+     "dash": "dashed"
+    },
+    "head_start": "plain",
+    "head_end": "plain",
+    "middle_point": false,
+    "price_labels": true,
+    "stats": {
+     "price_range": false,
+     "percent": false,
+     "bars": false,
+     "time": false,
+     "distance": false,
+     "angle": false,
+     "position": "center",
+     "always_show": false
+    },
+    "position": {
+     "account": 50000.0,
+     "lot": 1.0,
+     "risk": 1.0,
+     "risk_percent": true,
+     "leverage": 100.0,
+     "qty_precision": 2,
+     "compact": true,
+     "always_stats": false,
+     "profit": [
+      31,
+      207,
+      176,
+      41
+     ],
+     "stop": [
+      11,
+      31,
+      42,
+      41
+     ],
+     "success": [
+      31,
+      207,
+      176,
+      255
+     ],
+     "failure": [
+      11,
+      31,
+      42,
+      255
+     ],
+     "label": [
+      21,
+      22,
+      26,
+      255
+     ]
+    }
+   }
+  }
+ },
+ "defaults": {
+  "Path": {
+   "stroke": {
+    "color": [
+     128,
+     128,
+     128,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "size": 14.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "arrow",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "TrendLine": {
+   "stroke": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "size": 14.0,
+    "bold": false,
+    "italic": true,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "right",
+    "always_show": false
+   }
+  },
+  "Text": {
+   "stroke": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": true,
+    "color": [
+     255,
+     255,
+     255,
+     64
+    ]
+   },
+   "text": {
+    "color": [
+     242,
+     54,
+     69,
+     255
+    ],
+    "size": 20.0,
+    "bold": true,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   },
+   "border": {
+    "enabled": false,
+    "color": [
+     112,
+     112,
+     112,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "wrap": true,
+   "box_width": 222.0
+  },
+  "HorizontalRay": {
+   "stroke": {
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "size": 12.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "bottom"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": true,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "VerticalLine": {
+   "stroke": {
+    "color": [
+     242,
+     54,
+     69,
+     255
+    ],
+    "width": 3.0,
+    "dash": "dotted"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "size": 14.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "Rectangle": {
+   "stroke": {
+    "color": [
+     255,
+     255,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": true,
+    "color": [
+     244,
+     55,
+     67,
+     46
+    ]
+   },
+   "text": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "size": 10.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     255,
+     255,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "Curve": {
+   "stroke": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dotted"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "size": 18.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "Highlighter": {
+   "stroke": {
+    "color": [
+     1,
+     55,
+     250,
+     255
+    ],
+    "width": 3.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     242,
+     54,
+     69,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     242,
+     54,
+     69,
+     51
+    ],
+    "size": 14.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     242,
+     54,
+     69,
+     51
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "ArrowMarker": {
+   "stroke": {
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ]
+   },
+   "text": {
+    "color": [
+     30,
+     83,
+     229,
+     255
+    ],
+    "size": 12.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "Note": {
+   "stroke": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     255,
+     255,
+     255,
+     255
+    ]
+   },
+   "text": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "size": 18.0,
+    "bold": false,
+    "italic": true,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   },
+   "border": {
+    "enabled": true,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   }
+  },
+  "Callout": {
+   "stroke": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     0,
+     0,
+     0,
+     178
+    ]
+   },
+   "text": {
+    "color": [
+     255,
+     255,
+     255,
+     255
+    ],
+    "size": 18.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   },
+   "border": {
+    "enabled": false,
+    "color": [
+     0,
+     151,
+     167,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   }
+  },
+  "Arc": {
+   "stroke": {
+    "color": [
+     156,
+     156,
+     156,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     219,
+     219,
+     219,
+     0
+    ]
+   },
+   "text": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "size": 18.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "Signpost": {
+   "stroke": {
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.5,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": true,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ]
+   },
+   "text": {
+    "color": [
+     255,
+     255,
+     255,
+     255
+    ],
+    "size": 12.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   },
+   "emoji": "dollar",
+   "emoji_shown": true
+  },
+  "Brush": {
+   "stroke": {
+    "color": [
+     103,
+     58,
+     183,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     0,
+     188,
+     212,
+     128
+    ]
+   },
+   "text": {
+    "color": [
+     255,
+     159,
+     10,
+     255
+    ],
+    "size": 14.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     255,
+     159,
+     10,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "DateRange": {
+   "stroke": {
+    "color": [
+     76,
+     175,
+     80,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     74,
+     20,
+     140,
+     73
+    ]
+   },
+   "text": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "size": 18.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  },
+  "FibRetracement": {
+   "stroke": {
+    "color": [
+     0,
+     0,
+     0,
+     77
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "fill": {
+    "enabled": true,
+    "color": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "text": {
+    "color": [
+     120,
+     123,
+     134,
+     255
+    ],
+    "size": 12.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     120,
+     123,
+     134,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   },
+   "fib": {
+    "levels": [
+     {
+      "ratio": 0.0,
+      "enabled": true,
+      "color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 0.75,
+      "enabled": false,
+      "color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 0.382,
+      "enabled": false,
+      "color": [
+       255,
+       152,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 0.5,
+      "enabled": true,
+      "color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 0.618,
+      "enabled": false,
+      "color": [
+       8,
+       153,
+       129,
+       135
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 0.71,
+      "enabled": true,
+      "color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 1.0,
+      "enabled": true,
+      "color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 2.618,
+      "enabled": false,
+      "color": [
+       242,
+       54,
+       69,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": -0.27,
+      "enabled": true,
+      "color": [
+       0,
+       0,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 4.236,
+      "enabled": false,
+      "color": [
+       233,
+       30,
+       99,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 1.272,
+      "enabled": false,
+      "color": [
+       255,
+       152,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 1.414,
+      "enabled": false,
+      "color": [
+       242,
+       54,
+       69,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 2.272,
+      "enabled": false,
+      "color": [
+       255,
+       152,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 2.414,
+      "enabled": false,
+      "color": [
+       76,
+       175,
+       80,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 2.0,
+      "enabled": false,
+      "color": [
+       8,
+       153,
+       129,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 3.0,
+      "enabled": false,
+      "color": [
+       0,
+       188,
+       212,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 3.272,
+      "enabled": false,
+      "color": [
+       128,
+       128,
+       128,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 3.414,
+      "enabled": false,
+      "color": [
+       41,
+       98,
+       255,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 4.0,
+      "enabled": false,
+      "color": [
+       242,
+       54,
+       69,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 4.272,
+      "enabled": false,
+      "color": [
+       156,
+       39,
+       176,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 4.414,
+      "enabled": false,
+      "color": [
+       233,
+       30,
+       99,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 4.618,
+      "enabled": false,
+      "color": [
+       255,
+       152,
+       0,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     },
+     {
+      "ratio": 4.764,
+      "enabled": false,
+      "color": [
+       8,
+       153,
+       129,
+       255
+      ],
+      "width": 2.0,
+      "dash": "solid"
+     }
+    ],
+    "second": [],
+    "third": [],
+    "reverse": false,
+    "log_levels": false,
+    "show_labels": true,
+    "show_prices": false,
+    "as_percent": false,
+    "label_h": "right",
+    "label_v": "bottom",
+    "sides": {
+     "left": true,
+     "right": true,
+     "top": true,
+     "bottom": true
+    },
+    "trend_line": false,
+    "full_circles": false,
+    "counterclockwise": false,
+    "readout": false,
+    "grid": {
+     "enabled": true,
+     "color": [
+      21,
+      56,
+      153,
+      204
+     ],
+     "width": 1.0,
+     "dash": "solid"
+    },
+    "scale": 0.0,
+    "second_fill": true
+   },
+   "use_one_color": true
+  },
+  "GannBox": {
+   "stroke": {
+    "color": [
+     128,
+     128,
+     128,
+     255
+    ],
+    "width": 1.0,
+    "dash": "solid"
+   },
+   "fill": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     51
+    ]
+   },
+   "text": {
+    "color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "size": 18.0,
+    "bold": false,
+    "italic": false,
+    "align": "center",
+    "valign": "middle"
+   },
+   "extend_left": false,
+   "extend_right": false,
+   "middle_line": {
+    "enabled": false,
+    "color": [
+     41,
+     98,
+     255,
+     255
+    ],
+    "width": 1.0,
+    "dash": "dashed"
+   },
+   "head_start": "plain",
+   "head_end": "plain",
+   "middle_point": false,
+   "price_labels": false,
+   "stats": {
+    "price_range": false,
+    "percent": false,
+    "bars": false,
+    "time": false,
+    "distance": false,
+    "angle": false,
+    "position": "center",
+    "always_show": false
+   }
+  }
+ }
+}

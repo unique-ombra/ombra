@@ -144,12 +144,37 @@ pub struct Room {
     pub seq: u64,
     #[serde(default)]
     pub friends: Vec<Share>,
+    /// The closed trades of each friend, for their statistics.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub books: Vec<Book>,
+}
+
+/// The trades a friend closed on a shared balance.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Book {
+    pub from: u64,
+    pub trades: Vec<TradeRecord>,
 }
 
 impl Room {
     /// The balance it started at.
     pub fn start(&self) -> f64 {
         Code::parse(&self.code).map_or(DEFAULT_BALANCE, |code| code.start())
+    }
+
+    /// The trades of friend `from`; `None` while their app has not told them.
+    pub fn book(&self, from: u64) -> Option<&[TradeRecord]> {
+        self.books.iter().find(|book| book.from == from).map(|book| &book.trades[..])
+    }
+
+    /// Files the trades of friend `from`; whether they changed.
+    pub fn file_book(&mut self, from: u64, trades: Vec<TradeRecord>) -> bool {
+        match self.books.iter_mut().find(|book| book.from == from) {
+            Some(book) if book.trades == trades => return false,
+            Some(book) => book.trades = trades,
+            None => self.books.push(Book { from, trades }),
+        }
+        true
     }
 
     /// What the friends' trades made of it.
@@ -196,6 +221,9 @@ pub struct Run {
     /// `None` for runs of before the account was chosen: the settings' balance.
     #[serde(default)]
     pub account: Option<RunAccount>,
+    /// The moment the replay reached; `None` for runs of before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<i64>,
 }
 
 fn kept() -> bool {
@@ -425,6 +453,19 @@ impl Journal {
         self.trades.iter().filter(move |trade| trade.run_id == run_id)
     }
 
+    /// The history played in the runs `wanted` picks, from where each started to where it got (its
+    /// last exit, for a run of before that was kept).
+    pub fn played(&self, wanted: impl Fn(&Run) -> bool) -> Vec<(i64, i64)> {
+        self.runs
+            .iter()
+            .filter(|run| wanted(run))
+            .map(|run| {
+                let last = self.trades_of(run.id).map(|trade| trade.exit_ms).max();
+                (run.start_ms, run.end_ms.max(last).unwrap_or(run.start_ms).max(run.start_ms))
+            })
+            .collect()
+    }
+
     /// Keeps run `id` under `name`.
     pub fn keep_run(&mut self, id: u64, name: &str) {
         if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
@@ -508,6 +549,7 @@ mod tests {
             name: name.into(),
             saved: true,
             account: None,
+            end_ms: None,
         });
         journal
     }

@@ -1,5 +1,20 @@
 [
   {
+    "number": 202612271022,
+    "version": "2026.12.27",
+    "date": "2026-12-27",
+    "new": [
+      "Backtest con un amico: in Statistics scegli My trades o Friend e vedi le sue statistiche complete, come se fossero tue: risultato, sessioni, giorni, trade uno per uno e calendario. Lui vede le tue allo stesso modo. Si vedono solo i trade fatti nella stanza, e nessuno può modificare quelli dell'altro. Serve questa versione a tutti e due.",
+      "Statistiche: in alto c'è il periodo backtestato, con le settimane. Accanto agli altri numeri ci sono i trade a settimana e gli R medi a settimana.",
+      "I template di candele, linee e posizioni sono già dentro Ombra per tutti. Quelli che hai restano come sono.",
+      "Cinque indicatori pronti in My scripts: ArteFibo, Daily Weekly BIAS, SMFX 0 drawdown, Zone strategia e Zone strategia backtest.",
+      "Le scritte dei template di linee sono in maiuscolo: DLV, LIQ, ELQ e KLV."
+    ],
+    "fixed": [
+      "Importazione da TradingView: arrivano anche i disegni su Solana e sul DXY."
+    ]
+  },
+  {
     "number": 202612261814,
     "version": "2026.12.26-2",
     "date": "2026-12-26",

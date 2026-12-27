@@ -1,8 +1,9 @@
 //! The few MQTT 3.1.1 packets a room needs: connect, subscribe, publish (kept by the relay for who
 //! comes later) and ping. Pure.
 
-/// The most a packet read may hold: a share is a couple of hundred bytes.
-const MOST: usize = 64 * 1024;
+/// The most a packet read may hold: a share is a couple of hundred bytes, a page of trades at its
+/// longest under 200 KB.
+const MOST: usize = 256 * 1024;
 
 fn packet(kind: u8, body: &[u8]) -> Vec<u8> {
     let mut out = vec![kind];

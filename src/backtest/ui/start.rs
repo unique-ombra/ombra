@@ -374,7 +374,7 @@ fn friend_page(ui: &mut Ui, start: &mut StartState) {
         kit::text(
             "You each backtest on your own computer. The balance is shared: every trade one of you closes \
                      moves it for both. While one is in a trade, the other sees the pair, long or short, the risk \
-                     and how it stands.",
+                     and how it stands. In Statistics you can read each other's trades in this room, in full.",
             size::CALLOUT,
             REGULAR,
             theme::text_secondary(),

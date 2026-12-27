@@ -124,7 +124,12 @@ impl Resolution {
         // A stock's ticker is not a pair, whatever it ends in, and no other exchange's spot pair
         // stands in for a derivative.
         let stock = tv.source().is_some_and(DataSource::trades_us_session);
-        let pair = tv.pair().filter(|_| !stock && !tv.is_derivative());
+        let pair = tv.pair().filter(|_| !stock && !tv.is_derivative()).or_else(|| symbol::named_coin(tv));
+        resolution.requests.extend(symbol::dollar_index(tv).map(|(source, name)| Request {
+            source,
+            name,
+            role: Role::OtherExchange,
+        }));
         if let Some((base, quote)) = pair {
             for source in symbol::substitutes(quote) {
                 if own_source == Some(source) {
@@ -234,6 +239,19 @@ mod tests {
             };
             resolution.answer(results);
         }
+    }
+
+    #[test]
+    fn a_coins_whole_name_and_the_dollar_index_have_a_market() {
+        let everything: Box<Search> = Box::new(|source, name| Ok(vec![hit(source, name)]));
+        let found = |tv: &str| match resolve(&TvSymbol::read(tv).unwrap(), &everything) {
+            Match::Substitute(market) => Some((market.source, market.symbol)),
+            _ => None,
+        };
+        assert_eq!(found("TRADENATION:SOLANA"), Some((DataSource::Coinbase, "SOL-USD".to_owned())));
+        assert_eq!(found("TVC:DXY"), Some((DataSource::Biquote, "DXY".to_owned())));
+        assert_eq!(found("ICEUS:DX1!"), None, "a future is not the index");
+        assert_ne!(found("NASDAQ:SOLANA"), Some((DataSource::Coinbase, "SOL-USD".to_owned())));
     }
 
     fn hit(source: DataSource, name: &str) -> SearchResult {

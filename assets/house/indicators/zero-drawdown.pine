@@ -1,0 +1,1010 @@
+//@version=6
+indicator("SMFX Zero Drawdown", "0DD", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 5000)
+
+// v10. La strategia del corso SMFX, una sola, con RR minimo 3. Grafico consigliato: M15.
+//
+//   1. Direzione   struttura Daily. Si gira solo quando il punto protetto A viene rotto di CORPO. Mai contro trend.
+//   2. Range H4    A = presa di liquidità + rottura di corpo, B = estremo opposto. Si legge nel verso del Daily.
+//   3. $           lo swing H4 più estremo dopo la rottura. Swing = 3 candele, la wick di quella centrale supera le due di fianco.
+//   4. Key level   il primo H4 mai toccato tra $ e A, oltre il 50% del range. Ordine pendente, un trade alla volta.
+//   5. Stop        oltre la spike del key level, minimo 5 pip. Target B, almeno 3R.
+//   6. Gestione    metà chiusa al parziale, poi stop in pareggio.
+//   7. Punteggio   8 conferme, un pallino per ciascuna. Servono a leggere il setup: nei test più punti NON hanno dato più vincite.
+//
+// Usa solo candele chiuse: quello che esce dal vivo resta. Se una candela tocca stop e target, conta lo stop.
+// IPA = inefficienza ancora aperta, EPA = inefficienza chiusa.
+//
+// Da sapere prima di usarla con soldi veri. Test su 27 mercati (8 dal 2023, gli altri 19 solo dove i dati sono davvero M15), costi compresi:
+//   · arriva a 3R prima dello stop il 24% dei trade. A caso è il 25%, e per andare in pari serve il 27%.
+//   · chiude in guadagno il 52%, ma solo perché metà posizione esce a 1R. Per andare in pari serve il 52%.
+// Mostra le regole del corso sul grafico. Non è una strategia che guadagna da sola.
+
+// ══════════════ IMPOSTAZIONI ══════════════
+const string G1 = "SETUP"
+const string G2 = "ORARI (ORA ITALIANA)"
+const string G3 = "GRAFICO"
+const string G4 = "COLORI"
+
+const string F_TUTTI = "Range H4"
+const string F_BASE  = "Anche Daily 50%"
+const string F_L34   = "Lezione 34"
+const string T_FISSO = "RR fisso"
+const string T_EST   = "B del range"
+const string M_PAR   = "Parziale + pareggio"
+const string M_BE    = "Solo pareggio"
+const string M_NO    = "Nessuna"
+const string R_ALTO  = "Timeframe key level"
+const string R_BIAS  = "Timeframe direzione"
+const string R_DUE   = "Tutti e due"
+
+string filtro   = input.string(F_TUTTI, "Quali setup prendere", options = [F_TUTTI, F_BASE, F_L34], display = display.none, group = G1, tooltip = "Range H4: range A-B H4 nel verso del Daily, key level tra $ e A.\nAnche Daily 50%: in più oltre il 50% del range Daily, oppure Daily in EPA.\nLezione 34: anche la zona protetta M15. Pochissimi trade.\n\nNei test nessuna delle tre scelte vince più delle altre: cambia solo quanti trade restano.")
+int    puntiMin = input.int(0, "Punti minimi (su 8)", minval = 0, maxval = 8, display = display.none, group = G1, tooltip = "Conferme che servono in più oltre alla scelta qui sopra. I primi due punti ci sono sempre.\nNei test il winrate NON sale con i punti: usali per leggere il setup, non per fidarti di più.")
+string targetIn = input.string(T_EST, "Target", options = [T_EST, T_FISSO], display = display.none, group = G1, tooltip = "B del range: la liquidità esterna H4. Se vale meno dell'RR minimo si usa l'RR minimo.\nRR fisso: sempre l'RR minimo.")
+string gestione = input.string(M_PAR, "Gestione", options = [M_PAR, M_BE, M_NO], display = display.none, group = G1, tooltip = "Parziale + pareggio: chiude una parte e sposta lo stop all'entrata.\nSolo pareggio: sposta lo stop e basta.\n\nUn parziale vicino alza il winrate ma accorcia i guadagni. Nei test: parziale a 1R 52% di vinti, a 2R 33%, nessuna gestione 15%. Il guadagno medio resta intorno a zero in tutti i casi. Nelle lezioni il parziale sta da 2R in su.")
+float  parzR    = input.float(1.0, "Parziale / pareggio a (R)", minval = 0.5, maxval = 2.9, step = 0.5, display = display.none, group = G1)
+float  parzQ    = input.float(50.0, "Parte chiusa al parziale (%)", minval = 10.0, maxval = 90.0, step = 10.0, display = display.none, group = G1)
+float  rrMin    = input.float(3.0, "RR minimo", minval = 3.0, step = 0.5, display = display.none, group = G1)
+float  stopPip  = input.float(5.0, "Stop minimo (pip)", minval = 0.0, step = 1.0, display = display.none, group = G1)
+float  margine  = input.float(3.0, "Margine oltre la spike (% dello stop)", minval = 0.0, step = 1.0, display = display.none, group = G1)
+float  costoPip = input.float(1.0, "Costo per trade (pip)", minval = 0.0, step = 0.1, display = display.none, group = G1, tooltip = "Spread + commissioni, tolti dal risultato di ogni trade. 1 pip = 0,1 $ sull'oro e 1 punto sugli indici.")
+float  swapPip  = input.float(0.0, "Swap per notte (pip)", step = 0.1, display = display.none, group = G1, tooltip = "Con 0 lo swap NON è contato. Il tuo lo leggi su MT5, nelle specifiche del simbolo.")
+string tfAltoIn = input.timeframe("", "Timeframe key level", display = display.none, group = G1, tooltip = "Vuoto = H4 per i grafici da M15 a H4, H1 per M5, Daily per il Daily. La direzione viene dal timeframe sopra.")
+
+bool   noRoll   = input.bool(true, "Niente entrate al rollover", display = display.none, group = G2, tooltip = "Tra le 16:45 e le 18:15 di New York (22:45-00:15 da noi) lo spread si allarga e il grafico mostra solo il bid: i tocchi di quell'ora spesso non sono eseguibili. Togli il pendente prima e rimettilo dopo.")
+bool   soloOre  = input.bool(false, "Entra solo negli orari", display = display.none, group = G2, tooltip = "Fuori dagli orari qui sotto il tocco non apre il trade e il key level è consumato. È la regola del corso. Nei test non cambia il winrate e toglie due trade su tre.")
+string kz1 = input.string("0750-0910", "Londra", display = display.none, group = G2)
+string kz2 = input.string("1350-1500", "New York", display = display.none, group = G2)
+string kz3 = input.string("1550-1700", "Londra + New York", display = display.none, group = G2)
+
+bool   showPos  = input.bool(true, "Posizioni long / short", group = G3)
+int    maxPos   = input.int(40, "Posizioni da tenere", minval = 1, maxval = 120, display = display.none, group = G3)
+bool   showKl   = input.bool(true, "Key level e liquidità interna", group = G3)
+bool   showNo   = input.bool(true, "Setup scartati", group = G3, tooltip = "Riquadri molto chiari dove il prezzo ha toccato un key level ma mancava una regola. Passa sul punteggio per leggere quale. Non contano nelle statistiche.")
+bool   showRng  = input.bool(true, "Range A-B", inline = "r", group = G3)
+string tfRng    = input.string(R_ALTO, "", options = [R_ALTO, R_BIAS, R_DUE], inline = "r", display = display.none, group = G3)
+bool   showCor  = input.bool(true, "50%, zona protetta, Asia, IPA aperta", group = G3, tooltip = "Metà del range A-B, zona protetta del grafico sotto l'entrata, massimo e minimo asiatico, IPA ancora aperta oltre lo stop.")
+bool   showKz   = input.bool(false, "Sfondo negli orari", group = G3)
+bool   showDash = input.bool(true, "Dashboard", inline = "d", group = G3)
+string dashPos  = input.string("Basso sinistra", "", options = ["Alto destra", "Alto sinistra", "Basso destra", "Basso sinistra"], inline = "d", display = display.none, group = G3)
+
+color cTgt = input.color(#2FB4CC, "Target", inline = "c1", group = G4)
+color cStp = input.color(#8A8F98, "Stop", inline = "c1", group = G4)
+color cLiv = input.color(#2F7FE0, "Key level", inline = "c2", group = G4)
+color cLiq = input.color(#E07B1A, "Liquidità", inline = "c2", group = G4)
+color cRot = input.color(#6A5AE0, "Rottura", inline = "c3", group = G4)
+color cWin = input.color(#1E9E6A, "Win", inline = "c4", group = G4)
+color cLos = input.color(#D4505A, "Loss", inline = "c4", group = G4)
+
+// ══════════════ TIMEFRAME E PIP ══════════════
+int secGraf = timeframe.in_seconds()
+string tfAlto = tfAltoIn != "" ? tfAltoIn : secGraf <= 300 ? "60" : secGraf <= 14400 ? "240" : secGraf <= 86400 ? "D" : "W"
+int secAlto = timeframe.in_seconds(tfAlto)
+string tfBias = secAlto <= 3600 ? "240" : secAlto <= 14400 ? "D" : secAlto <= 86400 ? "W" : "M"
+string tfMedio0 = secAlto <= 3600 ? "15" : secAlto <= 14400 ? "60" : secAlto <= 86400 ? "240" : secAlto <= 604800 ? "D" : "W"
+string tfMedio = timeframe.in_seconds(tfMedio0) < secGraf ? timeframe.period : tfMedio0
+int secBias = timeframe.in_seconds(tfBias)
+int barMs = secGraf * 1000
+if barstate.isfirst and secAlto < secGraf
+    runtime.error("SMFX Zero Drawdown: il timeframe dei key level non può essere più basso di quello del grafico.")
+
+f_tf(string tf) =>
+    int s = timeframe.in_seconds(tf)
+    s >= 2419200 ? "Monthly" : s >= 604800 ? "Weekly" : s >= 86400 ? "Daily" : s >= 3600 ? "H" + str.tostring(s / 3600, "#") : "M" + str.tostring(s / 60, "#")
+
+string nAlto = f_tf(tfAlto)
+string nBias = f_tf(tfBias)
+string nMedio = f_tf(tfMedio)
+string nGraf = f_tf(timeframe.period)
+
+// Il pip si ricava prima dal nome, poi da prezzo e tick: DegenView dà ai mercati MetaTrader il tipo "custom", non "forex".
+const string VALUTE = "EUR USD GBP AUD NZD CAD CHF JPY NOK SEK DKK PLN HUF CZK MXN ZAR TRY SGD HKD CNH"
+string tk = str.upper(syminfo.ticker)
+bool lungo = str.length(tk) >= 6
+string val2 = lungo ? str.substring(tk, 3, 6) : ""
+bool coppia = lungo and str.contains(VALUTE, str.substring(tk, 0, 3)) and str.contains(VALUTE, val2)
+bool isOro = str.contains(tk, "XAU") or str.contains(tk, "GOLD") or str.contains(tk, "XPT") or str.contains(tk, "PLAT") or str.contains(tk, "XPD") or str.contains(tk, "PALL")
+bool isArg = str.contains(tk, "XAG") or str.contains(tk, "SILVER")
+float pip = isOro ? 0.1 : isArg ? 0.01 : coppia ? (str.contains("JPY HUF CZK", val2) ? 0.01 : 0.0001) : close >= 1000 ? 1.0 : close >= 20 ? 0.01 : syminfo.mintick <= 0.0001 ? 0.0001 : syminfo.mintick
+
+// ══════════════ TIPI ══════════════
+type Punto
+    float p
+    int   barra
+    int   t
+
+// Una rottura di corpo e la spike da cui parte. `presa` = liquidità presa dalla spike, na se manca.
+type Rottura
+    int   verso
+    float livello
+    int   livelloT
+    float spike
+    int   spikeB
+    int   spikeT
+    float presa
+    int   presaT
+    int   t
+    int   n = 0
+
+// `entrata` = dove sta l'ordine, `fondo` = l'altro lato della zona, `spike` = dove sta lo stop.
+type Livello
+    int    dir
+    string nome
+    float  entrata
+    float  fondo
+    float  spike
+    int    barra
+    int    t
+    float  liq = na
+    int    liqT = na
+
+type Posizione
+    int    dir
+    float  entry
+    float  stop
+    float  tp
+    int    t
+    int    punti
+    string pallini
+    string manca   // "" = si entra
+    string elenco
+    string nome
+    float  fondo
+    int    klT
+    float  liq
+    int    liqT
+    float  esterna
+    float  stopOra        // si sposta all'entrata dopo il parziale
+    float  preso = 0.0    // R già incassati
+    float  resta = 1.0    // parte ancora aperta
+    int    parzT = na
+    bool   bConf = true   // B confermato dalla rottura contraria
+
+// Segue ogni entrata fino a 3R o allo stop iniziale, qualunque sia la gestione: dice il winrate vero a 1:3.
+type Ombra
+    int   dir
+    float stop
+    float tre
+
+type Disegno
+    array<box>   b
+    array<line>  l
+    array<label> s
+
+// ══════════════ FUNZIONI DI BASE ══════════════
+// Con d = 1 "oltre" vuol dire sopra, con d = -1 sotto: la logica long / short è scritta una volta sola.
+f_oltre(int d, float a, float b) => d == 1 ? a > b : a < b
+f_adverso(int d, int i = 0) => d == 1 ? low[i] : high[i]
+f_favore(int d, int i = 0) => d == 1 ? high[i] : low[i]
+
+// "07:50 - 09:10" e "0750-0910" valgono uguale.
+f_orario(string s) =>
+    string p = str.replace_all(str.replace_all(s, ":", ""), " ", "")
+    bool ok = str.length(p) == 9
+    int ini = ok ? int(str.tonumber(str.substring(p, 0, 2)) * 60 + str.tonumber(str.substring(p, 2, 4))) : na
+    int fin = ok ? int(str.tonumber(str.substring(p, 5, 7)) * 60 + str.tonumber(str.substring(p, 7, 9))) : na
+    [ini, fin]
+
+[k1Da, k1A] = f_orario(kz1)
+[k2Da, k2A] = f_orario(kz2)
+[k3Da, k3A] = f_orario(kz3)
+if barstate.isfirst and (na(k1Da) or na(k1A) or na(k2Da) or na(k2A) or na(k3Da) or na(k3A))
+    runtime.error("SMFX Zero Drawdown: scrivi gli orari così: 0750-0910")
+
+// La candela conta se si sovrappone alla finestra, anche solo in parte.
+f_inFinestra(int ini, int fin, int da) =>
+    int m = int(secGraf / 60)
+    ini < fin ? da < fin and da + m > ini : da < fin or da + m > ini
+
+// ══════════════ STRUTTURA (solo candele chiuse: [1] è l'ultima chiusa) ══════════════
+f_primaDi(array<Punto> a, int barra) =>
+    Punto r = na
+    if a.size() > 0
+        for i = a.size() - 1 to 0
+            if a.get(i).barra < barra
+                r := a.get(i)
+                break
+    r
+
+// Massimo (d = 1) o minimo (d = -1) dalla candela `da` all'ultima chiusa. A parità vince il più vecchio.
+f_estremo(int d, int da) =>
+    float p = na
+    int s = 1
+    for j = 1 to math.max(1, math.min(bar_index - da, 4990))
+        float x = f_favore(d, j)
+        if na(p) or not f_oltre(d, p, x)
+            p := x
+            s := j
+    Punto.new(p, bar_index - s, time[s])
+
+// Swing: la wick della candela centrale supera le `n` di fianco. n = 1 per la liquidità (3 candele), n = 2 per la struttura maggiore A-B.
+f_swing(array<Punto> alti, array<Punto> bassi, int n) =>
+    if bar_index >= 2 * n + 1
+        int c = n + 1
+        bool alto = true
+        bool basso = true
+        for j = 1 to 2 * n + 1
+            if j != c
+                alto := alto and high[c] > high[j]
+                basso := basso and low[c] < low[j]
+        if alto
+            alti.push(Punto.new(high[c], bar_index - c, time[c]))
+            if alti.size() > 300
+                alti.shift()
+        if basso
+            bassi.push(Punto.new(low[c], bar_index - c, time[c]))
+            if bassi.size() > 300
+                bassi.shift()
+    true
+
+// Rottura = chiusura di CORPO oltre l'ultimo swing. Se il prezzo ci salta sopra con un gap è falsa: il livello si consuma e basta.
+f_rottura(array<Punto> alti, array<Punto> bassi, int n) =>
+    var int rottoSu = -1
+    var int rottoGiu = -1
+    Rottura e = na
+    f_swing(alti, bassi, n)
+    if bar_index >= 2 * n + 1
+        for v = 0 to 1
+            int s = v == 0 ? 1 : -1
+            array<Punto> miei = s == 1 ? alti : bassi
+            array<Punto> altri = s == 1 ? bassi : alti
+            if miei.size() > 0
+                Punto k = miei.last()
+                if k.barra > (s == 1 ? rottoSu : rottoGiu) and f_oltre(s, close[1], k.p)
+                    if s == 1
+                        rottoSu := k.barra
+                    else
+                        rottoGiu := k.barra
+                    bool gap = f_oltre(s, open[1], k.p) and not f_oltre(s, close[2], k.p)
+                    if not gap
+                        Punto z = f_estremo(-s, k.barra)
+                        Punto q = f_primaDi(altri, z.barra)
+                        bool preso = not na(q) and f_oltre(-s, z.p, q.p)
+                        e := Rottura.new(s, k.p, k.t, z.p, z.barra, z.t, preso ? q.p : na, preso ? q.t : na, time[1])
+    e
+
+// A = punto protetto: liquidità presa + rottura di corpo. B = estremo opposto, cioè la liquidità esterna.
+// Quando B viene rotto di corpo, l'estremo che ha generato la rottura diventa il nuovo A, se ha preso liquidità.
+// B superato solo di wick non è una rottura: B si sposta sulla wick, ma il ritraccio in corso continua a contare.
+// B è confermato (`conf`) quando prende liquidità e poi arriva la rottura di corpo contraria.
+// Il trend cambia solo se A viene rotto di corpo (MSU behavior): il vecchio B diventa il nuovo A.
+f_struttura(int n) =>
+    var array<Punto> alti = array.new<Punto>()
+    var array<Punto> bassi = array.new<Punto>()
+    var int d = 0
+    var Rottura a = na
+    var Punto b = na
+    var Rottura conf = na
+    var int daQui = 0 // da quale candela conta il ritraccio
+    int ora = bar_index - 1
+    Rottura e = f_rottura(alti, bassi, n)
+    if d != 0
+        float lim = b.p
+        if f_oltre(d, close[1], lim)
+            bool gap = f_oltre(d, open[1], lim) and not f_oltre(d, close[2], lim)
+            if ora - daQui > n and not gap
+                Punto z = f_estremo(-d, daQui)
+                Punto q = f_primaDi(d == 1 ? bassi : alti, z.barra)
+                if not na(q)
+                    if f_oltre(-d, z.p, q.p)
+                        a := Rottura.new(d, lim, b.t, z.p, z.barra, z.t, q.p, q.t, time[1])
+            b := Punto.new(f_favore(d, 1), ora, time[1])
+            daQui := ora
+            conf := na
+        else if f_oltre(d, f_favore(d, 1), lim)
+            b := Punto.new(f_favore(d, 1), ora, time[1])
+            conf := na
+            if ora - daQui <= n
+                daQui := ora
+        if f_oltre(-d, close[1], a.spike)
+            Punto q = f_primaDi(d == 1 ? alti : bassi, b.barra)
+            bool preso = not na(q) and f_oltre(d, b.p, q.p)
+            a := Rottura.new(-d, a.spike, a.spikeT, b.p, b.barra, b.t, preso ? q.p : na, preso ? q.t : na, time[1])
+            d := -d
+            b := f_estremo(d, a.spikeB)
+            daQui := b.barra
+            conf := na
+        else if not na(e)
+            if e.verso != d and na(conf) and not na(e.presa) and e.spikeB == b.barra
+                conf := e
+    else if not na(e)
+        if not na(e.presa)
+            d := e.verso
+            a := e
+            b := f_estremo(d, e.spikeB)
+            daQui := b.barra
+    [d, a, b, conf]
+
+// ══════════════ KEY LEVEL ══════════════
+// I 4 key level del corso (lezione 24) mai toccati nelle ultime `quante` candele chiuse. Long: sotto il prezzo. Short: sopra.
+// Order block: corpo dell'ultima candela contraria prima del movimento. Vale da quando una candela a favore ne supera di corpo
+// la punta, anche se prima ne passano altre. `x` = la candela contraria che aspetta la rottura.
+f_orderBlock(array<Livello> kl, Livello x, int d, int quante) =>
+    Livello r = x
+    if f_oltre(-d, close[1], open[1])
+        r := Livello.new(d, "Order block", open[1], close[1], f_adverso(d, 1), bar_index - 1, time[1], f_favore(d, 1))
+    else if not na(r)
+        r.spike := d == 1 ? math.min(r.spike, low[1]) : math.max(r.spike, high[1])
+        if f_oltre(d, close[1], r.liq)
+            if r.barra >= bar_index - 1 - quante
+                kl.push(Livello.new(d, r.nome, r.entrata, r.fondo, r.spike, r.barra, r.t))
+            r := na
+    r
+
+f_livelli(int quante) =>
+    var array<Livello> kl = array.new<Livello>()
+    var Livello obL = na
+    var Livello obS = na
+    if bar_index >= 5
+        if kl.size() > 0
+            for i = kl.size() - 1 to 0
+                Livello x = kl.get(i)
+                if not f_oltre(x.dir, f_adverso(x.dir, 1), x.entrata) or x.barra < bar_index - 1 - quante
+                    kl.remove(i)
+        obL := f_orderBlock(kl, obL, 1, quante)
+        obS := f_orderBlock(kl, obS, -1, quante)
+        float r = high[2] - low[2]
+        if r > 0
+            for v = 0 to 1
+                int d = v == 0 ? 1 : -1
+                float punta = f_adverso(d, 2)
+                float dopo = f_adverso(d, 1)
+                float prima = f_favore(d, 3)
+                int n = bar_index - 2
+                if f_oltre(d, close[2], open[2])
+                    // Wick di una candela a favore, dall'apertura alla punta, che la candela dopo non torna a prendere
+                    if math.abs(open[2] - punta) >= 0.25 * r and f_oltre(d, dopo, open[2])
+                        kl.push(Livello.new(d, f_oltre(-d, close[3], open[3]) ? "Wick non mitigata" : "Wick di continuazione", open[2], punta, punta, n, time[2]))
+                    // Chiusura IPA: 1ª e 3ª candela non si toccano, il prezzo torna a chiudere il vuoto
+                    if f_oltre(d, dopo, prima) and math.abs(dopo - prima) >= 0.1 * r
+                        kl.push(Livello.new(d, "Chiusura IPA", prima, dopo, f_adverso(d, 3), n, time[2]))
+    kl
+
+// Rottura di corpo dell'ultimo swing nel solo verso s.
+f_rompe(int s, array<Punto> miei, array<Punto> altri) =>
+    var int rotto = -1
+    Rottura e = na
+    if miei.size() > 0
+        Punto k = miei.last()
+        if k.barra > rotto and f_oltre(s, close[1], k.p)
+            rotto := k.barra
+            bool gap = f_oltre(s, open[1], k.p) and not f_oltre(s, close[2], k.p)
+            if not gap
+                Punto z = f_estremo(-s, k.barra)
+                Punto q = f_primaDi(altri, z.barra)
+                bool preso = not na(q) and f_oltre(-s, z.p, q.p)
+                e := Rottura.new(s, k.p, k.t, z.p, z.barra, z.t, preso ? q.p : na, preso ? q.t : na, time[1])
+    e
+
+// Il range A-B nel verso d, letto anche mentre il prezzo ritraccia, e l'ordine pendente che ne nasce.
+//   a = punto protetto, b = liquidità esterna, liq = liquidità interna ($): lo swing a 3 candele più estremo dopo la rottura.
+//   o = primo key level mai toccato tra $ e A, oltre il 50% del range e a meno di 3 candele medie da $.
+// Se il prezzo spazza $ senza arrivare al key level l'ordine resta.
+f_range1(int d, array<Livello> kl, float media) =>
+    var array<Punto> alti = array.new<Punto>()
+    var array<Punto> bassi = array.new<Punto>()
+    var Rottura a = na
+    var Punto b = na
+    var Rottura conf = na
+    var Punto liq = na
+    var float fin = na   // fin dove è arrivato il ritraccio dopo la rottura
+    var int aI = -1      // candela della rottura
+    var int daQui = 0
+    int ora = bar_index - 1
+    bool nuovo = false
+    f_swing(alti, bassi, 2)
+    array<Punto> su = d == 1 ? alti : bassi
+    array<Punto> giu = d == 1 ? bassi : alti
+    Rottura e = f_rompe(d, su, giu)
+    Rottura contro = f_rompe(-d, giu, su)
+    if not na(a)
+        if f_oltre(-d, close[1], a.spike)
+            a := na
+            conf := na
+        else if f_oltre(d, close[1], b.p)
+            bool gap = f_oltre(d, open[1], b.p) and not f_oltre(d, close[2], b.p)
+            if ora - daQui > 2 and not gap
+                Punto z = f_estremo(-d, daQui)
+                Punto q = f_primaDi(giu, z.barra)
+                if not na(q)
+                    if f_oltre(-d, z.p, q.p)
+                        a := Rottura.new(d, b.p, b.t, z.p, z.barra, z.t, q.p, q.t, time[1])
+                        nuovo := true
+            b := Punto.new(f_favore(d, 1), ora, time[1])
+            daQui := ora
+            conf := na
+        else if f_oltre(d, f_favore(d, 1), b.p)
+            b := Punto.new(f_favore(d, 1), ora, time[1])
+            conf := na
+            if ora - daQui <= 2
+                daQui := ora
+        else if not na(contro) and na(conf)
+            if not na(contro.presa) and contro.spikeB == b.barra
+                conf := contro
+    if na(a) and not na(e)
+        if not na(e.presa)
+            a := e
+            b := f_estremo(d, e.spikeB)
+            daQui := b.barra
+            conf := na
+            nuovo := true
+    Livello o = na
+    if nuovo
+        aI := ora
+        liq := na
+        fin := na
+    else if not na(a)
+        fin := na(fin) ? f_adverso(d, 1) : d == 1 ? math.min(fin, low[1]) : math.max(fin, high[1])
+        float p = f_adverso(d, 2)
+        if ora - 1 > aI and f_oltre(-d, p, f_adverso(d, 1)) and f_oltre(-d, p, f_adverso(d, 3))
+            bool piu = na(liq)
+            if not piu
+                piu := f_oltre(-d, p, liq.p)
+            if piu
+                liq := Punto.new(p, bar_index - 2, time[2])
+        if not na(liq)
+            for x in kl
+                if x.dir == d and f_oltre(d, fin, x.entrata) and f_oltre(d, x.entrata, a.spike) and math.abs(fin - x.entrata) < 3 * media and math.abs(b.p - x.entrata) >= 0.5 * math.abs(b.p - a.spike)
+                    bool meglio = na(o)
+                    if not meglio
+                        meglio := f_oltre(d, x.entrata, o.entrata) or (x.entrata == o.entrata and x.barra < o.barra)
+                    if meglio
+                        o := Livello.new(d, x.nome, x.entrata, x.fondo, x.spike, x.barra, x.t, liq.p, liq.t)
+    // La IPA aperta più vicina oltre lo stop e prima di A: il prezzo può andare a chiuderla (lezione 3)
+    float ipa = na
+    if not na(o)
+        for x in kl
+            if x.dir == d and x.nome == "Chiusura IPA" and f_oltre(d, o.spike, x.entrata) and f_oltre(d, x.entrata, a.spike)
+                bool vicina = na(ipa)
+                if not vicina
+                    vicina := f_oltre(d, x.entrata, ipa)
+                if vicina
+                    ipa := x.entrata
+    [o, a, b, conf, liq, ipa]
+
+// ══════════════ DATI DEI TIMEFRAME ALTI ══════════════
+// lookahead_on è sicuro perché ogni funzione legge solo da [1] in poi, cioè candele già chiuse.
+f_setup() =>
+    array<Livello> kl = f_livelli(1000) // fino ad A: finché non è toccato il key level non scade
+    float media = ta.sma(high - low, 14)[1]
+    [oL, aL, bL, cL, qL, iL] = f_range1(1, kl, media)
+    [oS, aS, bS, cS, qS, iS] = f_range1(-1, kl, media)
+    [bar_index, oL, aL, bL, cL, qL, iL, oS, aS, bS, cS, qS, iS]
+
+f_direzione() =>
+    [d, a, b, conf] = f_struttura(2)
+    array<Livello> kl = f_livelli(1000)
+    bool epa = true
+    if d != 0
+        for x in kl
+            if x.dir == d and x.barra >= a.spikeB and x.nome == "Chiusura IPA"
+                epa := false
+                break
+    int ieri = close[1] > open[1] and close[1] > high[2] ? 1 : close[1] < open[1] and close[1] < low[2] ? -1 : 0
+    [bar_index, d, a, b, conf, epa, ieri, kl]
+
+// La direzione dipende da quante candele Daily si leggono: con poco storico può uscire al contrario. Qui la profondità è fissa,
+// così grafico corto e grafico lungo dicono la stessa cosa. Il simbolo in minuscolo serve a DegenView per leggerla a parte.
+string simbolo = str.lower(syminfo.tickerid)
+[hN, ordL, aL4, bL4, cL4, qL4, iL4, ordS, aS4, bS4, cS4, qS4, iS4] = request.security(syminfo.tickerid, tfAlto, f_setup(), lookahead = barmerge.lookahead_on)
+[dN, dDir, dA, dB, dConf, dEpa, dIeri, dKl] = request.security(simbolo, tfBias, f_direzione(), lookahead = barmerge.lookahead_on, calc_bars_count = 1500)
+array<Livello> mKl = request.security(syminfo.tickerid, tfMedio, f_livelli(90), lookahead = barmerge.lookahead_on)
+
+// ══════════════ ZONE PROTETTE DEL GRAFICO ══════════════
+// Spike che ha preso liquidità e poi ha rotto di corpo, ancora intatta. In fondo alla lista c'è la più vicina al prezzo.
+var array<Punto> cAlti = array.new<Punto>()
+var array<Punto> cBassi = array.new<Punto>()
+var array<Rottura> zoneL = array.new<Rottura>()
+var array<Rottura> zoneS = array.new<Rottura>()
+var int zoneN = 0
+
+f_mettiZona(array<Rottura> a, Rottura z) =>
+    int i = a.size()
+    while i > 0
+        if not f_oltre(z.verso, a.get(i - 1).spike, z.spike)
+            break
+        i -= 1
+    a.insert(i, z)
+    if a.size() > 400
+        a.shift()
+    i
+
+f_togliRotte(array<Rottura> a, int d) =>
+    while a.size() > 0
+        if not f_oltre(-d, f_adverso(d, 1), a.last().spike)
+            break
+        a.pop()
+    a.size()
+
+Rottura nuovaZona = f_rottura(cAlti, cBassi, 1)
+f_togliRotte(zoneL, 1)
+f_togliRotte(zoneS, -1)
+if not na(nuovaZona)
+    if not na(nuovaZona.presa)
+        nuovaZona.n := zoneN
+        zoneN += 1
+        f_mettiZona(nuovaZona.verso == 1 ? zoneL : zoneS, nuovaZona)
+
+// La zona protetta intatta più vicina oltre l'entrata, na se non c'è.
+f_zona(int d, float e) =>
+    array<Rottura> a = d == 1 ? zoneL : zoneS
+    Rottura r = na
+    if a.size() > 0
+        for i = a.size() - 1 to 0
+            Rottura z = a.get(i)
+            if f_oltre(d, e, z.spike) and z.n > zoneN - 400
+                r := z
+                break
+    r
+
+// L'entrata cade in quella zona: tra la spike e la liquidità presa.
+f_inZona(int d, float e, float rischio) =>
+    Rottura z = f_zona(d, e)
+    bool r = false
+    if not na(z)
+        r := d * (z.presa - e) >= -0.25 * rischio
+    r
+
+// ══════════════ ORARI E ASIA ══════════════
+int oraIt = hour(time, "Europe/Rome")
+int minBarra = oraIt * 60 + minute(time, "Europe/Rome")
+int giorno = dayofmonth(time, "Europe/Rome")
+bool intraday = secGraf <= 3600
+bool inOrario = intraday and (f_inFinestra(k1Da, k1A, minBarra) or f_inFinestra(k2Da, k2A, minBarra) or f_inFinestra(k3Da, k3A, minBarra))
+var float asiaH = na
+var float asiaL = na
+var int asiaT = na
+int minNY = hour(time, "America/New_York") * 60 + minute(time, "America/New_York")
+bool rollover = intraday and noRoll and minNY < 1095 and minNY + secGraf / 60 > 1005
+var bool presaH = false
+var bool presaL = false
+if giorno != nz(giorno[1])
+    asiaH := na
+    asiaL := na
+    asiaT := na
+    presaH := false
+    presaL := false
+if intraday and oraIt >= 1 and oraIt < 7
+    asiaH := na(asiaH) ? high : math.max(asiaH, high)
+    asiaL := na(asiaL) ? low : math.min(asiaL, low)
+    asiaT := nz(asiaT, time)
+
+// ══════════════ I PUNTI DELLA CHECKLIST ══════════════
+var array<string> nomiPunti = array.from("Range " + nAlto + " nel verso " + nBias, "Key level tra $ e A, oltre il 50% del range " + nAlto, "Entrata in una zona protetta " + nGraf + " intatta", "Oltre il 50% del range " + nBias + ", o " + nBias + " in EPA", "Orario del corso (8-9, 14, 16)", "Key level " + nBias + " o " + nMedio + " nello stesso punto", "Asia già presa", "Ultima " + nBias + " chiusa di corpo a favore")
+
+f_vicino(array<Livello> kl, int d, float e, float rischio, int da) =>
+    bool r = false
+    if not na(kl)
+        for x in kl
+            if x.dir == d and x.barra >= da and (math.abs(x.entrata - e) <= 0.25 * rischio or (not f_oltre(-d, x.entrata, e) and not f_oltre(d, x.spike, e)))
+                r := true
+                break
+    r
+
+f_punti(int d, float e, float rischio) =>
+    array<bool> k = array.new<bool>()
+    // I primi due ci sono sempre: l'ordine nasce dal range H4 nel verso del Daily
+    k.push(true)
+    k.push(f_oltre(d, e, d == 1 ? aL4.spike : aS4.spike))
+    k.push(f_inZona(d, e, rischio))
+    k.push((dB.p != dA.spike and (dB.p - e) / (dB.p - dA.spike) >= 0.5) or dEpa)
+    k.push(inOrario)
+    k.push(f_vicino(dKl, d, e, rischio, dN - 61) or f_vicino(mKl, d, e, rischio, 0))
+    // Se l'entrata sta oltre l'estremo asiatico, per arrivarci il prezzo l'Asia la prende per forza
+    k.push(oraIt >= 7 and not na(asiaL) and (d == 1 ? presaL or e < asiaL : presaH or e > asiaH))
+    k.push(dIeri == d)
+    k
+
+f_conta(array<bool> k) =>
+    int n = 0
+    for x in k
+        n += x ? 1 : 0
+    n
+
+// La prima cosa che manca per entrare, "" se il setup è buono
+f_manca(array<bool> k, int d, bool tocco) =>
+    bool base = filtro != F_TUTTI
+    not k.get(1) ? "oltre A " + nAlto : tocco and rollover ? "rollover" : tocco and soloOre and not inOrario ? "fuori orario" : base and not k.get(3) ? (d == 1 ? "alto" : "basso") + " nel " + nBias : filtro == F_L34 and not k.get(2) ? "senza zona " + nGraf : f_conta(k) < puntiMin ? "pochi punti" : ""
+
+// I punti come pallini e come elenco, nello stesso ordine
+f_testo(array<bool> k) =>
+    string pallini = ""
+    string elenco = ""
+    for [i, x] in k
+        pallini += x ? "●" : "○"
+        elenco += (x ? "✓ " : "– ") + nomiPunti.get(i) + "\n"
+    [pallini, elenco]
+
+// ══════════════ MOTORE ══════════════
+var Posizione pos = na
+var int   presoN = -1     // candela del timeframe alto in cui il key level è già stato toccato
+var int   win = 0
+var int   loss = 0
+var float totR = 0.0
+var float sommaW = 0.0
+var float sommaL = 0.0
+var float sommaPari = 0.0
+var int   primoT = na
+var int   nTarget = 0
+var int   nParz = 0
+var array<Ombra> ombre = array.new<Ombra>()
+var int   treSi = 0
+var int   treNo = 0
+bool evOrdine = false
+bool evEntry = false
+bool evTp = false
+bool evSl = false
+bool evPar = false    // preso il parziale: da qui stop in pareggio
+bool evPari = false   // chiuso in pareggio dopo il parziale
+bool evVia = false    // ordine annullato prima del tocco
+string testo = ""
+string motivo = ""
+
+int dirOra = nz(dDir)
+Livello ordTf = dirOra == 1 ? ordL : dirOra == -1 ? ordS : na
+// Il range da mostrare: nel verso del Daily, oppure l'altro se in quel verso non ce n'è uno valido
+int dirAlto = dirOra == 1 ? (not na(aL4) ? 1 : not na(aS4) ? -1 : 0) : (not na(aS4) ? -1 : not na(aL4) ? 1 : 0)
+Rottura rA = dirAlto == 1 ? aL4 : aS4
+Punto rB = dirAlto == 1 ? bL4 : bS4
+Rottura rConf = dirAlto == 1 ? cL4 : cS4
+Punto rLiq = dirAlto == 1 ? qL4 : qS4
+
+// Notti a mercato aperto tra due orari, weekend compreso come lo swap triplo del mercoledì
+f_notti(int da, int a) => int((a + 7200000) / 86400000) - int((da + 7200000) / 86400000)
+
+f_rischio(float e, float spike) => math.max(math.abs(e - spike) * (1 + margine / 100), stopPip * pip)
+
+f_estB(int d) => d == 1 ? bL4.p : bS4.p
+f_target(int d, float e, float rischio) => e + d * (targetIn == T_FISSO ? rrMin * rischio : math.max(rrMin * rischio, d * (f_estB(d) - e)))
+
+// Risultato in R se il trade si chiude adesso a `uscita`, costi compresi
+f_risultato(Posizione p, float uscita) =>
+    p.preso + (p.resta * p.dir * (uscita - p.entry) - (costoPip + swapPip * f_notti(p.t, time)) * pip) / math.abs(p.entry - p.stop)
+
+f_nuova(int d, float e, Livello x, bool tocco) =>
+    float rischio = f_rischio(e, x.spike)
+    float tp = f_target(d, e, rischio)
+    array<bool> k = f_punti(d, e, rischio)
+    [pallini, elenco] = f_testo(k)
+    Posizione.new(d, e, e - d * rischio, tp, time, f_conta(k), pallini, f_manca(k, d, tocco), elenco, x.nome + " " + nAlto, x.fondo, x.t, x.liq, x.liqT, f_estB(d), e - d * rischio, bConf = d == 1 ? not na(cL4) : not na(cS4))
+
+// ══════════════ DISEGNO ══════════════
+// Per ogni candela del timeframe alto, la candela del grafico in cui fa il massimo e il minimo.
+f_ancore(string tf) =>
+    var map<int, int> su = map.new<int, int>()
+    var map<int, int> giu = map.new<int, int>()
+    var float h = na
+    var float l = na
+    int t = time(tf)
+    bool nuova = na(t[1]) or t != t[1]
+    if nuova or high > h
+        h := high
+        su.put(t, time)
+    if nuova or low < l
+        l := low
+        giu.put(t, time)
+    [su, giu]
+
+[aSu, aGiu] = f_ancore(tfAlto)
+[bSu, bGiu] = f_ancore(tfBias)
+f_dove(map<int, int> m, int t) => m.contains(t) ? m.get(t) : t
+
+const color VUOTO = #00000000
+color cTesto = chart.fg_color
+var array<Disegno> storici = array.new<Disegno>()
+var array<Disegno> scarti = array.new<Disegno>()
+var Disegno adesso = Disegno.new(array.new<box>(), array.new<line>(), array.new<label>())
+f_r(float r) => (r > 0 ? "+" : r < 0 ? "−" : "") + str.tostring(math.abs(r), "0.0") + "R"
+
+f_pulisci(Disegno x) =>
+    while x.b.size() > 0
+        box.delete(x.b.pop())
+    while x.l.size() > 0
+        line.delete(x.l.pop())
+    while x.s.size() > 0
+        label.delete(x.s.pop())
+    true
+
+f_box(Disegno x, int x1, float y1, int x2, float y2, color c, string txt = "", color cTxt = VUOTO, string al = text.align_center) =>
+    x.b.push(box.new(x1, math.max(y1, y2), x2, math.min(y1, y2), xloc = xloc.bar_time, border_color = VUOTO, bgcolor = c, text = txt, text_size = size.small, text_color = cTxt, text_halign = al, text_valign = text.align_center))
+    true
+
+f_linea(Disegno x, int x1, float y1, int x2, float y2, color c, string stile = line.style_solid) =>
+    x.l.push(line.new(x1, y1, x2, y2, xloc = xloc.bar_time, color = c, style = stile))
+    true
+
+f_scritta(Disegno x, int t, float y, string txt, color c, string stile, color sfondo = VUOTO, string tip = "") =>
+    x.s.push(label.new(t, y, txt, xloc = xloc.bar_time, style = stile, color = sfondo, textcolor = c, size = size.small, tooltip = tip))
+    true
+
+// Il grafico mostra il bid. Per avere sul conto gli stessi trade: il buy limit va alzato dello spread (compra sull'ask),
+// lo stop e il target dello short vanno alzati dello spread (ricompra sull'ask).
+f_ask(float p) => str.tostring(math.round_to_mintick(p + costoPip * pip), format.mintick)
+f_bid(float p) => str.tostring(math.round_to_mintick(p), format.mintick)
+f_ordine(Posizione p) =>
+    p.dir == 1 ? "BUY LIMIT " + f_ask(p.entry) + "  stop " + f_bid(p.stop) + "  target " + f_bid(p.tp) : "SELL LIMIT " + f_bid(p.entry) + "  stop " + f_ask(p.stop) + "  target " + f_ask(p.tp)
+
+f_dettagli(Posizione p) =>
+    (p.dir == 1 ? "Long su " : "Short su ") + p.nome + "\nEntry " + str.tostring(p.entry, format.mintick) + "\nStop " + str.tostring(p.stop, format.mintick) + "\nTarget " + str.tostring(p.tp, format.mintick) + (p.dir * (p.esterna - p.entry) > 0 ? "\nLiquidità esterna " + nAlto + " " + str.tostring(p.esterna, format.mintick) + " (1:" + str.tostring(math.abs(p.esterna - p.entry) / math.abs(p.entry - p.stop), "0.0") + ")" : "") + (p.bConf ? "" : "\nB non ancora confermato") + "\n\nSu MT5: " + f_ordine(p) + "\n\nPunti " + str.tostring(p.punti) + " su 8\n" + p.elenco
+
+// Key level col nome e liquidità interna che gli sta davanti ($), fino alla candela `a`.
+f_livello(Disegno x, Posizione p, int a) =>
+    if showKl
+        f_box(x, p.klT, p.entry, a, p.fondo, color.new(cLiv, 86), p.nome, color.new(cLiv, 10), text.align_right)
+        int t = f_dove(p.dir == 1 ? aGiu : aSu, p.liqT)
+        f_linea(x, t, p.liq, a, p.liq, cLiq, line.style_dotted)
+        f_scritta(x, t, p.liq, "$", cLiq, p.dir == 1 ? label.style_label_up : label.style_label_down, VUOTO, "Liquidità interna " + nAlto + ": il prezzo la prende (MSU) prima di arrivare al key level")
+    true
+
+// `chiaro` = trasparenza: più è alta, meno il setup conta. Con `scritta` il riquadro porta il verso e l'RR.
+f_posizione(Disegno x, Posizione p, int da, int a, int chiaro, bool scritta) =>
+    float tp = na(p.tp) ? p.entry + p.dir * rrMin * math.abs(p.entry - p.stop) : p.tp
+    f_box(x, da, p.entry, a, tp, color.new(cTgt, chiaro), scritta ? (p.dir == 1 ? "LONG" : "SHORT") + "  1:" + str.tostring(math.abs(tp - p.entry) / math.abs(p.entry - p.stop), "0.#") + (p.bConf ? "" : "  (B?)") : "", cTesto)
+    f_box(x, da, p.entry, a, p.stop, color.new(cStp, chiaro))
+    f_linea(x, da, p.entry, a, p.entry, color.new(cTesto, math.max(20, chiaro - 20)), scritta ? line.style_dashed : line.style_solid)
+    if gestione != M_NO and chiaro < 90
+        float y = p.entry + p.dir * parzR * math.abs(p.entry - p.stop)
+        f_linea(x, da, y, a, y, na(p.parzT) ? color.new(cTgt, 30) : cWin, line.style_dotted)
+    if scritta and math.abs(tp - p.entry) > 3.5 * math.abs(p.entry - p.stop)
+        float tre = p.entry + p.dir * 3 * math.abs(p.entry - p.stop)
+        f_linea(x, da, tre, a, tre, color.new(cTgt, 10))
+        f_scritta(x, a, tre, "1:3", cTgt, label.style_label_left)
+    true
+
+f_metti(array<Disegno> dove, Disegno x) =>
+    dove.push(x)
+    if dove.size() > maxPos
+        f_pulisci(dove.shift())
+    true
+
+f_archivia(Posizione p, float uscita, float r) =>
+    if showPos
+        Disegno x = Disegno.new(array.new<box>(), array.new<line>(), array.new<label>())
+        f_livello(x, p, p.t)
+        f_posizione(x, p, p.t, time_close, 66, false)
+        f_scritta(x, time_close, uscita, f_r(r) + "  " + str.tostring(p.punti) + "/8", r > 0 ? cWin : cLos, label.style_label_left, VUOTO, f_dettagli(p))
+        f_metti(storici, x)
+    true
+
+f_scarta(Posizione p) =>
+    if showNo and showPos
+        Disegno x = Disegno.new(array.new<box>(), array.new<line>(), array.new<label>())
+        f_posizione(x, p, p.t, p.t + 16 * barMs, 90, false)
+        f_scritta(x, p.t, p.stop, "scartato: " + p.manca + "  " + str.tostring(p.punti) + "/8", cStp, p.dir == 1 ? label.style_label_upper_left : label.style_label_lower_left, VUOTO, f_dettagli(p))
+        f_metti(scarti, x)
+    true
+
+// ══════════════ TRADE ══════════════
+if barstate.isconfirmed
+    primoT := na(primoT) ? time : primoT
+    bool chiusoOra = false
+    float uscita = na
+    Posizione finita = na
+
+    if ombre.size() > 0
+        for i = ombre.size() - 1 to 0
+            Ombra x = ombre.get(i)
+            bool persa = not f_oltre(x.dir, f_adverso(x.dir), x.stop)
+            if persa or not f_oltre(-x.dir, f_favore(x.dir), x.tre)
+                treNo += persa ? 1 : 0
+                treSi += persa ? 0 : 1
+                ombre.remove(i)
+
+    // --- 1. Trade aperto: stop o target. Un'apertura oltre lo stop (gap) si paga tutta ---
+    if not na(pos)
+        int d = pos.dir
+        if not f_oltre(d, f_adverso(d), pos.stopOra)
+            uscita := d == 1 ? math.min(open, pos.stopOra) : math.max(open, pos.stopOra)
+        else
+            // Parziale e pareggio. Lo stop spostato vale dalla candela dopo
+            if gestione != M_NO and na(pos.parzT) and not f_oltre(-d, f_favore(d), pos.entry + d * parzR * math.abs(pos.entry - pos.stop))
+                pos.parzT := time
+                pos.stopOra := pos.entry
+                evPar := true
+                testo := "Raggiunto " + str.tostring(parzR, "0.#") + "R: " + (gestione == M_PAR ? "chiudi il " + str.tostring(parzQ, "0") + "% e sposta" : "sposta") + " lo stop a " + f_bid(pos.entry)
+                if gestione == M_PAR
+                    pos.preso := parzQ / 100 * parzR
+                    pos.resta := 1 - parzQ / 100
+            if not f_oltre(-d, f_favore(d), pos.tp)
+                uscita := pos.tp
+        if not na(uscita)
+            finita := pos
+            pos := na
+            chiusoOra := true
+
+    // --- 2. Ordine pendente: il primo tocco consuma il key level, anche se il trade non si prende ---
+    if not na(ordTf) and hN != presoN
+        int d = dirOra
+        if not f_oltre(d, f_adverso(d), ordTf.entrata)
+            presoN := hN
+            // Se apre già oltre il livello si entra all'apertura
+            float e = f_oltre(-d, open, ordTf.entrata) ? open : ordTf.entrata
+            if f_oltre(d, e, ordTf.spike)
+                Posizione p = f_nuova(d, e, ordTf, true)
+                if p.manca != ""
+                    motivo := p.manca
+                    f_scarta(p)
+                else if na(pos) and not chiusoOra
+                    pos := p
+                    evEntry := true
+                    testo := "Entrata " + (d == 1 ? "LONG " : "SHORT ") + f_ordine(p)
+                    if f_oltre(d, f_adverso(d), p.stop)
+                        ombre.push(Ombra.new(d, p.stop, e + 3 * d * math.abs(e - p.stop)))
+                    else
+                        treNo += 1
+                    // Sulla candela di entrata conta solo lo stop: non si sa se il target è venuto prima
+                    if not f_oltre(d, f_adverso(d), p.stop)
+                        uscita := p.stop
+                        finita := p
+                        pos := na
+
+    if not na(finita)
+        float r = f_risultato(finita, uscita)
+        float rischio = math.abs(finita.entry - finita.stop)
+        totR += r
+        sommaPari += (rischio + costoPip * pip) / (rischio + math.abs(finita.tp - finita.entry))
+        bool alTarget = uscita == finita.tp
+        nTarget += alTarget ? 1 : 0
+        nParz += not alTarget and r > 0 ? 1 : 0
+        evTp := alTarget
+        evPari := not alTarget and not na(finita.parzT)
+        evSl := not alTarget and na(finita.parzT)
+        testo := (testo == "" ? "" : testo + "\n") + (alTarget ? "Target preso " : evPari ? "Chiuso in pareggio dopo il parziale " : "Stop preso ") + f_r(r)
+        if r > 0
+            win += 1
+            sommaW += r
+        else
+            loss += 1
+            sommaL -= r
+        f_archivia(finita, uscita, r)
+
+if oraIt >= 7 and not na(asiaL)
+    presaL := presaL or low < asiaL
+    presaH := presaH or high > asiaH
+
+// Un avviso per ogni ordine da mettere, anche quando nasce con un trade aperto (parte alla chiusura), e uno quando va tolto.
+var string avvisato = ""
+var int preso1 = -1
+string idOrd = na(ordTf) or hN == presoN ? "" : ordTf.nome + str.tostring(ordTf.t)
+bool toccato = presoN != preso1
+preso1 := presoN
+if avvisato != "" and idOrd != avvisato
+    if not toccato
+        evVia := true
+        testo := "Ordine annullato: togli il pendente"
+    else if motivo != ""
+        evVia := true
+        testo := "Key level toccato ma scartato (" + motivo + "): se il pendente era ancora attivo, il trade è fuori dalle regole"
+    avvisato := ""
+if idOrd != "" and idOrd != avvisato and na(pos)
+    Posizione p = f_nuova(dirOra, ordTf.entrata, ordTf, false)
+    if p.manca == "" or p.manca == "pochi punti"
+        evOrdine := true
+        avvisato := idOrd
+        testo := (testo == "" ? "" : testo + "\n") + f_ordine(p) + "  1:" + str.tostring(math.abs(p.tp - p.entry) / math.abs(p.entry - p.stop), "0.#") + (p.bConf ? "" : ", B da confermare") + "  " + str.tostring(p.punti) + "/8"
+if testo != ""
+    alert("0DD " + syminfo.ticker + "  " + testo, alert.freq_once_per_bar)
+
+// ══════════════ SITUAZIONE ATTUALE ══════════════
+// Una rottura spiegata: liquidità presa ($) e livello superato di corpo.
+f_spiega(Disegno x, Rottura r, map<int, int> su, map<int, int> giu, int ms, string tip) =>
+    bool lg = r.verso == 1
+    if not na(r.presa)
+        int xp = f_dove(lg ? giu : su, r.presaT)
+        f_linea(x, xp, r.presa, f_dove(lg ? giu : su, r.spikeT), r.presa, cLiq)
+        f_scritta(x, xp, r.presa, "$ presa", cLiq, lg ? label.style_label_upper_left : label.style_label_lower_left, VUOTO, "Liquidità presa prima della rottura")
+    int xl = f_dove(lg ? su : giu, r.livelloT)
+    f_linea(x, xl, r.livello, r.t + ms - barMs, r.livello, cRot)
+    f_scritta(x, xl, r.livello, "rottura", cRot, lg ? label.style_label_lower_left : label.style_label_upper_left, VUOTO, tip)
+    true
+
+f_range(Disegno x, int d, Rottura a, Punto b, Rottura conf, map<int, int> su, map<int, int> giu, int ms, string tf, string sigla, int destra) =>
+    if d != 0
+        int xa = f_dove(d == 1 ? giu : su, a.spikeT)
+        int xb = f_dove(d == 1 ? su : giu, b.t)
+        f_linea(x, xa, a.spike, destra, a.spike, color.new(cStp, 10))
+        f_linea(x, xb, b.p, destra, b.p, color.new(cStp, 10), line.style_dashed)
+        int scritte = time + barMs * 8 // vicino al prezzo: si leggono anche con poco margine a destra
+        f_scritta(x, scritte, a.spike, "Protetto " + tf + "  " + str.tostring(a.spike, format.mintick), cStp, label.style_label_lower_right)
+        f_scritta(x, scritte, b.p, "Liquidità esterna " + tf + "  " + str.tostring(b.p, format.mintick), cStp, label.style_label_lower_right)
+        if showCor
+            float meta = (a.spike + b.p) / 2
+            f_linea(x, math.max(xa, xb), meta, destra, meta, color.new(cStp, 40), line.style_dotted)
+            f_scritta(x, scritte, meta, "50%  " + (d == 1 ? "sotto si compra" : "sopra si vende"), color.new(cStp, 20), label.style_label_lower_right, VUOTO, d == 1 ? "Sotto il 50% del range: discount" : "Sopra il 50% del range: premium")
+        f_spiega(x, a, su, giu, ms, "Rottura di corpo " + tf + ": da qui A è protetto")
+        if not na(conf)
+            f_spiega(x, conf, su, giu, ms, "Rottura di corpo contraria: B è confermato")
+        f_scritta(x, xa, a.spike, "A" + sigla, chart.bg_color, d == 1 ? label.style_label_up : label.style_label_down, cTesto, "A " + tf + ": punto protetto. Se viene rotto di corpo il trend cambia")
+        f_scritta(x, xb, b.p, na(conf) ? "B?" + sigla : "B" + sigla, chart.bg_color, d == 1 ? label.style_label_down : label.style_label_up, na(conf) ? cStp : cTesto, na(conf) ? "B " + tf + " non ancora confermato: manca la rottura di corpo contraria" : "B " + tf + ": liquidità esterna")
+    true
+
+Posizione prossima = na
+if barstate.islast
+    f_pulisci(adesso)
+    int destra = time + barMs * 26
+    if showRng and tfRng != R_BIAS and dirAlto != 0
+        f_range(adesso, dirAlto, rA, rB, rConf, aSu, aGiu, secAlto * 1000, nAlto, "", destra)
+        if not na(rLiq) and (na(ordTf) or hN == presoN or not na(pos) or not showKl)
+            int tL = f_dove(dirAlto == 1 ? aGiu : aSu, rLiq.t)
+            f_linea(adesso, tL, rLiq.p, time + barMs, rLiq.p, cLiq, line.style_dotted)
+            f_scritta(adesso, tL, rLiq.p, "$", cLiq, dirAlto == 1 ? label.style_label_up : label.style_label_down, VUOTO, "Liquidità interna " + nAlto)
+    if showRng and tfRng != R_ALTO
+        f_range(adesso, dDir, dA, dB, dConf, bSu, bGiu, secBias * 1000, nBias, tfRng == R_DUE ? " " + nBias : "", destra)
+    if not na(pos)
+        if showPos
+            f_livello(adesso, pos, pos.t)
+            f_posizione(adesso, pos, pos.t, time_close, 66, false)
+            f_scritta(adesso, time_close, pos.entry, (pos.dir == 1 ? "Long  " : "Short  ") + str.tostring(pos.punti) + "/8", cTesto, label.style_label_left, VUOTO, f_dettagli(pos))
+    else if not na(ordTf) and hN != presoN
+        prossima := f_nuova(dirOra, ordTf.entrata, ordTf, false)
+        f_livello(adesso, prossima, time + barMs)
+        if showPos
+            bool si = prossima.manca == ""
+            f_posizione(adesso, prossima, time + barMs, destra, si ? 72 : 90, true)
+            string lato = prossima.fondo > prossima.entry ? label.style_label_upper_right : label.style_label_lower_right
+            f_scritta(adesso, time + barMs, prossima.entry, (si ? "pendente  " : "non si entra: " + prossima.manca + "  ") + str.tostring(prossima.punti) + "/8", si ? cTesto : cStp, lato, VUOTO, f_dettagli(prossima))
+
+// Zona protetta del grafico sotto l'entrata, Asia di oggi e IPA ancora aperta oltre lo stop
+if barstate.islast and showCor
+    Posizione p = na(pos) ? prossima : pos
+    if not na(p)
+        Rottura z = f_zona(p.dir, p.entry)
+        if not na(z)
+            f_box(adesso, z.spikeT, z.spike, time + barMs * 26, z.presa, color.new(cRot, 88), "zona protetta " + nGraf, color.new(cRot, 20), text.align_right)
+        float ipa = p.dir == 1 ? iL4 : iS4
+        if not na(ipa) and na(pos)
+            f_linea(adesso, time + barMs, ipa, time + barMs * 26, ipa, cLos, line.style_dotted)
+            f_scritta(adesso, time + barMs * 26, ipa, "IPA aperta", cLos, label.style_label_left, VUOTO, "Oltre lo stop c'è una IPA " + nAlto + " ancora aperta: il prezzo può andare a chiuderla e prendere lo stop (lezione 3)")
+    if intraday and oraIt >= 7 and not na(asiaH) and not na(asiaT)
+        f_linea(adesso, asiaT, asiaH, time, asiaH, color.new(cTesto, 55), line.style_dotted)
+        f_linea(adesso, asiaT, asiaL, time, asiaL, color.new(cTesto, 55), line.style_dotted)
+        f_scritta(adesso, asiaT, asiaH, "Asia", color.new(cTesto, 45), label.style_label_lower_left)
+
+bgcolor(showKz and secGraf <= 1800 and inOrario ? color.new(cLiv, 94) : na, title = "Orari")
+
+// ══════════════ DASHBOARD ══════════════
+string dPos = dashPos == "Alto sinistra" ? position.top_left : dashPos == "Basso destra" ? position.bottom_right : dashPos == "Basso sinistra" ? position.bottom_left : position.top_right
+var table dash = table.new(dPos, 2, 11)
+
+f_riga(int r, string nome, string val, color c, string tip = "") =>
+    color sfondo = color.new(chart.bg_color, 8)
+    table.cell(dash, 0, r, nome, text_color = color.new(cTesto, 40), text_size = size.small, text_halign = text.align_left, bgcolor = sfondo)
+    table.cell(dash, 1, r, val, text_color = c, text_size = size.small, text_halign = text.align_right, bgcolor = sfondo, tooltip = tip)
+
+f_verso(int d) => d == 1 ? "▲" : d == -1 ? "▼" : "—"
+
+if barstate.islast and showDash
+    // Sopra H1 una candela contiene spesso entrata, parziale e stop insieme: il conto non è affidabile
+    bool conta = secGraf <= 3600
+    int tot = conta ? win + loss : 0
+    float wr = tot > 0 ? 100.0 * win / tot : na
+    float mediaW = win > 0 ? sommaW / win : na
+    float mediaL = loss > 0 ? sommaL / loss : na
+    // Con vincite e perdite vere si usano le loro medie, se manca una delle due il valore teorico
+    float pari = tot == 0 ? na : win > 0 and loss > 0 ? 100.0 * mediaL / (mediaL + mediaW) : gestione != M_NO ? na : 100.0 * sommaPari / tot
+    f_riga(0, "Corso SMFX", nGraf + " · " + nAlto + " · " + nBias, color.new(cTesto, 40), "Setup: " + filtro + (puntiMin > 0 ? ", almeno " + str.tostring(puntiMin) + " punti" : "") + "\nTarget: " + (targetIn == T_FISSO ? "1:" + str.tostring(rrMin, "0.#") : "B del range " + nAlto + ", almeno 1:" + str.tostring(rrMin, "0.#")) + "\nGestione: " + gestione + (gestione == M_NO ? "" : " a " + str.tostring(parzR, "0.#") + "R") + "\nSpread e commissioni compresi, swap " + (swapPip == 0 ? "ESCLUSO" : "compreso"))
+    // Sotto i 30 trade una percentuale inganna: si scrive il conto
+    bool pochi = tot < 30
+    int tre = conta ? treSi + treNo : 0
+    f_riga(1, "Winrate", not conta ? "vedi M15" : tot == 0 ? "—" : pochi ? str.tostring(win) + " su " + str.tostring(tot) : str.tostring(wr, "0") + "%", pochi or tot < 100 ? cTesto : wr > pari ? cWin : cLos, tot == 0 ? "" : "Trade chiusi in guadagno:\n" + str.tostring(nTarget) + " al target, " + str.tostring(nParz) + (gestione == M_PAR ? " col solo parziale, " : " altri, ") + str.tostring(loss) + " persi." + (pochi ? "\n\nMeno di 30 trade: può essere solo fortuna o sfortuna." : ""))
+    f_riga(2, "Arrivati a 1:3", tre == 0 ? "—" : tre < 30 ? str.tostring(treSi) + " su " + str.tostring(tre) : str.tostring(100.0 * treSi / tre, "0") + "%", cTesto, "Quante entrate toccano 3R prima dello stop iniziale, senza contare parziale e pareggio. È il winrate vero a 1:3. A caso è il 25%, per andare in pari serve circa il 27%.")
+    f_riga(3, "Per andare in pari", pochi or na(pari) ? "—" : str.tostring(pari, "0") + "%", cTesto, "Winrate che serve per non perdere, con la vincita e la perdita media di questi trade." + (pochi ? " Si vede da 30 trade in su." : ""))
+    f_riga(4, "Operazioni", conta ? str.tostring(tot) : "—", cTesto, na(primoT) ? "" : "Dal " + str.format_time(primoT, "dd/MM/yyyy", "Europe/Rome") + ". Scorri il grafico indietro per caricarne di più")
+    f_riga(5, "Win – Loss", conta ? str.tostring(win) + " – " + str.tostring(loss) : "—", cTesto)
+    f_riga(6, "RR totale", conta ? f_r(totR) : "—", not conta ? cTesto : totR > 0 ? cWin : totR < 0 ? cLos : cTesto, "Somma dei risultati in R, spread e commissioni compresi, swap " + (swapPip == 0 ? "escluso" : "compreso"))
+    f_riga(7, nBias + " · " + nAlto, f_verso(dDir) + (dEpa ? " EPA" : " IPA") + " · " + f_verso(dirAlto), dDir == dirAlto ? (dDir == 1 ? cWin : cLos) : cTesto, "Verso della struttura " + nBias + " e del range " + nAlto + " mostrato. Si entra solo nel verso " + nBias + ".\nEPA: nessuna inefficienza " + nBias + " aperta. IPA: ce n'è ancora una da chiudere." + (dN < 700 and secBias == 86400 ? "\nStorico Daily corto: il verso può essere provvisorio." : ""))
+    Posizione p = na(pos) ? prossima : pos
+    f_riga(8, not na(pos) ? "In posizione" : na(p) ? "Key level" : p.dir == 1 ? "Long limit" : "Short limit", na(p) ? "nessuno" : not na(pos) ? f_r(p.dir * (close - p.entry) / math.abs(p.entry - p.stop)) : p.manca == "" ? str.tostring(p.entry, format.mintick) : p.manca, cTesto, na(p) ? "Nessun key level " + nAlto + " intatto tra $ e A oltre il 50%, nel verso " + nBias : f_dettagli(p))
+    f_riga(9, "Punti", na(p) ? "—" : p.pallini + "  " + str.tostring(p.punti) + "/8", cLiv, na(p) ? "" : p.elenco + "News: da controllare a mano")
+    // Una riga vuota in fondo lascia vedere le bandierine delle news
+    if str.startswith(dashPos, "Basso")
+        table.cell(dash, 0, 10, " ", text_size = size.small)
+
+// ══════════════ ALERT ══════════════
+// Il più comodo: un solo avviso su "Any alert() function call". Arriva col testo completo e i prezzi da mettere.
+alertcondition(evOrdine, "Nuovo ordine limit", "0DD {{ticker}}: nuovo ordine limit, prezzi sul grafico")
+alertcondition(evVia, "Ordine annullato", "0DD {{ticker}}: togli il pendente")
+alertcondition(evEntry, "Entrata", "0DD {{ticker}}: ordine eseguito")
+alertcondition(evPar, "Parziale", "0DD {{ticker}}: parziale raggiunto, sposta lo stop in pareggio")
+alertcondition(evTp, "Target preso", "0DD {{ticker}}: target preso")
+alertcondition(evPari, "Chiuso in pareggio", "0DD {{ticker}}: chiuso in pareggio dopo il parziale")
+alertcondition(evSl, "Stop preso", "0DD {{ticker}}: stop preso")

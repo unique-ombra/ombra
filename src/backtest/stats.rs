@@ -160,6 +160,50 @@ pub fn by_day(trades: &[&TradeRecord]) -> Vec<Day> {
     days
 }
 
+/// The history a set of backtests was played over.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tested {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    /// Calendar weeks played, a stretch played twice counted once.
+    pub weeks: f64,
+    /// How many stretches apart from each other it is made of.
+    pub parts: usize,
+}
+
+const WEEK_MS: f64 = 7.0 * 86_400_000.0;
+
+impl Tested {
+    /// `value` per week; what was played in less than one is not blown up to a whole one.
+    pub fn per_week(&self, value: f64) -> f64 {
+        value / self.weeks.max(1.0)
+    }
+}
+
+/// `spans` (start and end) oldest first, the ones that touch made one.
+pub fn joined(mut spans: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    spans.sort_unstable();
+    let mut out: Vec<(i64, i64)> = Vec::new();
+    for (start, end) in spans {
+        match out.last_mut() {
+            Some((_, last)) if start <= *last => *last = (*last).max(end),
+            _ => out.push((start, end)),
+        }
+    }
+    out
+}
+
+/// What `spans` come to; `None` with none.
+pub fn tested(spans: Vec<(i64, i64)>) -> Option<Tested> {
+    let spans = joined(spans);
+    Some(Tested {
+        start_ms: spans.first()?.0,
+        end_ms: spans.last()?.1,
+        weeks: spans.iter().map(|(start, end)| (end - start) as f64).sum::<f64>() / WEEK_MS,
+        parts: spans.len(),
+    })
+}
+
 /// What `r` is worth on an account of `balance` risking `risk_percent` per trade (1R = that
 /// share of the starting balance).
 pub fn money(r: f64, balance: f64, risk_percent: f64) -> f64 {
@@ -363,6 +407,16 @@ mod tests {
         let even = [trade(0.0, Session::London), trade(0.0, Session::Asia)];
         let refs: Vec<&TradeRecord> = even.iter().collect();
         assert_eq!(summary(&refs, 1.0).profit_factor, None);
+    }
+
+    #[test]
+    fn history_played_twice_counts_once_and_a_day_is_not_a_week() {
+        const DAY: i64 = 86_400_000;
+        let two = tested(vec![(70 * DAY, 77 * DAY), (0, 14 * DAY), (7 * DAY, 21 * DAY)]).unwrap();
+        assert_eq!((two.start_ms, two.end_ms, two.weeks, two.parts), (0, 77 * DAY, 4.0, 2));
+        assert_eq!(two.per_week(10.0), 2.5);
+        assert_eq!(tested(vec![(0, DAY)]).unwrap().per_week(3.0), 3.0);
+        assert_eq!(tested(vec![]), None);
     }
 
     #[test]

@@ -82,7 +82,17 @@ pub struct Share {
     /// The trades they are in now; `None` from an app that does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<Vec<Open>>,
+    /// The stretches of history they have played on this balance, start and end, apart from each
+    /// other and oldest first; `None` from an app that does not say, as for the next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tested: Option<Vec<(i64, i64)>>,
+    /// What they risk per trade, in %.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<f64>,
 }
+
+/// The most stretches of history told.
+pub const MOST_TESTED: usize = 40;
 
 /// A trade someone in the room is in.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -140,10 +150,10 @@ impl Keys {
         }
     }
 
-    pub fn seal(&self, share: &Share) -> Vec<u8> {
+    pub fn seal(&self, said: &impl Serialize) -> Vec<u8> {
         let mut nonce = [0; NONCE];
         getrandom::fill(&mut nonce).expect("the system gives random numbers");
-        let mut sealed = serde_json::to_vec(share).unwrap_or_default();
+        let mut sealed = serde_json::to_vec(said).unwrap_or_default();
         self.key
             .seal_in_place_append_tag(
                 Nonce::assume_unique_for_key(nonce),
@@ -154,8 +164,8 @@ impl Keys {
         [&nonce[..], &sealed].concat()
     }
 
-    /// What `message` says; `None` when it was not sealed in this room, or makes no sense.
-    pub fn open(&self, message: &[u8]) -> Option<Share> {
+    /// What `message` holds; `None` when it was not sealed in this room.
+    pub fn unseal(&self, message: &[u8]) -> Option<Vec<u8>> {
         let (nonce, sealed) = message.split_at_checked(NONCE)?;
         let mut sealed = sealed.to_vec();
         let plain = self
@@ -166,10 +176,27 @@ impl Keys {
                 &mut sealed,
             )
             .ok()?;
-        let share = serde_json::from_slice::<Share>(plain).ok()?;
+        Some(plain.to_vec())
+    }
+
+    /// The share `message` tells, if it is one.
+    #[cfg(test)]
+    pub fn open(&self, message: &[u8]) -> Option<Share> {
+        Share::read(&self.unseal(message)?)
+    }
+}
+
+impl Share {
+    /// The share `plain` says; `None` when it makes no sense.
+    pub fn read(plain: &[u8]) -> Option<Self> {
+        let share = serde_json::from_slice::<Self>(plain).ok()?;
         let sane = |value: f64| value.abs() <= MOST * 1_000.0;
         let open = share.open.as_deref().unwrap_or_default();
+        let tested = share.tested.as_deref().unwrap_or_default();
         (sane(share.net)
+            && tested.len() <= MOST_TESTED
+            && tested.iter().all(|(start, end)| start <= end && start.abs().max(end.abs()) < 1 << 52)
+            && share.risk.is_none_or(|risk| (0.0..=100.0).contains(&risk))
             && open.len() <= MOST_OPEN
             && open.iter().all(|trade| {
                 trade.symbol.len() <= LONGEST_SYMBOL
@@ -210,7 +237,7 @@ mod tests {
             r: 0.85,
             worth: 425.0,
         };
-        let share = Share { from: 7, seq: 3, net: -120.5, trades: 4, open: Some(vec![trade.clone()]) };
+        let share = Share { from: 7, seq: 3, net: -120.5, trades: 4, open: Some(vec![trade.clone()]), tested: Some(vec![(1, 5)]), risk: Some(1.0) };
         let sealed = Keys::of(&code).seal(&share);
         assert_eq!(Keys::of(&code).open(&sealed), Some(share));
         assert_eq!(Keys::of(&Code::new(5_000.0)).open(&sealed), None);
@@ -223,6 +250,9 @@ mod tests {
         assert_eq!(Keys::of(&code).open(&Keys::of(&code).seal(&many)), None);
         // An app from before says nothing of its trades, and is still understood.
         let old: Share = serde_json::from_str(r#"{"from":7,"seq":3,"net":1.0,"trades":4}"#).unwrap();
-        assert_eq!((old.trades, old.open), (4, None));
+        assert_eq!((old.trades, old.open, old.tested, old.risk), (4, None, None, None));
+        // History that ends before it starts is no history.
+        let back = Share { tested: Some(vec![(5, 1)]), ..Share::default() };
+        assert_eq!(Keys::of(&code).open(&Keys::of(&code).seal(&back)), None);
     }
 }

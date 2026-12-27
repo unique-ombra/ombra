@@ -91,6 +91,7 @@ pub fn sample_journal() -> Journal {
         name: "Oro gennaio".into(),
         saved: true,
         account: None,
+        end_ms: Some(day0 + 47 * 86_400_000),
     });
     journal
 }
@@ -286,6 +287,92 @@ fn the_statistics_page_is_read_by_clicking() {
     };
     clicks.frame(vec![escape], draw!());
     assert!(!state.dashboard.open);
+}
+
+/// A journal with a room where a friend took thirty of the trades, and I none.
+fn with_friend() -> BacktestState {
+    use crate::backtest::journal::{Book, Room};
+    use crate::service::shared_balance::room::{Code, Share};
+    let mut journal = sample_journal();
+    let trades: Vec<TradeRecord> = journal.trades[5..35].iter().cloned().map(|trade| TradeRecord { one_r: Some(500.0), ..trade }).collect();
+    let (start, week) = (trades[0].entry_ms, 7 * 86_400_000);
+    journal.rooms.push(Room {
+        code: Code::new(50_000.0).text(),
+        me: 1,
+        seq: 1,
+        friends: vec![Share {
+            from: 5,
+            seq: 1,
+            net: 1_000.0,
+            trades: 30,
+            open: Some(vec![]),
+            tested: Some(vec![(start, start + 4 * week), (start + 10 * week, start + 12 * week)]),
+            risk: Some(1.0),
+        }],
+        books: vec![Book { from: 5, trades }],
+    });
+    BacktestState::with_journal(journal)
+}
+
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_a_friends_statistics() {
+    let _restore = theme::RestoreDefaultTheme;
+    for (name, tab, width, friend) in [
+        ("friend-mine-light", 0, 1500.0, false),
+        ("friend-summary-light", 0, 1500.0, true),
+        ("friend-narrow-light", 0, 960.0, true),
+        ("friend-trades-light", 1, 1500.0, true),
+        ("friend-calendar-light", 2, 1500.0, true),
+    ] {
+        let mut screen = Screen::new(Vec2::new(width, 980.0));
+        screen.ctx.set_theme(egui::ThemePreference::Light);
+        let mut state = with_friend();
+        state.dashboard.show_tab(tab, false);
+        if friend {
+            state.dashboard.friend = Some((state.journal.rooms[0].code.clone(), 5));
+        }
+        let mut last = None;
+        for _ in 0..4 {
+            last = Some(screen.run(vec![], |ui| window(ui, &mut state, true)));
+        }
+        screen.save(name, last.unwrap());
+    }
+}
+
+/// A click turns the page to the friend's trades, which can be read and not changed, and another back.
+#[test]
+fn a_friends_statistics_are_read_and_not_changed() {
+    use crate::ui::render_tests::Clicker;
+    let mut clicks = Clicker::new(Vec2::new(960.0, 1700.0));
+    let mut state = with_friend();
+    state.dashboard.open = true;
+    macro_rules! draw { () => { &mut |ui: &mut egui::Ui| window(ui, &mut state, true) }; }
+    macro_rules! says { ($word:expr) => { clicks.words().iter().any(|word| word.contains($word)) }; }
+    for _ in 0..3 {
+        clicks.frame(vec![], draw!());
+    }
+    assert!(says!("Result of 50 trades") && says!("6.7 weeks") && says!("Trades per week"));
+    clicks.click_text("Friend", draw!());
+    clicks.frame(vec![], draw!());
+    assert!(says!("Result of 30 trades") && says!("6.0 weeks in 2 periods"));
+    assert!(clicks.words().iter().any(|word| word == "5.0"), "30 trades in 6 weeks");
+    assert!(!says!("All backtests"));
+    clicks.click_text("Trades", draw!());
+    clicks.frame(vec![], draw!());
+    let first = clicks.rects_of("GOLD")[0].center();
+    clicks.click_at(first, draw!());
+    clicks.frame(vec![], draw!());
+    assert!(says!("Show on chart") && !says!("Remove from backtest"));
+    clicks.click_text("My trades", draw!());
+    clicks.frame(vec![], draw!());
+    assert!(says!("All backtests") && state.dashboard.friend.is_none());
+
+    // One whose app is older has told no trades.
+    state.journal.rooms[0].books.clear();
+    clicks.click_text("Friend", draw!());
+    clicks.frame(vec![], draw!());
+    assert!(says!("are not here yet"));
 }
 
 /// The account's sheet, a challenge's rules and bar, and the screens of its milestones.

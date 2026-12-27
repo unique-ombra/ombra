@@ -1,0 +1,947 @@
+//@version=6
+indicator("SMFX Liquidity Map", overlay=true, max_bars_back=5000, max_labels_count=500, max_lines_count=500, max_boxes_count=100, dynamic_requests=true)
+
+// External liquidity detection follows the supplied Algo Market Structure (Nephew_Sam_) source.
+// Asian session is built from chart bars. Previous D/W/M levels use confirmed HTF values ([1] + lookahead_on).
+
+const string G_EXT = "EXTERNAL LIQUIDITY"
+const string G_ASIA = "ASIAN SESSION"
+const string G_LVL = "PREVIOUS HIGHS & LOWS"
+const string G_LBL = "LABELS"
+
+// =============== INPUTS ===============
+bool showExternal = input.bool(true, "Show External Liquidity", group=G_EXT, display=display.none)
+string sourceTf = input.timeframe("", "Structure Timeframe", group=G_EXT)
+string extShape = input.string("Dot", "Marker", options=["Dot", "Diamond", "Square", "Cross"], inline="extm", group=G_EXT, display=display.none)
+string extSizeIn = input.string("12 px", "", options=["4 px", "6 px", "8 px", "10 px", "12 px"], inline="extm", group=G_EXT, display=display.none)
+color extHighColor = input.color(#9AA7B4, "Highs", inline="extc", group=G_EXT, display=display.none)
+color extLowColor = input.color(#9AA7B4, "Lows", inline="extc", group=G_EXT, display=display.none)
+bool extLastLines = input.bool(false, "Extend Last External High/Low", group=G_EXT, tooltip="Draws a line from the latest external high/low to the right edge.", display=display.none)
+color extLineHighColor = input.color(#9AA7B4, "Line Highs", inline="exl1", group=G_EXT, display=display.none)
+color extLineLowColor = input.color(#9AA7B4, "Lows", inline="exl1", group=G_EXT, display=display.none)
+string extLineStyleIn = input.string("Dashed", "Line Style", options=["Solid", "Dashed", "Dotted"], inline="exl2", group=G_EXT, display=display.none)
+int extLineWidth = input.int(1, "", minval=1, maxval=4, inline="exl2", group=G_EXT, display=display.none)
+int extLineTransp = input.int(0, "Line Transparency", minval=0, maxval=100, group=G_EXT, display=display.none)
+bool extLineStopSweep = input.bool(true, "Stop Line at Sweep", group=G_EXT, display=display.none)
+int extMax = input.int(240, "Markers to Keep", minval=10, maxval=400, group=G_EXT, display=display.none)
+int maxCalcBars = input.int(5000, "Max Bars to Calculate", minval=0, step=500, group=G_EXT, tooltip="Structure is computed on the last N bars only (0 = all history). Lower it if the script times out.", display=display.none)
+
+bool showAsia = input.bool(true, "Show Asian Session", group=G_ASIA, display=display.none)
+string asiaShowFrom = input.string("H1", "Show From Timeframe", options=["M15", "M30", "H1", "H4"], group=G_ASIA, tooltip="Asian session is visible on this timeframe and above (intraday only). Hidden on lower timeframes.", display=display.none)
+string asiaSess = input.session("0000-0900", "Session", group=G_ASIA, display=display.none)
+string asiaTzIn = input.string("Asia/Tokyo", "Timezone", options=["Asia/Tokyo", "America/New_York", "Europe/London", "UTC", "Exchange"], group=G_ASIA, display=display.none)
+color asiaFillColor = input.color(#2E9C88, "Fill", inline="af", group=G_ASIA, display=display.none)
+int asiaFill = input.int(92, "Transparency", minval=0, maxval=100, inline="af", group=G_ASIA, display=display.none)
+bool asiaBorder = input.bool(true, "Outline", inline="ao", group=G_ASIA, display=display.none)
+color asiaBorderColor = input.color(#2E9C88, "", inline="ao", group=G_ASIA, display=display.none)
+int asiaBorderWidth = input.int(1, "", minval=1, maxval=4, inline="ao", group=G_ASIA, display=display.none)
+string asiaBorderStyleIn = input.string("Solid", "", options=["Solid", "Dashed", "Dotted"], inline="ao", group=G_ASIA, display=display.none)
+bool asiaMid = input.bool(false, "Midline", inline="am", group=G_ASIA, display=display.none)
+color asiaMidColor = input.color(#2E9C88, "", inline="am", group=G_ASIA, display=display.none)
+bool asiaLabelOn = input.bool(true, "Label", inline="al", group=G_ASIA, display=display.none)
+bool asiaRangeSize = input.bool(true, "Range Size", inline="al", group=G_ASIA, display=display.none)
+int asiaMax = input.int(5, "Sessions to Keep", minval=1, maxval=20, group=G_ASIA, display=display.none)
+
+const string G_AHL = "ASIAN SESSION HIGH / LOW"
+bool asiaHlOn = input.bool(true, "Show", inline="hl", group=G_AHL, display=display.none)
+color asiaHlColor = input.color(#2E9C88, "", inline="hl", group=G_AHL, display=display.none)
+string asiaHlStyleIn = input.string("Dotted", "", options=["Solid", "Dashed", "Dotted"], inline="hl", group=G_AHL, display=display.none)
+int asiaHlWidth = input.int(1, "Width", minval=1, maxval=4, group=G_AHL, display=display.none)
+int asiaHlTransp = input.int(30, "Transparency", minval=0, maxval=100, group=G_AHL, display=display.none)
+int asiaHlMaxBars = input.int(60, "Max Extension (bars)", minval=1, maxval=500, group=G_AHL, tooltip="Lines start at the candle that made the session high/low and stop at the sweep (then fade), at the next session open, or after this many bars.", display=display.none)
+bool asiaHlLatest = input.bool(true, "Only Latest Session", group=G_AHL, tooltip="Older sessions keep only their box.", display=display.none)
+bool asiaHlLabels = input.bool(false, "Show AH / AL Labels", group=G_AHL, display=display.none)
+
+bool showPD = input.bool(true, "Daily", inline="pd", group=G_LVL, display=display.none)
+color pdColor = input.color(#D4A84B, "", inline="pd", group=G_LVL, display=display.none)
+string pdStyleIn = input.string("Solid", "", options=["Solid", "Dashed", "Dotted"], inline="pd", group=G_LVL, display=display.none)
+bool showPW = input.bool(true, "Weekly", inline="pw", group=G_LVL, display=display.none)
+color pwColor = input.color(#4F86C6, "", inline="pw", group=G_LVL, display=display.none)
+string pwStyleIn = input.string("Dashed", "", options=["Solid", "Dashed", "Dotted"], inline="pw", group=G_LVL, display=display.none)
+bool showPM = input.bool(true, "Monthly", inline="pm", group=G_LVL, display=display.none)
+color pmColor = input.color(#C2566B, "", inline="pm", group=G_LVL, display=display.none)
+string pmStyleIn = input.string("Solid", "", options=["Solid", "Dashed", "Dotted"], inline="pm", group=G_LVL, display=display.none)
+int lvlWidth = input.int(1, "Line Width", minval=1, maxval=4, group=G_LVL, display=display.none)
+string lvlOrigin = input.string("Extreme Candle", "Line Origin", options=["Extreme Candle", "Period Start"], group=G_LVL, tooltip="Extreme Candle starts the line at the candle that made the high/low. Falls back to Period Start when that candle is not in chart history.", display=display.none)
+string lvlSwept = input.string("Fade", "When Swept", options=["Keep", "Fade", "Hide"], group=G_LVL, display=display.none)
+
+string lblSizeIn = input.string("Small", "Text Size", options=["Tiny", "Small", "Normal"], group=G_LBL, display=display.none)
+bool lblPrice = input.bool(false, "Show Price", group=G_LBL, display=display.none)
+bool lblMerge = input.bool(true, "Merge Equal Levels", group=G_LBL, tooltip="When PDH and PWH (etc.) share the same price, one label shows both names.", display=display.none)
+int lblOffset = input.int(4, "Right Offset (bars)", minval=1, maxval=50, group=G_LBL, display=display.none)
+
+// =============== EXTERNAL LIQUIDITY: DETECTION ===============
+string tf1_timeframe = sourceTf == "" ? timeframe.period : sourceTf
+float MIN = -9999999999999999999.0
+float MAX = 9999999999999999999.0
+int startTime = timestamp("02 Jan 2015 00:00 +0300")
+if barstate.isfirst and (not chart.is_standard or na(timeframe.in_seconds()) or timeframe.in_seconds(tf1_timeframe) < timeframe.in_seconds())
+    runtime.error("SMFX: usa candele standard e un timeframe struttura uguale o superiore al grafico.")
+
+type SwingEvent
+    bool isHigh
+    bool replacement
+    float price
+    int originTime
+    int confirmedAt
+
+type CircleDrawing
+    bool isHigh
+    float price
+    int confirmedAt
+    bool swept
+    label id
+
+var array<SwingEvent> swingEvents = array.new<SwingEvent>()
+var array<CircleDrawing> circles = array.new<CircleDrawing>()
+
+// A swing whose origin candle is not in the loaded history (the first bars of the chart, where
+// request.security can hand candles older than the chart) is skipped instead of halting the
+// whole script: one runtime.error here used to hide every marker, line and box.
+f_external(array<SwingEvent> events, bool isHigh, float price, int originTime, bool replacement) =>
+    if price != MIN and price != MAX and not na(price) and not na(originTime)
+        array.push(events, SwingEvent.new(isHigh, replacement, price, originTime, time_close))
+
+// Original chart-time lookup, including its fallback. Keep a bounded timestamp
+// archive and its absolute first bar index; never substitute a different candle.
+var array<int> timesArray = array.new_int()
+var int archiveFirstIndex = 0
+if barstate.isconfirmed
+    array.push(timesArray, time)
+    // Trimmed in blocks of 5000 (array.shift on every bar is O(n)); at least the latest
+    // 10000 bars stay archived, more than the 4998-bar lookup window needs.
+    int archSize = array.size(timesArray)
+    if archSize > 15000
+        timesArray := array.copy(array.slice(timesArray, 5000, archSize))
+        archiveFirstIndex += 5000
+
+// Bars back to the candle opening at `target`, or na when it cannot be reached safely
+// (na time, outside the archive or beyond the 4998-bar history buffer).
+barIndexAtTime(array<int> values, int target) =>
+    int offset = na
+    if not na(target)
+        // Times are unique and ascending: binary search gives array.indexof's answer in O(log n).
+        int found = array.binary_search(values, target)
+        offset := found >= 0 ? bar_index - (archiveFirstIndex + found) : int(math.abs(math.round((time - target) / (1000 * timeframe.in_seconds()))))
+        if offset > 4998 or offset > bar_index or offset < 0
+            offset := na
+    offset
+
+isNeutral(int i=0) => open[i] == close[i]
+isBearish(int i=0) => isNeutral(i) ? close[i+1] < open[i+1] : close[i] < open[i]
+isBullish(int i=0) => isNeutral(i) ? close[i+1] > open[i+1] : close[i] > open[i]
+addToArray(_array, _val) =>
+    array.unshift(_array, _val)
+    if array.size(_array) > 5
+        array.pop(_array)
+updateArrayElement(_array, _index, _val) => array.set(_array, _index, _val)
+_get(_array, _i=0) => array.get(_array, _i)
+
+findHighestBetweenTimes(_time1, _time2, _defaultH) =>
+    _highest = _defaultH
+    _highestTime = _time1
+
+    sBi0 = barIndexAtTime(timesArray, _time1)
+    sBi1 = barIndexAtTime(timesArray, _time2)
+
+    if _time1 > _time2 and not na(sBi0) and not na(sBi1)
+        _startFrom = math.max(0, isBullish(sBi1) ? sBi1 : sBi1-1)
+        _endTo = math.min(4998, isBearish(sBi0) ? sBi0 : sBi0+1)
+
+        for i = _startFrom to _endTo
+            if high[i] > _highest
+                _highest := high[i]
+                _highestTime := time[i]
+
+    [_highest, _highestTime]
+
+findLowestBetweenTimes(_time1, _time2, _defaultL) =>
+    _lowest = _defaultL
+    _lowestTime = _time1
+
+    sBi0 = barIndexAtTime(timesArray, _time1)
+    sBi1 = barIndexAtTime(timesArray, _time2)
+
+    if _time1 > _time2 and not na(sBi0) and not na(sBi1)
+        _startFrom = math.max(0, isBearish(sBi1) ? sBi1 : sBi1-1)
+        _endTo = math.min(4998, isBullish(sBi0) ? sBi0 : sBi0+1)
+
+        for i = _startFrom to _endTo
+            if low[i] < _lowest
+                _lowest := low[i]
+                _lowestTime := time[i]
+
+    [_lowest, _lowestTime]
+
+get_pivot_ohlc() =>
+    [open, high, low, close, time, open[1], high[1], low[1], close[1], time[1], open[2], high[2], low[2], close[2], time[2], time_close]
+
+[tf1_open, tf1_high, tf1_low, tf1_close, tf1_time, tf1_open1, tf1_high1, tf1_low1, tf1_close1, tf1_time1, tf1_open2, tf1_high2, tf1_low2, tf1_close2, tf1_time2, tf1_sourceClose] = request.security(syminfo.tickerid, tf1_timeframe, get_pivot_ohlc(), lookahead=barmerge.lookahead_off)
+
+isUseTimeframe1 = time > startTime and (maxCalcBars == 0 or last_bar_index - bar_index < maxCalcBars)
+
+var tf1_lastBullCandle = false
+var tf1_lastBearCandle = false
+
+if tf1_close1 > tf1_open1
+    tf1_lastBullCandle := true
+    tf1_lastBearCandle := false
+
+if tf1_close1 < tf1_open1
+    tf1_lastBullCandle := false
+    tf1_lastBearCandle := true
+
+_tf1_countBull = ta.barssince(tf1_lastBullCandle)
+_tf1_countBear = ta.barssince(tf1_lastBearCandle)
+// One request for both counters instead of two (same values).
+[tf1_countSinceBullCandle, tf1_countSinceBearCandle] = request.security(syminfo.tickerid, tf1_timeframe, [_tf1_countBull, _tf1_countBear], lookahead = barmerge.lookahead_off)
+
+// Consume a source packet once, only after both closes are available.
+// On historical lower chart bars lookahead_off can repeat the prior source packet;
+// lastSourceTime prevents processing it again. In realtime the close gate rejects
+// developing source OHLC, even though request.security can return it.
+var int lastSourceTime = na
+var int firstChartTime = time
+// At an HTF warm start, security can repeat a packet preceding loaded chart
+// history. Wait for a representable origin; never select an alternative candle.
+tf1_newbar = bar_index > 0 and tf1_time >= firstChartTime and barstate.isconfirmed and not na(tf1_sourceClose) and time_close >= tf1_sourceClose and (na(lastSourceTime) or tf1_time != lastSourceTime)
+if tf1_newbar
+    lastSourceTime := tf1_time
+array.clear(swingEvents)
+
+var tf1_pivotHighs = array.new_float(5, MIN)
+var tf1_pivotHighsTime = array.new_int(5)
+var tf1_pivotLows = array.new_float(5, MAX)
+var tf1_pivotLowsTime = array.new_int(5)
+
+tf1_canPlot = tf1_newbar and isUseTimeframe1
+var tf1_mostRecentBullCount1 = time
+var tf1_mostRecentBearCount1 = time
+
+var tf1_initialised = false
+
+if tf1_canPlot and not tf1_initialised
+    addToArray(tf1_pivotHighsTime, tf1_time)
+    addToArray(tf1_pivotHighs, tf1_high)
+    addToArray(tf1_pivotLowsTime, tf1_time)
+    addToArray(tf1_pivotLows, tf1_low)
+    tf1_initialised := true
+
+if tf1_canPlot
+    // --- STRUCTURE HIGH ---
+    if tf1_countSinceBullCandle >= 1
+        __time = tf1_close1 > tf1_open1 ? tf1_time1 : tf1_time
+        [tf1_highest, tf1_highestTime] = findHighestBetweenTimes(__time, _get(tf1_pivotHighsTime), MIN)
+
+        if tf1_countSinceBullCandle == 1
+            tf1_mostRecentBullCount1 := __time
+
+        if tf1_highest > _get(tf1_pivotHighs)
+            if (tf1_countSinceBullCandle == 1 and tf1_close1 != tf1_open1) or (tf1_countSinceBullCandle > 1 and tf1_highestTime >= tf1_mostRecentBullCount1 and tf1_close < tf1_open)
+                addToArray(tf1_pivotHighsTime, tf1_highestTime)
+                addToArray(tf1_pivotHighs, tf1_highest)
+                f_external(swingEvents, true, tf1_highest, tf1_highestTime, false)
+
+                [tf1_lowest, tf1_lowestTime] = findLowestBetweenTimes(_get(tf1_pivotHighsTime), _get(tf1_pivotHighsTime, 1), MAX)
+                if tf1_lowest != MAX and tf1_lowestTime != _get(tf1_pivotLowsTime)
+                    addToArray(tf1_pivotLowsTime, tf1_lowestTime)
+                    addToArray(tf1_pivotLows, tf1_lowest)
+                    f_external(swingEvents, false, tf1_lowest, tf1_lowestTime, false)
+
+            else if tf1_countSinceBullCandle > 1 and _get(tf1_pivotHighsTime) >= tf1_mostRecentBullCount1 and tf1_close < tf1_open and tf1_highest != MIN
+                updateArrayElement(tf1_pivotHighsTime, 0, tf1_highestTime)
+                updateArrayElement(tf1_pivotHighs, 0, tf1_highest)
+                f_external(swingEvents, true, tf1_highest, tf1_highestTime, true)
+
+    // --- STRUCTURE LOW ---
+    if tf1_countSinceBearCandle >= 1
+        __time = tf1_close1 < tf1_open1 ? tf1_time1 : tf1_time
+        [tf1_lowest, tf1_lowestTime] = findLowestBetweenTimes(__time, _get(tf1_pivotLowsTime), MAX)
+
+        if tf1_countSinceBearCandle == 1
+            tf1_mostRecentBearCount1 := __time
+
+        if tf1_lowest < _get(tf1_pivotLows)
+            if (tf1_countSinceBearCandle == 1 and tf1_close1 != tf1_open1) or (tf1_countSinceBearCandle > 1 and tf1_lowestTime >= tf1_mostRecentBearCount1 and tf1_close > tf1_open)
+                addToArray(tf1_pivotLowsTime, tf1_lowestTime)
+                addToArray(tf1_pivotLows, tf1_lowest)
+                f_external(swingEvents, false, tf1_lowest, tf1_lowestTime, false)
+
+                [tf1_highest, tf1_highestTime] = findHighestBetweenTimes(_get(tf1_pivotLowsTime), _get(tf1_pivotLowsTime, 1), MIN)
+                if tf1_highest != MIN and tf1_highestTime != _get(tf1_pivotHighsTime)
+                    addToArray(tf1_pivotHighsTime, tf1_highestTime)
+                    addToArray(tf1_pivotHighs, tf1_highest)
+                    f_external(swingEvents, true, tf1_highest, tf1_highestTime, false)
+
+            else if tf1_countSinceBearCandle > 1 and _get(tf1_pivotLowsTime) >= tf1_mostRecentBearCount1 and tf1_close > tf1_open and tf1_lowest != MAX
+                updateArrayElement(tf1_pivotLowsTime, 0, tf1_lowestTime)
+                updateArrayElement(tf1_pivotLows, 0, tf1_lowest)
+                f_external(swingEvents, false, tf1_lowest, tf1_lowestTime, true)
+
+// =============== PREVIOUS D/W/M: DATA ===============
+// Running extremes of the current period on chart bars (for sweeps).
+f_period(string tf) =>
+    var float curHi = na
+    var float curLo = na
+    bool changed = timeframe.change(tf)
+    if changed or na(curHi)
+        curHi := high
+        curLo := low
+    else
+        curHi := math.max(curHi, high)
+        curLo := math.min(curLo, low)
+    [curHi, curLo]
+
+// Confirmed previous period values and start (fallback / Period Start origin).
+[pdh, pdl, pdStart] = request.security(syminfo.tickerid, "D", [high[1], low[1], time[1]], lookahead=barmerge.lookahead_on)
+[pwh, pwl, pwStart] = request.security(syminfo.tickerid, "W", [high[1], low[1], time[1]], lookahead=barmerge.lookahead_on)
+[pmh, pml, pmStart] = request.security(syminfo.tickerid, "M", [high[1], low[1], time[1]], lookahead=barmerge.lookahead_on)
+[dCurHi, dCurLo] = f_period("D")
+[wCurHi, wCurLo] = f_period("W")
+[mCurHi, mCurLo] = f_period("M")
+
+// Previous period extremes with the time of the candle that printed them.
+// prev* is fixed at the period's first bar from closed bars only, so lookahead_on
+// does not leak future data. Ties keep the first candle.
+f_prevExtremes(string tf) =>
+    var float curHi = na
+    var int curHiT = na
+    var float curLo = na
+    var int curLoT = na
+    var float prevHi = na
+    var int prevHiT = na
+    var float prevLo = na
+    var int prevLoT = na
+    bool changed = timeframe.change(tf)
+    if changed or na(curHi)
+        prevHi := curHi
+        prevHiT := curHiT
+        prevLo := curLo
+        prevLoT := curLoT
+        curHi := high
+        curHiT := time
+        curLo := low
+        curLoT := time
+    else
+        if high > curHi
+            curHi := high
+            curHiT := time
+        if low < curLo
+            curLo := low
+            curLoT := time
+    [prevHi, prevHiT, prevLo, prevLoT]
+
+// Tracked on H1 below H1 (deep history, independent of chart bars loaded),
+// on the chart timeframe otherwise. Refined to the exact chart candle below.
+string anchorTf = timeframe.in_seconds() < 3600 ? "60" : timeframe.period
+int anchorMs = timeframe.in_seconds(anchorTf) * 1000
+// D, W and M tracked in one request instead of three (each call keeps its own state).
+f_prevExtremesAll() =>
+    [a1, a2, a3, a4] = f_prevExtremes("D")
+    [b1, b2, b3, b4] = f_prevExtremes("W")
+    [c1, c2, c3, c4] = f_prevExtremes("M")
+    [a1, a2, a3, a4, b1, b2, b3, b4, c1, c2, c3, c4]
+[dHi, dHiT, dLo, dLoT, wHi, wHiT, wLo, wLoT, mHi, mHiT, mLo, mLoT] = request.security(syminfo.tickerid, anchorTf, f_prevExtremesAll(), lookahead=barmerge.lookahead_on)
+
+// Find the chart candle that printed the extreme inside the anchor candle
+// [t0, t0 + anchorMs). Keeps the anchor values when it is outside history.
+f_refine(int t0, float level, bool isHigh) =>
+    float p = level
+    int pt = t0
+    if not na(t0) and array.size(timesArray) > 0
+        int idx = array.binary_search_leftmost(timesArray, t0)
+        int off = idx >= 0 ? bar_index - (archiveFirstIndex + idx) : -1
+        if off >= 0 and off <= 4999
+            float best = na
+            int bestT = na
+            for i = off to 0
+                int t = time[i]
+                if t >= t0 + anchorMs
+                    break
+                if t >= t0
+                    float v = isHigh ? high[i] : low[i]
+                    if na(best) or (isHigh ? v > best : v < best)
+                        best := v
+                        bestT := t
+            if not na(best)
+                p := best
+                pt := bestT
+    [p, pt]
+
+// =============== RENDERING ===============
+color TRANSPARENT = color.new(color.black, 100)
+f_size(string s) => s == "Normal" ? size.normal : s == "Small" ? size.small : size.tiny
+f_style(string s) => s == "Dashed" ? line.style_dashed : s == "Dotted" ? line.style_dotted : line.style_solid
+f_shape(string s) => s == "Diamond" ? label.style_diamond : s == "Square" ? label.style_square : s == "Cross" ? label.style_xcross : label.style_circle
+string lblSize = f_size(lblSizeIn)
+int barMs = timeframe.in_seconds() * 1000
+int endpoint = time + barMs * lblOffset
+
+// This tooltip asks Ombra to keep the name in the middle of the part of the line on screen, moved with
+// the chart at every frame. The script never reads the view, so scrolling does not run it again.
+const string FOLLOW = "ombra:follow"
+f_follow(line ln, label lb, int x1, bool above) =>
+    if not na(ln)
+        line.set_extend(ln, extend.right)
+    if not na(lb)
+        label.set_x(lb, x1)
+        label.set_style(lb, above ? label.style_label_down : label.style_label_up)
+        label.set_tooltip(lb, FOLLOW)
+
+f_hline(line oldLine, label oldLabel, bool visible, int x1, float y, int x2, string caption, color col, string lineStyle, int lineWidth, string textSize) =>
+    line ln = oldLine
+    label lb = oldLabel
+    if visible and not na(y) and not na(x1)
+        if na(ln)
+            ln := line.new(x1, y, x2, y, xloc=xloc.bar_time, extend=extend.none, color=col, width=lineWidth, style=lineStyle)
+        else
+            line.set_xy1(ln, x1, y)
+            line.set_xy2(ln, x2, y)
+            line.set_color(ln, col)
+            line.set_width(ln, lineWidth)
+            line.set_style(ln, lineStyle)
+        if caption != ""
+            if na(lb)
+                lb := label.new(x2, y, caption, xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_left, color=TRANSPARENT, textcolor=col, size=textSize)
+            else
+                label.set_xy(lb, x2, y)
+                label.set_text(lb, caption)
+                label.set_textcolor(lb, col)
+                label.set_size(lb, textSize)
+        else if not na(lb)
+            label.delete(lb)
+            lb := na
+    else
+        if not na(ln)
+            line.delete(ln)
+            ln := na
+        if not na(lb)
+            label.delete(lb)
+            lb := na
+    [ln, lb]
+
+// --- External liquidity markers (every committed event, including replacements) ---
+if barstate.isconfirmed and showExternal and array.size(swingEvents) > 0
+    for event in swingEvents
+        if event.replacement and array.size(circles) > 0
+            for i = array.size(circles) - 1 to 0
+                CircleDrawing previous = array.get(circles, i)
+                if previous.isHigh == event.isHigh
+                    label.delete(previous.id)
+                    array.remove(circles, i)
+                    break
+        color markerColor = event.isHigh ? extHighColor : extLowColor
+        label marker = na
+        // Dot width in screen pixels. Label sizes are whole points (about 2.2 px apart), so invisible spaces tune each level.
+        int dotPt = extSizeIn == "4 px" ? 2 : extSizeIn == "6 px" ? 2 : extSizeIn == "8 px" ? 3 : extSizeIn == "10 px" ? 4 : 5
+        string dotPad = extSizeIn == "4 px" ? "" : extSizeIn == "6 px" or extSizeIn == "10 px" ? "  " : " "
+        string dotFont = extSizeIn == "6 px" or extSizeIn == "8 px" ? font.family_monospace : font.family_default
+        marker := label.new(event.originTime, event.price, dotPad, xloc=xloc.bar_time, yloc=yloc.price, style=f_shape(extShape), size=dotPt, color=markerColor, text_font_family=dotFont)
+        array.push(circles, CircleDrawing.new(event.isHigh, event.price, event.confirmedAt, false, marker))
+        if array.size(circles) > extMax
+            CircleDrawing oldest = array.shift(circles)
+            label.delete(oldest.id)
+
+// --- Last external high/low as BSL/SSL ---
+var float bslPrice = na
+var int bslTime = na
+var int bslConf = na
+var bool bslSwept = false
+var int bslSweepT = na
+var float sslPrice = na
+var int sslTime = na
+var int sslConf = na
+var bool sslSwept = false
+var int sslSweepT = na
+for event in swingEvents
+    if event.isHigh
+        bslPrice := event.price
+        bslTime := event.originTime
+        bslConf := event.confirmedAt
+        bslSwept := false
+    else
+        sslPrice := event.price
+        sslTime := event.originTime
+        sslConf := event.confirmedAt
+        sslSwept := false
+if not na(bslPrice) or not na(sslPrice)
+    if not bslSwept and not na(bslPrice) and time_close > bslConf and high > bslPrice
+        bslSwept := true
+        bslSweepT := time
+    if not sslSwept and not na(sslPrice) and time_close > sslConf and low < sslPrice
+        sslSwept := true
+        sslSweepT := time
+
+var line bslLine = na
+var label bslLabel = na
+var line sslLine = na
+var label sslLabel = na
+if barstate.islast
+    bool extLinesOn = showExternal and extLastLines
+    string extLineStyle = f_style(extLineStyleIn)
+    [bl, bb] = f_hline(bslLine, bslLabel, extLinesOn, bslTime, bslPrice, bslSwept and extLineStopSweep ? bslSweepT : endpoint, "", color.new(extLineHighColor, extLineTransp), extLineStyle, extLineWidth, lblSize)
+    bslLine := bl
+    bslLabel := bb
+    [sl, sb] = f_hline(sslLine, sslLabel, extLinesOn, sslTime, sslPrice, sslSwept and extLineStopSweep ? sslSweepT : endpoint, "", color.new(extLineLowColor, extLineTransp), extLineStyle, extLineWidth, lblSize)
+    sslLine := sl
+    sslLabel := sb
+
+// --- Asian session ---
+f_rangeText(float d) =>
+    syminfo.type == "forex" ? str.tostring(d / (syminfo.mintick * 10), "#.#") + " pips" : str.tostring(d, format.mintick)
+
+string asiaTz = asiaTzIn == "Exchange" ? syminfo.timezone : asiaTzIn
+string asiaShowTf = asiaShowFrom == "M15" ? "15" : asiaShowFrom == "M30" ? "30" : asiaShowFrom == "H4" ? "240" : "60"
+bool asiaOk = showAsia and timeframe.isintraday and timeframe.in_seconds() >= timeframe.in_seconds(asiaShowTf)
+bool inAsia = asiaOk and not na(time(timeframe.period, asiaSess, asiaTz))
+bool asiaStart = inAsia and not inAsia[1]
+
+color asiaHlBase = color.new(asiaHlColor, asiaHlTransp)
+color asiaHlFaded = color.new(asiaHlColor, 80)
+
+var float aHi = na
+var float aLo = na
+var int aHiT = na
+var int aLoT = na
+var int aStartT = na
+var bool aLive = false
+var bool aHiDone = true
+var bool aLoDone = true
+var int aExtBars = 0
+var box aBox = na
+var line aMidLine = na
+var label aLabel = na
+var line aHiLine = na
+var line aLoLine = na
+var label aHiLbl = na
+var label aLoLbl = na
+var array<box> asiaBoxes = array.new_box()
+var array<line> asiaMids = array.new_line()
+var array<label> asiaLabels = array.new_label()
+var array<line> asiaHlLines = array.new_line()
+var array<label> asiaHlLbls = array.new_label()
+
+if asiaStart
+    // The previous session's high/low stop at this open.
+    aHiDone := true
+    aLoDone := true
+    if asiaHlLatest
+        while array.size(asiaHlLines) > 0
+            line.delete(array.shift(asiaHlLines))
+        while array.size(asiaHlLbls) > 0
+            label.delete(array.shift(asiaHlLbls))
+    aHi := high
+    aLo := low
+    aHiT := time
+    aLoT := time
+    aStartT := time
+    aLive := true
+    aBox := box.new(time, high, time_close, low, xloc=xloc.bar_time, border_color=asiaBorder ? asiaBorderColor : TRANSPARENT, border_width=asiaBorderWidth, border_style=f_style(asiaBorderStyleIn), bgcolor=color.new(asiaFillColor, asiaFill))
+    array.push(asiaBoxes, aBox)
+    aMidLine := na
+    if asiaMid
+        aMidLine := line.new(time, (high + low) / 2, time_close, (high + low) / 2, xloc=xloc.bar_time, color=color.new(asiaMidColor, 40), style=line.style_dotted, width=1)
+        array.push(asiaMids, aMidLine)
+    aLabel := na
+    if asiaLabelOn
+        aLabel := label.new(time, high, "Asia", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_lower_left, color=TRANSPARENT, textcolor=asiaBorderColor, size=lblSize)
+        array.push(asiaLabels, aLabel)
+    while array.size(asiaBoxes) > asiaMax
+        box.delete(array.shift(asiaBoxes))
+    while array.size(asiaMids) > asiaMax
+        line.delete(array.shift(asiaMids))
+    while array.size(asiaLabels) > asiaMax
+        label.delete(array.shift(asiaLabels))
+else if inAsia
+    if high > aHi
+        aHi := high
+        aHiT := time
+    if low < aLo
+        aLo := low
+        aLoT := time
+
+if inAsia
+    box.set_top(aBox, aHi)
+    box.set_bottom(aBox, aLo)
+    box.set_right(aBox, time_close)
+    if not na(aMidLine)
+        float mid = (aHi + aLo) / 2
+        line.set_xy1(aMidLine, aStartT, mid)
+        line.set_xy2(aMidLine, time_close, mid)
+    if not na(aLabel)
+        label.set_y(aLabel, aHi)
+        label.set_text(aLabel, "Asia" + (asiaRangeSize ? " · " + f_rangeText(aHi - aLo) : ""))
+
+// First bar after the session: draw high/low from the candles that made them.
+if aLive and not inAsia
+    aLive := false
+    aExtBars := 0
+    if asiaHlOn and asiaOk
+        aHiDone := false
+        aLoDone := false
+        aHiLine := line.new(aHiT, aHi, time_close, aHi, xloc=xloc.bar_time, color=asiaHlBase, style=f_style(asiaHlStyleIn), width=asiaHlWidth)
+        aLoLine := line.new(aLoT, aLo, time_close, aLo, xloc=xloc.bar_time, color=asiaHlBase, style=f_style(asiaHlStyleIn), width=asiaHlWidth)
+        array.push(asiaHlLines, aHiLine)
+        array.push(asiaHlLines, aLoLine)
+        aHiLbl := na
+        aLoLbl := na
+        if asiaHlLabels
+            aHiLbl := label.new(time_close, aHi, "AH", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_left, color=TRANSPARENT, textcolor=asiaHlBase, size=size.tiny)
+            aLoLbl := label.new(time_close, aLo, "AL", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_left, color=TRANSPARENT, textcolor=asiaHlBase, size=size.tiny)
+            array.push(asiaHlLbls, aHiLbl)
+            array.push(asiaHlLbls, aLoLbl)
+        while array.size(asiaHlLines) > asiaMax * 2
+            line.delete(array.shift(asiaHlLines))
+        while array.size(asiaHlLbls) > asiaMax * 2
+            label.delete(array.shift(asiaHlLbls))
+
+// Extend until sweep (stop + fade), next session open, or the bar cap.
+if not inAsia and not (aHiDone and aLoDone)
+    aExtBars += 1
+    bool capped = aExtBars > asiaHlMaxBars
+    if not aHiDone
+        if capped
+            aHiDone := true
+        else
+            line.set_x2(aHiLine, time_close)
+            if not na(aHiLbl)
+                label.set_x(aHiLbl, time_close)
+            if high > aHi
+                aHiDone := true
+                line.set_color(aHiLine, asiaHlFaded)
+                if not na(aHiLbl)
+                    label.set_textcolor(aHiLbl, asiaHlFaded)
+    if not aLoDone
+        if capped
+            aLoDone := true
+        else
+            line.set_x2(aLoLine, time_close)
+            if not na(aLoLbl)
+                label.set_x(aLoLbl, time_close)
+            if low < aLo
+                aLoDone := true
+                line.set_color(aLoLine, asiaHlFaded)
+                if not na(aLoLbl)
+                    label.set_textcolor(aLoLbl, asiaHlFaded)
+
+// --- Previous D/W/M levels ---
+var array<line> lvLines = array.new_line(6)
+var array<label> lvLabels = array.new_label(6)
+if barstate.islast
+    int chartSec = timeframe.in_seconds()
+    bool dOk = showPD and chartSec <= timeframe.in_seconds("D")
+    bool wOk = showPW and chartSec <= timeframe.in_seconds("W")
+    bool mOk = showPM and chartSec <= timeframe.in_seconds("M")
+    // Extreme Candle: start on the exact chart candle that printed the level.
+    bool exact = lvlOrigin == "Extreme Candle"
+    bool dEx = exact and not na(dHiT) and not na(dLoT)
+    bool wEx = exact and not na(wHiT) and not na(wLoT)
+    bool mEx = exact and not na(mHiT) and not na(mLoT)
+    [rdh, rdhT] = f_refine(dHiT, dHi, true)
+    [rdl, rdlT] = f_refine(dLoT, dLo, false)
+    [rwh, rwhT] = f_refine(wHiT, wHi, true)
+    [rwl, rwlT] = f_refine(wLoT, wLo, false)
+    [rmh, rmhT] = f_refine(mHiT, mHi, true)
+    [rml, rmlT] = f_refine(mLoT, mLo, false)
+    float pdhP = dEx ? rdh : pdh
+    float pdlP = dEx ? rdl : pdl
+    float pwhP = wEx ? rwh : pwh
+    float pwlP = wEx ? rwl : pwl
+    float pmhP = mEx ? rmh : pmh
+    float pmlP = mEx ? rml : pml
+    array<float> lvPrice = array.from(pdhP, pdlP, pwhP, pwlP, pmhP, pmlP)
+    array<int> lvX = array.from(dEx ? rdhT : pdStart, dEx ? rdlT : pdStart, wEx ? rwhT : pwStart, wEx ? rwlT : pwStart, mEx ? rmhT : pmStart, mEx ? rmlT : pmStart)
+    array<bool> lvSwept = array.from(dCurHi > pdhP, dCurLo < pdlP, wCurHi > pwhP, wCurLo < pwlP, mCurHi > pmhP, mCurLo < pmlP)
+    array<bool> lvOn = array.from(dOk, dOk, wOk, wOk, mOk, mOk)
+    array<color> lvColor = array.from(pdColor, pdColor, pwColor, pwColor, pmColor, pmColor)
+    array<string> lvStyle = array.from(f_style(pdStyleIn), f_style(pdStyleIn), f_style(pwStyleIn), f_style(pwStyleIn), f_style(pmStyleIn), f_style(pmStyleIn))
+    array<string> lvName = array.from("PDH", "PDL", "PWH", "PWL", "PMH", "PML")
+    float tol = syminfo.mintick / 2
+    for i = 0 to 5
+        array.set(lvOn, i, array.get(lvOn, i) and not na(array.get(lvPrice, i)) and not (lvlSwept == "Hide" and array.get(lvSwept, i)))
+    for i = 0 to 5
+        bool on = array.get(lvOn, i)
+        float p = array.get(lvPrice, i)
+        // Equal levels: the highest timeframe owns one combined label.
+        bool owner = true
+        if on and lblMerge and i < 5
+            for j = i + 1 to 5
+                if array.get(lvOn, j) and math.abs(array.get(lvPrice, j) - p) < tol
+                    owner := false
+        string txt = ""
+        if on and owner
+            for j = 0 to i
+                if array.get(lvOn, j) and (j == i or (lblMerge and math.abs(array.get(lvPrice, j) - p) < tol))
+                    txt := txt == "" ? array.get(lvName, j) : txt + " · " + array.get(lvName, j)
+            txt := txt + (lblPrice ? "  " + str.tostring(p, format.mintick) : "")
+        color col = lvlSwept == "Fade" and array.get(lvSwept, i) ? color.new(array.get(lvColor, i), 70) : array.get(lvColor, i)
+        [ln, lb] = f_hline(array.get(lvLines, i), array.get(lvLabels, i), on, array.get(lvX, i), p, endpoint, txt, col, array.get(lvStyle, i), lvlWidth, lblSize)
+        f_follow(ln, lb, array.get(lvX, i), i % 2 == 0)
+        array.set(lvLines, i, ln)
+        array.set(lvLabels, i, lb)
+
+// =============== H4 RANGE ===============
+// The last external high and low of the H4 structure, on any chart up to H4.
+// Same swing rules as the dots above, run on H4 candles only.
+const string G_H4 = "H4 RANGE"
+bool h4On = input.bool(true, "Show H4 Range", group=G_H4, display=display.none)
+color h4Color = input.color(#2962FF, "Color", inline="h4s", group=G_H4, display=display.none)
+int h4Width = input.int(2, "Width", minval=1, maxval=4, inline="h4s", group=G_H4, display=display.none)
+
+f_h4Swings() =>
+    var bool lastBull = false
+    var bool lastBear = false
+    var float ph = -9999999999999999999.0
+    var int phI = na
+    var int phPrevI = na
+    var float pl = 9999999999999999999.0
+    var int plI = na
+    var int plPrevI = na
+    var int bullFrom = 0
+    var int bearFrom = 0
+    var bool started = false
+    var float hi = na
+    var int hiT = na
+    var float lo = na
+    var int loT = na
+    if close[1] > open[1]
+        lastBull := true
+        lastBear := false
+    if close[1] < open[1]
+        lastBull := false
+        lastBear := true
+    int sinceBull = ta.barssince(lastBull)
+    int sinceBear = ta.barssince(lastBear)
+    bool up0 = close > open or (close == open and close[1] > open[1])
+    bool down0 = close < open or (close == open and close[1] < open[1])
+    if bar_index > 0
+        if not started
+            phI := bar_index
+            ph := high
+            plI := bar_index
+            pl := low
+            started := true
+        // Structure high.
+        if sinceBull >= 1
+            int fromI = close[1] > open[1] ? bar_index - 1 : bar_index
+            float best = -9999999999999999999.0
+            int bestI = fromI
+            if not na(phI) and fromI > phI
+                int b0 = bar_index - fromI
+                int b1 = bar_index - phI
+                bool bull1 = close[b1] > open[b1] or (close[b1] == open[b1] and close[b1 + 1] > open[b1 + 1])
+                bool bear0 = b0 == 0 ? down0 : close[b0] < open[b0] or (close[b0] == open[b0] and close[b0 + 1] < open[b0 + 1])
+                for i = math.max(0, bull1 ? b1 : b1 - 1) to math.min(4998, bear0 ? b0 : b0 + 1)
+                    if high[i] > best
+                        best := high[i]
+                        bestI := bar_index - i
+            if sinceBull == 1
+                bullFrom := fromI
+            if best > ph
+                if (sinceBull == 1 and close[1] != open[1]) or (sinceBull > 1 and bestI >= bullFrom and close < open)
+                    phPrevI := phI
+                    phI := bestI
+                    ph := best
+                    hi := best
+                    hiT := time[bar_index - bestI]
+                    // The low between the two last highs.
+                    if not na(phPrevI) and phI > phPrevI
+                        int c0 = bar_index - phI
+                        int c1 = bar_index - phPrevI
+                        bool down1 = close[c1] < open[c1] or (close[c1] == open[c1] and close[c1 + 1] < open[c1 + 1])
+                        bool up00 = close[c0] > open[c0] or (close[c0] == open[c0] and close[c0 + 1] > open[c0 + 1])
+                        float low2 = 9999999999999999999.0
+                        int low2I = phI
+                        for i = math.max(0, down1 ? c1 : c1 - 1) to math.min(4998, up00 ? c0 : c0 + 1)
+                            if low[i] < low2
+                                low2 := low[i]
+                                low2I := bar_index - i
+                        if low2 != 9999999999999999999.0 and low2I != plI
+                            plPrevI := plI
+                            plI := low2I
+                            pl := low2
+                            lo := low2
+                            loT := time[bar_index - low2I]
+                else if sinceBull > 1 and phI >= bullFrom and close < open and best != -9999999999999999999.0
+                    phI := bestI
+                    ph := best
+                    hi := best
+                    hiT := time[bar_index - bestI]
+        // Structure low.
+        if sinceBear >= 1
+            int fromI = close[1] < open[1] ? bar_index - 1 : bar_index
+            float best = 9999999999999999999.0
+            int bestI = fromI
+            if not na(plI) and fromI > plI
+                int b0 = bar_index - fromI
+                int b1 = bar_index - plI
+                bool bear1 = close[b1] < open[b1] or (close[b1] == open[b1] and close[b1 + 1] < open[b1 + 1])
+                bool bull0 = b0 == 0 ? up0 : close[b0] > open[b0] or (close[b0] == open[b0] and close[b0 + 1] > open[b0 + 1])
+                for i = math.max(0, bear1 ? b1 : b1 - 1) to math.min(4998, bull0 ? b0 : b0 + 1)
+                    if low[i] < best
+                        best := low[i]
+                        bestI := bar_index - i
+            if sinceBear == 1
+                bearFrom := fromI
+            if best < pl
+                if (sinceBear == 1 and close[1] != open[1]) or (sinceBear > 1 and bestI >= bearFrom and close > open)
+                    plPrevI := plI
+                    plI := bestI
+                    pl := best
+                    lo := best
+                    loT := time[bar_index - bestI]
+                    // The high between the two last lows.
+                    if not na(plPrevI) and plI > plPrevI
+                        int c0 = bar_index - plI
+                        int c1 = bar_index - plPrevI
+                        bool up1 = close[c1] > open[c1] or (close[c1] == open[c1] and close[c1 + 1] > open[c1 + 1])
+                        bool down00 = close[c0] < open[c0] or (close[c0] == open[c0] and close[c0 + 1] < open[c0 + 1])
+                        float high2 = -9999999999999999999.0
+                        int high2I = plI
+                        for i = math.max(0, up1 ? c1 : c1 - 1) to math.min(4998, down00 ? c0 : c0 + 1)
+                            if high[i] > high2
+                                high2 := high[i]
+                                high2I := bar_index - i
+                        if high2 != -9999999999999999999.0 and high2I != phI
+                            phPrevI := phI
+                            phI := high2I
+                            ph := high2
+                            hi := high2
+                            hiT := time[bar_index - high2I]
+                else if sinceBear > 1 and plI >= bearFrom and close > open and best != 9999999999999999999.0
+                    plI := bestI
+                    pl := best
+                    lo := best
+                    loT := time[bar_index - bestI]
+    [hi, hiT, lo, loT]
+
+// The swings of the closed H4 candles. What price does after them is followed below, tick by tick.
+f_h4Closed() =>
+    [a, b, c, d] = f_h4Swings()
+    [a[1], b[1], c[1], d[1]]
+
+[h4Hi, h4HiT, h4Lo, h4LoT] = request.security(syminfo.tickerid, "240", f_h4Closed(), lookahead=barmerge.lookahead_on)
+
+// The range on screen. As soon as price takes its high, the high moves to the new extreme and the low
+// becomes the lowest point between the two highs (and the other way round), without waiting for H4
+// candles to close: the same rule the closed swings use. A new closed swing starts it again from there.
+var float rgHi = na
+var int rgHiT = na
+var float rgLo = na
+var int rgLoT = na
+// The high (low) that was taken when the present leg began: the opposite side is searched from there.
+var int rgFromT = na
+var int rgDir = 0
+
+f_barAt(int t) =>
+    int off = na
+    if not na(t)
+        if t >= time
+            off := 0
+        else if array.size(timesArray) > 0
+            int idx = array.binary_search_leftmost(timesArray, t)
+            if idx >= 0
+                off := bar_index - (archiveFirstIndex + idx)
+    na(off) or off < 0 or off > 4990 or off > bar_index ? int(na) : off
+
+// Chart candle that printed `level` inside the H4 candle opening at `t0`; `t0` itself if out of reach.
+f_h4Origin(int t0, float level, bool isHigh) =>
+    int found = t0
+    int off = f_barAt(t0)
+    if not na(off)
+        float best = na
+        for i = off to 0
+            if time[i] >= t0 + 14400000
+                break
+            float v = isHigh ? high[i] : low[i]
+            if na(best) or (isHigh ? v > best : v < best)
+                best := v
+                found := time[i]
+    found
+
+// Lowest low (highest high) from `fromT` to the candle `last` bars back.
+f_between(int fromT, int last, bool wantHigh) =>
+    float best = na
+    int bestT = na
+    int off = f_barAt(fromT)
+    if not na(off) and off >= last
+        for i = off to last
+            float v = wantHigh ? high[i] : low[i]
+            if na(best) or (wantHigh ? v > best : v < best)
+                best := v
+                bestT := time[i]
+    [best, bestT]
+
+bool h4Live = h4On and timeframe.in_seconds() <= 14400
+bool h4Moved = h4Hi != nz(h4Hi[1]) or h4Lo != nz(h4Lo[1]) or h4HiT != nz(h4HiT[1]) or h4LoT != nz(h4LoT[1])
+bool h4New = h4Live and not na(h4Hi) and not na(h4Lo) and (na(rgHi) or h4Moved)
+int h4From = na
+if h4New
+    rgHi := h4Hi
+    rgHiT := f_h4Origin(h4HiT, h4Hi, true)
+    rgLo := h4Lo
+    rgLoT := f_h4Origin(h4LoT, h4Lo, false)
+    rgDir := 0
+    rgFromT := na
+    // Price may already be past the new swing: go through the candles printed since. The candle of
+    // the swing itself counts only if its colour says the opposite side came after.
+    h4From := f_barAt(math.max(rgHiT, rgLoT))
+    if nz(h4From) > 0
+        bool skip = rgHiT > rgLoT ? close[h4From] >= open[h4From] : close[h4From] < open[h4From]
+        h4From := skip ? h4From - 1 : h4From
+if h4Live and not na(rgHi) and not na(rgLo)
+    for i = nz(h4From) to 0
+        // Inside a candle that takes both sides, its colour tells which came first.
+        for side = 0 to 1
+            bool up = (close[i] >= open[i]) == (side == 1)
+            if up and high[i] > rgHi
+                if rgDir != 1
+                    rgDir := 1
+                    rgFromT := rgHiT
+                rgHi := high[i]
+                rgHiT := time[i]
+                [v, t] = f_between(rgFromT, i, false)
+                if not na(v)
+                    rgLo := v
+                    rgLoT := t
+            else if not up and low[i] < rgLo
+                if rgDir != -1
+                    rgDir := -1
+                    rgFromT := rgLoT
+                rgLo := low[i]
+                rgLoT := time[i]
+                [v, t] = f_between(rgFromT, i, true)
+                if not na(v)
+                    rgHi := v
+                    rgHiT := t
+
+// An H4 side and a previous D/W/M level at (almost) the same price would print their names on top of
+// each other: the H4 label takes both and the other one goes. "Almost" is a fifth of an average candle.
+f_joinLevels(label h4Label, float y) =>
+    if lblMerge and not na(h4Label)
+        string txt = label.get_text(h4Label)
+        for i = 0 to 5
+            label other = array.get(lvLabels, i)
+            if not na(other) and math.abs(label.get_y(other) - y) <= joinTol
+                txt := txt + " · " + label.get_text(other)
+                label.delete(other)
+                array.set(lvLabels, i, na)
+        label.set_text(h4Label, txt)
+
+float joinTol = math.max(nz(ta.atr(14)) * 0.2, syminfo.mintick / 2)
+var line h4HiLine = na
+var label h4HiLabel = na
+var line h4LoLine = na
+var label h4LoLabel = na
+if barstate.islast
+    bool h4Draw = h4On and timeframe.in_seconds() <= 14400
+    [a1, a2] = f_hline(h4HiLine, h4HiLabel, h4Draw, rgHiT, rgHi, endpoint, "H4 High", h4Color, line.style_solid, h4Width, lblSize)
+    h4HiLine := a1
+    h4HiLabel := a2
+    [b1, b2] = f_hline(h4LoLine, h4LoLabel, h4Draw, rgLoT, rgLo, endpoint, "H4 Low", h4Color, line.style_solid, h4Width, lblSize)
+    h4LoLine := b1
+    h4LoLabel := b2
+    f_follow(h4HiLine, h4HiLabel, rgHiT, true)
+    f_follow(h4LoLine, h4LoLabel, rgLoT, false)
+    f_joinLevels(h4HiLabel, rgHi)
+    f_joinLevels(h4LoLabel, rgLo)

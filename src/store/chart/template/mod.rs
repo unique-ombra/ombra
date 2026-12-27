@@ -8,6 +8,7 @@
 
 pub mod default_look;
 mod everyone;
+mod house;
 
 use crate::model::chart::template::TemplateEntry;
 use crate::model::chart::template::swatch::{TemplateSwatch, ZoneColors};

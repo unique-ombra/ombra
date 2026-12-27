@@ -54,6 +54,18 @@ pub fn run_gui_with(
     {
         crash_report::note(&format!("the look was not given: {error}"));
     }
+    // Custom build: the templates and the indicators the app comes with, once.
+    {
+        let store = degenview_market_core::lock::lock(&store);
+        if let Err(error) = store.give_house_templates() {
+            crash_report::note(&format!("the templates were not given: {error}"));
+        }
+        if let Some(mut library) = store::scripts::ScriptStore::default_location()
+            && let Err(error) = store.give_house_indicators(&mut library)
+        {
+            crash_report::note(&format!("the indicators were not given: {error}"));
+        }
+    }
     // Before the first request: every agent and live feed follows the saved network settings.
     service::net::init(&degenview_market_core::lock::lock(&store));
     // Before the first window draws: every label is looked up in this language.

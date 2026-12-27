@@ -3,8 +3,11 @@
 //! Each person tells the room their whole share of the balance ([`room::Share`]) through public MQTT
 //! relays, sealed with a key only the room's code gives. Every relay is used at once, so one that is
 //! down is not missed; the relays keep the last share, so a friend who comes later finds it. A share
-//! is what the closed trades made and the trades open now; no name, no chart, no history.
+//! is what the closed trades made and the trades open now. The closed trades themselves follow in
+//! pages ([`book`]), for the statistics; no name, no chart, no picture, and nothing of the backtests
+//! played on other accounts.
 
+pub mod book;
 pub mod mqtt;
 pub mod room;
 
@@ -12,6 +15,8 @@ use crate::service::net::ws;
 use crate::service::notify::Notify;
 use degenview_market_core::lock::lock;
 use mqtt::{Packet, Reader};
+use crate::backtest::journal::TradeRecord;
+use book::{Page, Pages};
 use room::{Code, Keys, Share};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -32,6 +37,8 @@ const SAY_AGAIN: Duration = Duration::from_secs(40);
 const AWAY_AFTER: Duration = Duration::from_secs(100);
 /// How often a trade that only moves with the price is told again.
 const MOVES_EVERY: Duration = Duration::from_secs(2);
+/// How often the history played is told again while the replay goes on.
+const TESTED_EVERY: Duration = Duration::from_secs(20);
 const PING: Duration = Duration::from_secs(25);
 /// A relay silent for this long, pings included, is gone.
 const SILENT: Duration = Duration::from_secs(70);
@@ -54,6 +61,12 @@ struct Inner {
     mine: Mutex<Option<(Share, Instant)>>,
     changes: AtomicU64,
     friends: Mutex<BTreeMap<u64, Friend>>,
+    /// The pages of my trades, each with the count of changes it was last changed at.
+    my_book: Mutex<Vec<(u64, Page)>>,
+    book_changes: AtomicU64,
+    /// The pages heard, by who said them, and how many times they changed.
+    books: Mutex<BTreeMap<u64, Pages>>,
+    books_heard: AtomicU64,
     /// Relays connected now.
     up: AtomicUsize,
     shutdown: AtomicBool,
@@ -62,9 +75,48 @@ struct Inner {
 
 impl Inner {
     fn hear(&self, message: &[u8], kept: bool) {
-        let Some(share) = self.keys.open(message).filter(|share| share.from != self.me) else {
+        let Some(plain) = self.keys.unseal(message) else {
             return;
         };
+        match Share::read(&plain) {
+            Some(share) if share.from != self.me => self.hear_share(share, kept),
+            Some(_) => {}
+            None => {
+                if let Some(page) = Page::read(&plain).filter(|page| page.from != self.me) {
+                    self.hear_page(page);
+                }
+            }
+        }
+    }
+
+    fn hear_page(&self, page: Page) {
+        let mut books = lock(&self.books);
+        if books.len() >= MOST_FRIENDS && !books.contains_key(&page.from) {
+            return;
+        }
+        if books.entry(page.from).or_default().hear(page) {
+            self.books_heard.fetch_add(1, Ordering::Release);
+            drop(books);
+            self.notify.notify();
+        }
+    }
+
+    /// The pages of my trades not in `told`, which holds the count each was last sent at, and marks
+    /// them there; at most `most`.
+    fn pages_due(&self, told: &mut Vec<u64>, most: usize) -> Vec<Page> {
+        let book = lock(&self.my_book);
+        told.resize(book.len(), 0);
+        let mut due = Vec::new();
+        for ((changed, page), told) in book.iter().zip(told) {
+            if due.len() < most && *changed != *told {
+                *told = *changed;
+                due.push(page.clone());
+            }
+        }
+        due
+    }
+
+    fn hear_share(&self, share: Share, kept: bool) {
         let mut friends = lock(&self.friends);
         if friends.len() >= MOST_FRIENDS && !friends.contains_key(&share.from) {
             return;
@@ -111,6 +163,10 @@ impl Link {
                 mine: Mutex::new(None),
                 changes: AtomicU64::new(0),
                 friends: Mutex::default(),
+                my_book: Mutex::default(),
+                book_changes: AtomicU64::new(0),
+                books: Mutex::default(),
+                books_heard: AtomicU64::new(0),
                 up: AtomicUsize::new(0),
                 shutdown: AtomicBool::new(false),
                 notify,
@@ -145,13 +201,48 @@ impl Link {
         (said.net, said.trades) != (share.net, share.trades)
             || before.len() != now.len()
             || before.iter().zip(now).any(|(a, b)| !a.is_same(b))
+            || said.risk != share.risk
             || (before != now && when.elapsed() >= MOVES_EVERY)
+            || (said.tested != share.tested && when.elapsed() >= TESTED_EVERY)
+    }
+
+    /// Tells the room my closed trades, as `pages`: the ones that say something new are sent.
+    pub fn tell_book(&self, pages: Vec<Page>) {
+        let change = self.inner.book_changes.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut book = lock(&self.inner.my_book);
+        book.truncate(pages.len());
+        for (index, page) in pages.into_iter().enumerate() {
+            match book.get_mut(index) {
+                Some((_, known)) if known.says_as(&page) => {}
+                Some(known) => *known = (change, page),
+                None => book.push((change, page)),
+            }
+        }
+    }
+
+    /// Grows each time a friend's trades change.
+    pub fn books_heard(&self) -> u64 {
+        self.inner.books_heard.load(Ordering::Acquire)
+    }
+
+    /// The closed trades of each friend whose pages are all here.
+    pub fn books(&self) -> Vec<(u64, Vec<TradeRecord>)> {
+        lock(&self.inner.books)
+            .iter()
+            .filter_map(|(from, pages)| Some((*from, pages.trades()?)))
+            .collect()
     }
 
     /// What I last told.
     #[cfg(test)]
     pub fn said(&self) -> Option<Share> {
         lock(&self.inner.mine).as_ref().map(|(share, _)| share.clone())
+    }
+
+    /// The pages of my trades as they stand.
+    #[cfg(test)]
+    pub fn told_book(&self) -> Vec<Page> {
+        lock(&self.inner.my_book).iter().map(|(_, page)| page.clone()).collect()
     }
 
     pub fn shares(&self) -> Vec<Share> {
@@ -178,10 +269,10 @@ impl Link {
         self.start();
     }
 
-    /// Hears `share` as if a relay had brought it.
+    /// Hears `said`, a share or a page, as if a relay had brought it.
     #[cfg(test)]
-    pub fn hear(&self, share: &Share) {
-        let sealed = self.inner.keys.seal(share);
+    pub fn hear(&self, said: &impl serde::Serialize) {
+        let sealed = self.inner.keys.seal(said);
         self.inner.hear(&sealed, false);
     }
 }
@@ -227,6 +318,8 @@ fn visit((host, port, path): (&str, u16, &str), inner: &Inner, joined: &mut bool
     let mut reader = Reader::default();
     let (mut heard, mut pinged) = (Instant::now(), Instant::now());
     let mut told: Option<(u64, Instant)> = None;
+    let mut told_pages = Vec::new();
+    let page_topic = |page: &Page| format!("{mine}/book/{}", page.page);
     while !inner.shutdown.load(Ordering::Acquire) {
         match socket.read() {
             Ok(Message::Binary(bytes)) => {
@@ -239,6 +332,7 @@ fn visit((host, port, path): (&str, u16, &str), inner: &Inner, joined: &mut bool
                             inner.up.fetch_add(1, Ordering::Relaxed);
                             inner.notify.notify();
                             send(&mut socket, mqtt::subscribe(&format!("{topic}/+")))?;
+                            send(&mut socket, mqtt::subscribe(&format!("{topic}/+/book/+")))?;
                         }
                         Packet::Connected(_) => return Err("refused".to_owned()),
                         Packet::Message { kept, message } => inner.hear(&message, kept),
@@ -265,9 +359,19 @@ fn visit((host, port, path): (&str, u16, &str), inner: &Inner, joined: &mut bool
             send(&mut socket, mqtt::publish(&mine, &inner.keys.seal(&share)))?;
             told = Some((changes, Instant::now()));
         }
+        // A few at a time: a long book does not hold up what is said now.
+        for page in inner.pages_due(&mut told_pages, 4) {
+            send(&mut socket, mqtt::publish(&page_topic(&page), &inner.keys.seal(&page)))?;
+        }
         if pinged.elapsed() >= PING {
             send(&mut socket, mqtt::ping())?;
             pinged = Instant::now();
+        }
+    }
+    // A trade closed just before leaving is still told.
+    if *joined {
+        for page in inner.pages_due(&mut told_pages, usize::MAX) {
+            send(&mut socket, mqtt::publish(&page_topic(&page), &inner.keys.seal(&page)))?;
         }
     }
     // Out of the replay, out of its trades: said on the way out, or they would seem open for a while.
@@ -293,10 +397,10 @@ mod tests {
     #[test]
     fn a_share_replaces_the_one_before_it_and_never_a_newer_one() {
         let link = link(1);
-        link.hear(&Share { from: 2, seq: 5, net: 100.0, trades: 1, open: None });
-        link.hear(&Share { from: 2, seq: 4, net: 50.0, trades: 1, open: None });
-        link.hear(&Share { from: 1, seq: 9, net: 999.0, trades: 1, open: None });
-        assert_eq!(link.shares(), [Share { from: 2, seq: 5, net: 100.0, trades: 1, open: None }]);
+        link.hear(&Share { from: 2, seq: 5, net: 100.0, trades: 1, open: None, ..Share::default() });
+        link.hear(&Share { from: 2, seq: 4, net: 50.0, trades: 1, open: None, ..Share::default() });
+        link.hear(&Share { from: 1, seq: 9, net: 999.0, trades: 1, open: None, ..Share::default() });
+        assert_eq!(link.shares(), [Share { from: 2, seq: 5, net: 100.0, trades: 1, open: None, ..Share::default() }]);
         assert_eq!(link.present(), [2]);
     }
 
@@ -345,8 +449,8 @@ mod tests {
         };
         let (mac, windows) = (enter(1), enter(2));
         until("connected", &|| mac.is_up() && windows.is_up());
-        mac.say(Share { from: 1, seq: 1, net: 120.0, trades: 1, open: None });
-        windows.say(Share { from: 2, seq: 1, net: -40.0, trades: 1, open: None });
+        mac.say(Share { from: 1, seq: 1, net: 120.0, trades: 1, open: None, ..Share::default() });
+        windows.say(Share { from: 2, seq: 1, net: -40.0, trades: 1, open: None, ..Share::default() });
         until("each hears the other", &|| {
             mac.shares().iter().any(|share| share.net == -40.0)
                 && windows.shares().iter().any(|share| share.net == 120.0)
@@ -355,13 +459,13 @@ mod tests {
         std::thread::sleep(Duration::from_secs(2));
         // One who comes in later is told at once that the other is there, not at their next word.
         let late = enter(3);
-        late.say(Share { from: 3, seq: 1, net: 0.0, trades: 0, open: None });
+        late.say(Share { from: 3, seq: 1, net: 0.0, trades: 0, open: None, ..Share::default() });
         until("a late friend sees both", &|| late.present().len() == 2);
         assert!(mac.inner.changes.load(Ordering::Relaxed) <= 3, "no answering for ever");
         drop(late);
         println!("relays up: {}", mac.inner.up.load(Ordering::Relaxed));
         drop(windows);
-        mac.say(Share { from: 1, seq: 2, net: 300.0, trades: 2, open: None });
+        mac.say(Share { from: 1, seq: 2, net: 300.0, trades: 2, open: None, ..Share::default() });
         std::thread::sleep(Duration::from_secs(2));
         drop(mac);
         let windows = enter(2);
@@ -384,7 +488,7 @@ mod tests {
             let made = if second < 12 { 0.0 } else { net };
             if second == 0 || second == 12 {
                 let seq = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
-                friend.say(Share { from: 0xF, seq, net: made, trades: 1, open: None });
+                friend.say(Share { from: 0xF, seq, net: made, trades: 1, open: None, ..Share::default() });
             }
             std::thread::sleep(Duration::from_secs(1));
         }

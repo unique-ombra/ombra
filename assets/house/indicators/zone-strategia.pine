@@ -1,0 +1,1251 @@
+//@version=6
+// Zone della strategia. Specifica: regole-finali.md
+// TAPPA 1: massimi e minimi a 3 candele, liquidità esterna e interna, rotture, cambio di trend per doppia rottura.
+// TAPPA 2: zone protette (MSU e POI) con stato: in creazione, attiva, usata, rotta (MSU behavior).
+// TAPPA 3: key level (IPA, order block, wick non mitigata), aperti o mitigati; in evidenza il primo oltre la liquidità.
+// TAPPA 4: key level da H4 e, se non ce ne sono, da H1; ritracciamento minimo del 50%; livelli di Fibonacci.
+//          La zona è un rettangolo che parte dal minimo della candela (dal massimo per lo short).
+// Tutto è calcolato solo su candele chiuse. Nessun ordine, nessun segnale.
+indicator("Zone strategia", "Zone", overlay = true, max_lines_count = 500, max_labels_count = 500, max_boxes_count = 100, max_bars_back = 5000)
+
+// ───────── Impostazioni
+string G1 = "Cosa vedere"
+string G4 = "Dettagli (di base spenti)"
+string GK = "Key level"
+string G2 = "Regole aperte (provvisorie)"
+string G3 = "Colori"
+bool showExt = input.bool(true, "Range esterno (puntini)", group = G1)
+bool showInt = input.bool(true, "Liquidità interna (tratteggio)", group = G1)
+bool showZon = input.bool(true, "POI e MSU", group = G1)
+bool showKl  = input.bool(true, "Key level", group = G1)
+bool showFib = input.bool(true, "50% del range", group = G1)
+bool showTab = input.bool(true, "Direzione della struttura", group = G1)
+
+bool showPx  = input.bool(false, "Prezzi nelle etichette", group = G4)
+bool showIn  = input.bool(false, "POI e MSU interni", group = G4)
+bool showCre = input.bool(false, "MSU in creazione", group = G4)
+bool showSto = input.bool(false, "Storico: zone usate, behavior, key level presi", group = G4)
+bool showBrk = input.bool(false, "Cambi di trend", group = G4)
+bool showFb  = input.bool(false, "Altri livelli di Fibonacci", group = G4)
+int  nExt    = input.int(240, "Quanti puntini esterni", minval = 10, maxval = 400, group = G4)
+int  nInt    = input.int(3, "Quante linee interne", minval = 1, maxval = 50, group = G4)
+int  nZone   = input.int(2, "Quante zone per lato", minval = 1, maxval = 20, group = G4)
+int  nSto    = input.int(4, "Quanti elementi di storico", minval = 1, maxval = 50, group = G4)
+
+bool klNato   = input.bool(true,  "Solo key level nati dal movimento partito dal POI", group = GK, tooltip = "Dedotto dai trade: il key level si forma nel movimento che parte dalla zona.")
+float fibMin  = input.float(50, "Ritracciamento minimo del range (%)", minval = 0, maxval = 100, group = GK, tooltip = "Regola obbligatoria: prima del 50% del range non si cerca il trade.")
+bool useIpa   = input.bool(true,  "IPA", group = GK)
+bool useOb    = input.bool(true,  "Order block", group = GK)
+bool useWk    = input.bool(true,  "Wick non mitigata", group = GK)
+bool h1Too   = input.bool(true, "H1 anche quando c'è un key level H4", group = GK, tooltip = "La regola è prima H4 e, se in H4 non c'è niente, H1.")
+
+float kExt = input.float(2.0, "Pullback minimo struttura esterna (ATR)", minval = 0, step = 0.1, group = G2, tooltip = "Sotto questa misura il pullback non crea un nuovo punto esterno. Il criterio esatto è ancora da decidere.")
+float kRev = input.float(1.0, "Rimbalzo minimo del livello che gira il trend (ATR)", minval = 0, step = 0.1, group = G2, tooltip = "Quale massimo (o minimo) va rotto per girare il trend. Uguale al pullback esterno: l'ultimo estremo esterno. Più basso: l'ultimo rimbalzo prima del minimo (o massimo), quindi il trend gira prima.")
+float kInt = input.float(0.0, "Dimensione minima liquidità interna (ATR)", minval = 0, step = 0.1, group = G2, tooltip = "0 = tutti i massimi e minimi a 3 candele.")
+float kSw = input.float(1.05, "Movimento minimo per MSU e POI (ATR)", minval = 0, step = 0.1, group = G2, tooltip = "Dimensione minima dei massimi e minimi usati per riconoscere MSU e POI.")
+int   latMax = input.int(1, "MSU: altri massimi allo stesso prezzo del primo", minval = 0, group = G2, tooltip = "Il primo massimo da rompere deve essere un vero massimo. Se prima di lui ci sono più massimi a 3 candele di questi allo stesso prezzo, è una fascia laterale e l'MSU non vale. Regola del trader; la misura è provvisoria.")
+int   latBar = input.int(20, "MSU: candele da guardare prima del primo massimo", minval = 1, maxval = 200, group = G2)
+float latTol = input.float(0.25, "MSU: stesso livello se la distanza è entro (ATR)", minval = 0, step = 0.05, group = G2)
+float depMax = input.float(70, "MSU: quanto può andare oltre la trap (%)", minval = 1, step = 5, group = G2, tooltip = "In percentuale della distanza tra la trap e il massimo (o minimo) da rompere. REGOLA APERTA: il trader dice che non è questo il punto, serve solo a scartare i casi estremi.")
+float kIpa = input.float(0.5, "IPA: corpo minimo della candela 2 (ATR)", minval = 0, step = 0.1, group = G2, tooltip = "Quanto deve essere forte il movimento. Regola aperta.")
+float kOb  = input.float(1.0, "Order block: movimento minimo (ATR)", minval = 0, step = 0.1, group = G2, tooltip = "Quanto deve essere forte il movimento dopo l'ultima candela contraria. Regola aperta.")
+string zonFin = input.string("Corpo", "Rettangolo della zona: dal minimo della candela fino a", options = ["Corpo", "Tutta la candela"], group = G2, tooltip = "Il trader ha detto di partire dal minimo della candela. Corpo = solo la wick estrema, come deciso da lui.")
+float tolL = input.float(0.13, "Key level: tolleranza attorno alla liquidità (ATR)", minval = 0, step = 0.01, group = G2, tooltip = "Con 0 il key level deve stare sempre oltre la liquidità.")
+string msuBrk = input.string("Wick", "MSU completo con rottura di", options = ["Wick", "Corpo"], group = G2)
+string zonBrk = input.string("Corpo", "Zona rotta / MSU behavior con", options = ["Wick", "Corpo"], group = G2)
+float retPct = input.float(50, "Ritorno nella zona: ritracciamento minimo (%)", minval = 0, maxval = 100, group = G2, tooltip = "Una zona è usata se il prezzo ritraccia oltre questa misura, la rispetta e poi supera la liquidità esterna.")
+int  atrLen = input.int(14, "Periodo ATR", minval = 1, group = G2)
+
+color cExt = input.color(#2962ff, "Range esterno", group = G3)
+color cInt = input.color(#9598a1, "Liquidità interna", group = G3)
+color cZon = input.color(#5b4b8a, "POI e MSU", group = G3)
+color cKlL = input.color(#26806b, "Key level long", group = G3)
+color cKlS = input.color(#b5475b, "Key level short", group = G3)
+color cTxt = input.color(#787b86, "Testi secondari", group = G3)
+
+// ───────── Tipi
+type Punto
+    int   b
+    float p
+    bool  hi
+    int   preso = na
+
+type Rottura
+    int    b1
+    int    b2
+    float  p
+    string t
+    bool   corpo
+    bool   su
+
+// Zona protetta. d = 1 long, -1 short. Stato: 0 in creazione, 1 attiva, 2 usata, 3 rotta
+type Zona
+    int   d
+    bool  msu
+    int   b
+    float p
+    int   trB
+    float trP
+    int   lvB
+    float lvP
+    int   st = 0
+    int   cB = na
+    float mx = na
+    bool  tor = false
+    int   fB = na
+    bool  beh = false
+    bool  behOk = false
+    bool  bh = false        // zona nata da un MSU behavior
+
+// Key level. d = 1 long (sotto il prezzo), -1 short (sopra)
+type Livello
+    int    d
+    string t
+    string tf
+    int    b                // inizio della candela che lo crea
+    int    e                // fine della candela che lo crea
+    float  p
+    bool   ok = false       // zona valida dietro, 50% superato, nessuna liquidità più in là
+    float  fa = na          // range che giustifica il 50%: zona e estremo opposto
+    float  fb = na
+    bool   ev = false       // è stato il primo oltre la liquidità
+    int    fB = na          // candela che lo ha mitigato
+
+// Ultima candela contraria, possibile order block
+type Blocco
+    int   b = na
+    int   e = na
+    float o = na
+    float mn = na
+    bool  fatto = true
+
+// Candele di un timeframe superiore costruite da quelle del grafico: niente lookahead, niente repainting
+type Candele
+    string nome
+    int    nb               // candele del grafico in una candela di questo timeframe
+    float  o = na
+    float  h = na
+    float  l = na
+    float  c = na
+    int    b = na
+    bool   chiusa = true
+    float  o1 = na
+    float  h1 = na
+    float  l1 = na
+    float  c1 = na
+    int    b1 = na
+    int    e1 = na
+    float  atr = na
+    int    n = 0
+    Blocco bL
+    Blocco bS
+    array<Livello> kL
+    array<Livello> kS
+
+// Stato della struttura. I prezzi sono "normalizzati": moltiplicati per dir, così lo short è il long ribaltato.
+type Stato
+    int   dir = 1
+    int   fase = 0          // 0 = trend normale, 1 = prima rottura contraria già fatta
+    float h = na            // estremo esterno a favore, confermato
+    int   hB = na
+    float c = na            // estremo in formazione
+    int   cB = na
+    float pl = na           // punto più basso dopo l'estremo
+    int   plB = na
+    float l = na            // estremo esterno protetto dalla struttura
+    int   lB = na
+    float m = na            // livello da rompere per girare il trend
+    int   mB = na
+    float f = na            // estremo creato dalla prima rottura
+    int   fB = na
+    bool  fOk = false
+    float r = na            // rimbalzo dopo la prima rottura
+    int   rB = na
+
+var Stato s = Stato.new()
+var array<Punto>   est = array.new<Punto>()
+var array<Punto>   itn = array.new<Punto>()
+var array<Rottura> rot = array.new<Rottura>()
+
+addExt(int b, float pn, bool alto) =>
+    float p = pn * s.dir
+    bool  hi = s.dir == 1 ? alto : not alto
+    bool dup = false
+    if est.size() > 0
+        for i = est.size() - 1 to math.max(0, est.size() - 6)
+            Punto q = est.get(i)
+            if q.b == b and q.hi == hi
+                dup := true
+    if not dup
+        // inserimento in ordine di tempo
+        int k = est.size()
+        while k > 0 and est.get(math.max(k - 1, 0)).b > b
+            k -= 1
+        Punto nuovo = Punto.new(b, p, hi)
+        if k == est.size()
+            est.push(nuovo)
+        else
+            est.insert(k, nuovo)
+        if est.size() > 200
+            est.shift()
+
+addRot(int b1, float pn, string t, bool corpo, bool su) =>
+    rot.push(Rottura.new(b1, bar_index, pn * s.dir, t, corpo, su))
+    if rot.size() > 200
+        rot.shift()
+
+// ───────── Motore delle zone: lo stesso codice lavora sul grafico e sulle candele H1
+type Gamba
+    int   d = 1
+    float p = na
+    int   b = na
+    float q = na
+    int   qB = na
+type Motore
+    string nome
+    Gamba  g
+    array<Punto> zz          // massimi e minimi alternati
+    array<Zona>  cand        // MSU e POI che aspettano la rottura
+    array<Zona>  zon
+    array<Zona>  att         // solo quelle attive, dalla più vecchia
+    array<int>   cb          // candele: inizio, massimo, minimo
+    array<float> ch
+    array<float> cl
+    array<float> bs          // corpo: parte bassa e parte alta
+    array<float> ba
+    float hi = na
+    float lo = na
+    float c  = na
+    int   b  = na            // inizio della candela attuale, in candele del grafico
+    int   e  = na            // fine
+
+nuovoMotore(string nome) =>
+    Motore.new(nome, Gamba.new(), array.new<Punto>(), array.new<Zona>(), array.new<Zona>(), array.new<Zona>(), array.new<int>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+
+var Motore mG = nuovoMotore("")
+var Motore mH = nuovoMotore("H1 ")
+var Motore mM = nuovoMotore("M15 ")
+var array<Punto> zz   = mG.zz
+var array<Zona>  cand = mG.cand
+var array<Zona>  zon  = mG.zon
+
+// posizione della candela che inizia in b
+posto(Motore m, int b) =>
+    int i = m.cb.size() - 1
+    while i > 0 and m.cb.get(math.max(i, 0)) > b
+        i -= 1
+    i
+
+alto(Motore m, int i, int d) => d == 1 ? m.ch.get(i) : -m.cl.get(i)
+
+aggiornaGamba(Motore m, float a) =>
+    Gamba g = m.g
+    if na(g.p)
+        g.p := m.hi
+        g.b := m.b
+    else
+        float hi = g.d == 1 ? m.hi : -m.lo
+        float lo = g.d == 1 ? m.lo : -m.hi
+        if hi > g.p
+            g.p := hi
+            g.b := m.b
+            g.q := na
+            g.qB := na
+        else
+            if na(g.q) or lo < g.q
+                g.q := lo
+                g.qB := m.b
+            if g.p - g.q >= kSw * a
+                m.zz.push(Punto.new(g.b, g.p * g.d, g.d == 1))
+                if m.zz.size() > 50
+                    m.zz.shift()
+                g.d := -g.d
+                g.p := -g.q
+                g.b := g.qB
+                g.q := na
+                g.qB := na
+
+esiste(array<Zona> a, int d, bool msu, int b, int lvB) =>
+    bool si = false
+    for z in a
+        if z.d == d and z.msu == msu and z.b == b and (lvB < 0 or z.lvB == lvB)
+            si := true
+    si
+
+// Il livello è ancora intatto? Nessuna wick lo ha superato tra la sua candela e quella attuale.
+intatto(Motore m, int b, float lv, int d) =>
+    bool ok = true
+    int i = m.cb.size() - 1
+    while i > 0 and ok
+        if m.cb.get(i) <= b
+            i := 0
+        else
+            if alto(m, i, d) > lv
+                ok := false
+            i -= 1
+    ok
+
+// Il primo massimo (h0) è un vero massimo o solo il bordo di una fascia laterale?
+netto(Motore m, int b, float lv, int d, float a) =>
+    int n = 0
+    int i0 = posto(m, b)
+    for k = 1 to latBar
+        int i = i0 - k
+        if i >= 1
+            float x = alto(m, i, d)
+            if math.abs(x - lv) < latTol * a and x > alto(m, i - 1, d) and x > alto(m, i + 1, d)
+                n += 1
+    n <= latMax
+
+// Cerca un nuovo estremo long (d = 1) o short (d = -1) che ha appena preso liquidità.
+// MSU: prima rompe un massimo, poi prende la trap (il minimo tra quel massimo e la sua rottura) di poco.
+// POI: prende un minimo senza aver prima rotto un massimo.
+cerca(Motore m, int d, float a) =>
+    Gamba g = m.g
+    int n = m.zz.size()
+    if g.d == -d and n >= 3
+        float e = g.p * g.d * d
+        float hMax = na
+        float lMin = na
+        int i = n - 1
+        int passi = 0
+        bool fatto = false
+        while i >= 2 and passi < 6 and not fatto
+            float h1 = m.zz.get(i).p * d
+            float tr = m.zz.get(i - 1).p * d
+            float h0 = m.zz.get(i - 2).p * d
+            if not na(lMin) and lMin <= e
+                fatto := true
+            else
+                if (na(hMax) or h1 > hMax) and h1 > h0 and e < tr and (na(lMin) or lMin > tr)   // la trap deve essere ancora da prendere
+                    if (tr - e) / (h1 - tr) * 100 <= depMax and intatto(m, m.zz.get(i).b, h1, d) and netto(m, m.zz.get(i - 2).b, h0, d, a)
+                        fatto := true
+                        if not esiste(m.cand, d, true, g.b, m.zz.get(i).b) and not esiste(m.zon, d, true, g.b, -1)
+                            m.cand.push(Zona.new(d, true, g.b, e * d, m.zz.get(i - 1).b, tr * d, m.zz.get(i).b, h1 * d))
+                hMax := na(hMax) ? h1 : math.max(hMax, h1)
+                lMin := na(lMin) ? tr : math.min(lMin, tr)
+            i -= 2
+            passi += 1
+        Punto k1 = m.zz.get(n - 1)
+        Punto t1 = m.zz.get(n - 2)
+        Punto k0 = m.zz.get(n - 3)
+        // anche se il massimo prima era solo il bordo di una fascia laterale: non è un MSU, ma è un POI (detto dal trader)
+        bool laterale = k1.p * d > k0.p * d and not netto(m, k0.b, k0.p * d, d, a) and intatto(m, k1.b, k1.p * d, d)
+        if e < t1.p * d and (k1.p * d <= k0.p * d or laterale) and not esiste(m.cand, d, false, g.b, -1) and not esiste(m.zon, d, false, g.b, -1)
+            m.cand.push(Zona.new(d, false, g.b, e * d, t1.b, t1.p, k1.b, k1.p))
+
+// Un candidato muore se il suo estremo viene superato, diventa zona quando il livello viene rotto.
+aggiornaCand(Motore m) =>
+    if m.cand.size() > 0
+        for i = m.cand.size() - 1 to 0
+            Zona c = m.cand.get(i)
+            float hi = c.d == 1 ? m.hi : -m.lo
+            float lo = c.d == 1 ? m.lo : -m.hi
+            float cl = m.c * c.d
+            float lv = c.lvP * c.d
+            if lo < c.p * c.d
+                m.cand.remove(i)
+            else
+                bool corpo = cl > lv
+                if not c.msu and not corpo and hi > lv
+                    // creato un nuovo massimo senza romperlo di corpo: ora la struttura da rompere è quella
+                    c.lvP := hi * c.d
+                    c.lvB := m.b
+                bool wick  = hi > lv and (c.b < m.b or corpo)
+                if c.msu and msuBrk == "Wick" ? wick : corpo
+                    m.cand.remove(i)
+                    bool doppio = false
+                    for z in m.zon
+                        if z.d == c.d and z.b == c.b
+                            doppio := true
+                            // lo stesso estremo era già un POI: ora l'MSU è completo
+                            if c.msu and not z.msu and z.st <= 2
+                                z.msu := true
+                                z.trB := c.trB
+                                z.trP := c.trP
+                                z.lvB := c.lvB
+                                z.lvP := c.lvP
+                                z.cB := m.e
+                    if not doppio
+                        c.st := 1
+                        c.cB := m.e
+                        c.mx := hi
+                        for k = posto(m, c.b) to m.cb.size() - 1
+                            c.mx := math.max(c.mx, alto(m, k, c.d))
+                        m.zon.push(c)
+                        if m.zon.size() > 100
+                            m.zon.shift()
+
+// Interno al range: per un POI il suo estremo, per un MSU il massimo (o minimo) rotto, non è un punto della struttura esterna
+interno(Zona z) =>
+    bool e = false
+    for q in est
+        if z.msu ? q.b == z.lvB and q.hi == (z.d == 1) : q.b == z.b and q.hi == (z.d == -1)
+            e := true
+    not e and not z.bh and not (z.msu ? z.lvB == s.cB : z.b == s.cB)
+
+// Una candela chiusa: aggiorna gli stati delle zone, poi cerca quelle nuove
+elabora(Motore m, float o, float h, float l, float c, int b, int fine, float a, int sd) =>
+    m.hi := h
+    m.lo := l
+    m.c := c
+    m.b := b
+    m.e := fine
+    m.cb.push(b)
+    m.ch.push(h)
+    m.cl.push(l)
+    m.bs.push(math.min(o, c))
+    m.ba.push(math.max(o, c))
+    if m.cb.size() > 2500
+        m.cb.shift()
+        m.ch.shift()
+        m.cl.shift()
+        m.bs.shift()
+        m.ba.shift()
+    array<Zona> nate = array.new<Zona>()
+    for z in m.zon
+        float zh = z.d == 1 ? m.hi : -m.lo
+        float zl = z.d == 1 ? m.lo : -m.hi
+        float zp = z.p * z.d
+        if z.st == 1 or z.st == 2
+            if (zonBrk == "Corpo" ? m.c * z.d : zl) < zp
+                // un MSU già usato, rotto contro la struttura del grafico, è solo presa di liquidità
+                z.beh := z.msu and not (z.st == 2 and sd == z.d)
+                z.behOk := z.beh and sd == -z.d
+                if z.st == 1 or z.beh
+                    z.fB := m.e
+                // MSU rotto: la sua zona diventa protetta per il verso opposto, al ritorno del prezzo
+                // (solo se non è interno al range; la struttura esterna si conosce sul timeframe del grafico)
+                if z.behOk and m.nome == "" and not interno(z)
+                    int ib = posto(m, z.b)
+                    if m.cb.get(ib) == z.b
+                        Zona nz = Zona.new(-z.d, false, z.b, z.d == 1 ? m.bs.get(ib) : m.ba.get(ib), z.trB, z.trP, z.lvB, z.lvP)
+                        nz.st := 1
+                        nz.bh := true
+                        nz.cB := m.e
+                        nz.mx := z.d == 1 ? -m.lo : m.hi
+                        nate.push(nz)
+                z.st := 3
+            else if z.st == 1
+                if zh > z.mx
+                    if z.tor
+                        z.st := 2
+                        z.fB := m.e
+                    z.mx := zh
+                else if z.mx - zl > (z.mx - zp) * retPct / 100 and z.mx - zl >= kExt * a
+                    z.tor := true
+    for z in nate
+        m.zon.push(z)
+    for q in m.zz
+        if na(q.preso) and b > q.b and (q.hi ? h > q.p : l < q.p)
+            q.preso := fine
+    aggiornaGamba(m, a)
+    aggiornaCand(m)
+    cerca(m, 1, a)
+    cerca(m, -1, a)
+    m.att.clear()
+    for z in m.zon
+        if z.st == 1
+            m.att.push(z)
+
+// ───────── Key level
+int secG = timeframe.in_seconds()
+string tfA = secG > 14400 ? timeframe.period : "240"
+var Candele cA = Candele.new(secG > 14400 ? "" : "H4 ", math.max(1, math.round(14400 / secG)), bL = Blocco.new(), bS = Blocco.new(), kL = array.new<Livello>(), kS = array.new<Livello>())
+var Candele cB = Candele.new("H1 ", math.max(1, math.round(3600 / secG)), bL = Blocco.new(), bS = Blocco.new(), kL = array.new<Livello>(), kS = array.new<Livello>())
+var Candele cM = Candele.new("M15 ", math.max(1, math.round(900 / secG)), bL = Blocco.new(), bS = Blocco.new(), kL = array.new<Livello>(), kS = array.new<Livello>())
+var array<Livello> kP = array.new<Livello>()   // evidenziati e poi presi
+bool usaH1 = secG <= 3600
+bool usaZM = secG < 900       // sotto M15 contano le zone M15 e H1
+bool nuovaM = timeframe.change("15")
+bool fineM = time_close >= time_close("15") - 1000
+bool usaZH = secG < 3600      // zone H1 anche sui grafici più piccoli
+bool nuovaA = timeframe.change(tfA)
+bool nuovaB = timeframe.change("60")
+bool fineA = time_close >= time_close(tfA) - 1000
+bool fineB = time_close >= time_close("60") - 1000
+
+// Livelli creati quando si chiude una candela del timeframe k
+crea(Candele k, int d) =>
+    array<Livello> ap = d == 1 ? k.kL : k.kS
+    Blocco bl = d == 1 ? k.bL : k.bS
+    float o0 = k.o * d
+    float c0 = k.c * d
+    float lo = d == 1 ? k.l : -k.h
+    float h1 = d == 1 ? k.h1 : -k.l1
+    float o1 = k.o1 * d
+    float c1 = k.c1 * d
+    // IPA: si vede alla chiusura della candela 2; la 3 o una successiva può chiuderla tornando sulla wick della 1
+    if useIpa and c0 > h1 and c0 - o0 >= kIpa * k.atr
+        ap.push(Livello.new(d, "IPA", k.nome, k.b1, k.e1, h1 * d))
+    // wick non mitigata: apertura di una candela a favore, non toccata dalla successiva
+    if useWk and c1 > o1 and lo > o1
+        ap.push(Livello.new(d, "Wick", k.nome, k.b1, k.e1, o1 * d))
+    // order block: ultima candela contraria prima del movimento; vale quando il prezzo se ne è staccato
+    if c0 < o0
+        bl.b := k.b
+        bl.e := bar_index
+        bl.o := o0
+        bl.mn := lo
+        bl.fatto := false
+    else if not bl.fatto
+        bl.mn := math.min(bl.mn, lo)
+        if lo > bl.o and c0 - bl.mn >= kOb * k.atr
+            bl.fatto := true
+            if useOb
+                ap.push(Livello.new(d, "OB", k.nome, bl.b, bl.e, bl.o * d))
+    while ap.size() > 300
+        ap.shift()
+
+chiudi(Candele k, int fine, int sd) =>
+    float tr = na(k.c1) ? k.h - k.l : math.max(k.h, k.c1) - math.min(k.l, k.c1)
+    k.n += 1
+    k.atr := na(k.atr) ? tr : k.n <= atrLen ? (k.atr * (k.n - 1) + tr) / k.n : (k.atr * (atrLen - 1) + tr) / atrLen
+    if k.n > 3
+        crea(k, 1)
+        crea(k, -1)
+    if usaZH and k.nome == mH.nome and k.n >= atrLen
+        elabora(mH, k.o, k.h, k.l, k.c, k.b, fine, k.atr, sd)
+    if usaZM and k.nome == mM.nome and k.n >= atrLen
+        elabora(mM, k.o, k.h, k.l, k.c, k.b, fine, k.atr, sd)
+    k.o1 := k.o
+    k.h1 := k.h
+    k.l1 := k.l
+    k.c1 := k.c
+    k.b1 := k.b
+    k.e1 := fine
+    k.chiusa := true
+
+// Mitigati: la wick tocca il livello
+mitiga(array<Livello> ap, int d) =>
+    float lo = d == 1 ? low : -high
+    if ap.size() > 0
+        for i = ap.size() - 1 to 0
+            Livello k = ap.get(i)
+            if lo <= k.p * d
+                if k.ev
+                    k.fB := bar_index
+                    kP.push(k)
+                    if kP.size() > 100
+                        kP.shift()
+                ap.remove(i)
+
+aggiornaTf(Candele k, bool nuova, bool fine, int sd) =>
+    if nuova or na(k.o)
+        if not na(k.o) and not k.chiusa
+            chiudi(k, bar_index - 1, sd)
+        k.o := open
+        k.h := high
+        k.l := low
+        k.b := bar_index
+        k.chiusa := false
+    else
+        k.h := math.max(k.h, high)
+        k.l := math.min(k.l, low)
+    k.c := close
+    mitiga(k.kL, 1)
+    mitiga(k.kS, -1)
+    if fine and not k.chiusa
+        chiudi(k, bar_index, sd)
+
+// Regole del trader: un key level si cerca solo se
+//  1. dietro c'è un POI o un MSU valido (attivo: non usato e non rotto);
+//  2. tra il key level e quella zona non resta altra liquidità da prendere;
+//  3. il prezzo ha ritracciato almeno il 50% del range (dalla zona protetta all'estremo opposto).
+// In evidenza va il primo che si incontra oltre la liquidità.
+// Una zona sotto M15 vale solo se dietro ne ha una più grande nello stesso verso
+coperta(Zona z) =>
+    bool si = false
+    for m in array.from(mM, mH)
+        for w in m.att
+            if w.d == z.d and w.p * w.d < z.p * z.d
+                si := true
+    si
+
+valida(array<Livello> ap, Motore m, int d, int nb, float a) =>
+    int nz = 0
+    int i = m.att.size() - 1
+    while i >= 0 and nz < 10
+        Zona z = m.att.get(i)
+        if z.d == d and (m.nome != "" or not usaZM or (z.msu and coperta(z)))
+            nz += 1
+            float zp = z.p * d
+            // 50%: basta il range di questa zona o di una più ampia
+            float fib = z.mx - fibMin / 100 * (z.mx - zp)
+            float fa = zp
+            float fb = z.mx
+            for w in m.att
+                if w.d == d and w.p * d < zp
+                    float f2 = w.mx - fibMin / 100 * (w.mx - w.p * d)
+                    if f2 > fib
+                        fib := f2
+                        fa := w.p * d
+                        fb := w.mx
+            // liquidità ancora da prendere tra la zona e il prezzo: il key level deve stare oltre.
+            // Quella sotto la trap di un MSU fa parte della zona stessa.
+            float base = z.msu ? z.trP * d : zp
+            float lim = na
+            for q in m.zz
+                float qp = q.p * d
+                if na(q.preso) and q.hi == (d == -1) and q.b > z.b and qp > base
+                    bool prot = false
+                    for w in m.att
+                        if w.d == d and w.b == q.b
+                            prot := true
+                    if not prot
+                        lim := na(lim) ? qp : math.min(lim, qp)
+            int j = ap.size() - 1
+            while j >= 0
+                Livello k = ap.get(j)
+                float kp = k.p * d
+                if klNato and k.e < z.b - 12 * nb
+                    j := -1
+                else
+                    if kp > zp and kp <= fib and (na(lim) or kp < lim + tolL * a) and (not klNato or k.e >= z.b - 2 * nb)
+                        k.ok := true
+                        k.fa := fa * d
+                        k.fb := fb * d
+                    j -= 1
+        i -= 1
+
+// liquidità più vicina al prezzo ancora da prendere
+vicina(int d) =>
+    float c0 = close * d
+    float lq = na
+    for q in itn
+        if na(q.preso) and q.hi == (d == -1) and q.p * d < c0
+            lq := na(lq) ? q.p * d : math.max(lq, q.p * d)
+    lq
+
+evidenzia(Candele tf, int d, float a, float lq) =>
+    array<Livello> ap = d == 1 ? tf.kL : tf.kS
+    if ap.size() > 0
+        for k in ap
+            k.ok := false
+        valida(ap, mG, d, tf.nb, a)
+        if usaZM
+            valida(ap, mM, d, tf.nb, a)
+        if usaZH
+            valida(ap, mH, d, tf.nb, a)
+        Livello m = na
+        for k in ap
+            if not k.ok
+                k.ev := false
+            else if not na(lq) and k.p * d < lq + tolL * a
+                if na(m)
+                    m := k
+                else if k.p * d > m.p * d
+                    m := k
+        if not na(m)
+            m.ev := true
+
+float atr = ta.atr(atrLen)
+bool  piH = high[1] > high[2] and high[1] > high
+bool  piL = low[1] < low[2] and low[1] < low
+
+// ───────── Motore, una volta per candela chiusa
+if barstate.isconfirmed and not na(atr)
+    float hi = s.dir == 1 ? high : -low
+    float lo = s.dir == 1 ? low : -high
+    float cl = close * s.dir
+
+    if na(s.c) and na(s.h)
+        s.c := hi
+        s.cB := bar_index
+        s.l := lo
+        s.lB := bar_index
+        s.m := lo
+        s.mB := bar_index
+    else
+        // 1. estremo a favore in formazione
+        if na(s.h)
+            if hi > s.c
+                if not na(s.pl) and s.c - s.pl >= kRev * atr
+                    s.m := s.pl
+                    s.mB := s.plB
+                s.c := hi
+                s.cB := bar_index
+                s.pl := na
+                s.plB := na
+            else if na(s.pl) or lo < s.pl
+                s.pl := lo
+                s.plB := bar_index
+            bool pull = not na(s.pl) and s.c - s.pl >= kExt * atr
+            if pull or cl < s.m
+                s.h := s.c
+                s.hB := s.cB
+                if na(s.pl)
+                    s.pl := lo
+                    s.plB := bar_index
+                addExt(s.hB, s.h, true)
+        else if lo < s.pl
+            s.pl := lo
+            s.plB := bar_index
+
+        if not na(s.h)
+            bool giu = cl < s.m
+            // 2. rottura a favore: basta la wick. Il minimo esterno è il punto più basso tra il massimo e la sua rottura
+            if hi > s.h and not giu
+                addExt(s.plB, s.pl, false)
+                addRot(s.hB, s.h, "", cl > s.h, s.dir == 1)
+                s.l := s.pl
+                s.lB := s.plB
+                s.m := s.l
+                s.mB := s.lB
+                s.c := hi
+                s.cB := bar_index
+                s.h := na
+                s.hB := na
+                s.pl := na
+                s.plB := na
+                s.fase := 0
+            // 3. prima rottura contraria: serve il corpo
+            else if s.fase == 0
+                if giu
+                    addRot(s.mB, s.m, "1ª rottura", true, s.dir == -1)
+                    s.fase := 1
+                    s.f := s.pl
+                    s.fB := s.plB
+                    s.fOk := false
+                    s.r := na
+                    s.rB := na
+            // 4. seconda rottura contraria: vale anche di sola wick, ma è più debole
+            else
+                bool flip = false
+                if not s.fOk
+                    if lo < s.f
+                        s.f := lo
+                        s.fB := bar_index
+                        s.r := na
+                        s.rB := na
+                    else if na(s.r) or hi > s.r
+                        s.r := hi
+                        s.rB := bar_index
+                    if not na(s.r) and s.r - s.f >= kExt * atr
+                        s.fOk := true
+                        addExt(s.fB, s.f, false)
+                else
+                    if hi > s.r
+                        s.r := hi
+                        s.rB := bar_index
+                    flip := lo < s.f
+                if flip
+                    bool corpo = cl < s.f
+                    addExt(s.rB, s.r, true)
+                    addRot(s.fB, s.f, corpo ? "Cambio trend" : "Cambio trend (wick)", corpo, s.dir == -1)
+                    s.l := -s.r
+                    s.lB := s.rB
+                    s.m := s.l
+                    s.mB := s.lB
+                    s.c := -lo
+                    s.cB := bar_index
+                    s.dir := -s.dir
+                    s.h := na
+                    s.hB := na
+                    s.pl := na
+                    s.plB := na
+                    s.fase := 0
+
+    elabora(mG, open, high, low, close, bar_index, bar_index, atr, s.dir)
+
+    // liquidità presa: basta la wick
+    for q in est
+        if na(q.preso) and bar_index > q.b and (q.hi ? high > q.p : low < q.p)
+            q.preso := bar_index
+    for q in itn
+        if na(q.preso) and bar_index > q.b and (q.hi ? high > q.p : low < q.p)
+            q.preso := bar_index
+
+    // tutti i massimi e minimi a 3 candele, confermati alla chiusura della terza
+    if piH and high[1] - math.min(low[2], low) >= kInt * atr
+        itn.push(Punto.new(bar_index - 1, high[1], true))
+    if piL and math.max(high[2], high) - low[1] >= kInt * atr
+        itn.push(Punto.new(bar_index - 1, low[1], false))
+    while itn.size() > 300
+        itn.shift()
+
+    // ───── Key level
+    float lqL = vicina(1)
+    float lqS = vicina(-1)
+    if usaZM
+        aggiornaTf(cM, nuovaM, fineM, s.dir)
+    if usaH1
+        aggiornaTf(cB, nuovaB, fineB, s.dir)
+    aggiornaTf(cA, nuovaA, fineA, s.dir)
+    evidenzia(cA, 1, atr, lqL)
+    evidenzia(cA, -1, atr, lqS)
+    if usaH1
+        evidenzia(cB, 1, atr, lqL)
+        evidenzia(cB, -1, atr, lqS)
+
+// ───────── Range esterno: codice di SMFX Liquidity Map, copiato senza modifiche alla logica
+int maxCalcBars = 5000
+string tf1_timeframe = timeframe.period
+float MIN = -9999999999999999999.0
+float MAX = 9999999999999999999.0
+int startTime = timestamp("02 Jan 2015 00:00 +0300")
+if barstate.isfirst and (not chart.is_standard or na(timeframe.in_seconds()) or timeframe.in_seconds(tf1_timeframe) < timeframe.in_seconds())
+    runtime.error("SMFX: usa candele standard e un timeframe struttura uguale o superiore al grafico.")
+
+type SwingEvent
+    bool isHigh
+    bool replacement
+    float price
+    int originTime
+    int confirmedAt
+
+type CircleDrawing
+    bool isHigh
+    float price
+    int confirmedAt
+    bool swept
+    label id
+
+var array<SwingEvent> swingEvents = array.new<SwingEvent>()
+var array<CircleDrawing> circles = array.new<CircleDrawing>()
+
+// A swing whose origin candle is not in the loaded history (the first bars of the chart, where
+// request.security can hand candles older than the chart) is skipped instead of halting the
+// whole script: one runtime.error here used to hide every marker, line and box.
+f_external(array<SwingEvent> events, bool isHigh, float price, int originTime, bool replacement) =>
+    if price != MIN and price != MAX and not na(price) and not na(originTime)
+        array.push(events, SwingEvent.new(isHigh, replacement, price, originTime, time_close))
+
+// Original chart-time lookup, including its fallback. Keep a bounded timestamp
+// archive and its absolute first bar index; never substitute a different candle.
+var array<int> timesArray = array.new_int()
+var int archiveFirstIndex = 0
+if barstate.isconfirmed
+    array.push(timesArray, time)
+    // Trimmed in blocks of 5000 (array.shift on every bar is O(n)); at least the latest
+    // 10000 bars stay archived, more than the 4998-bar lookup window needs.
+    int archSize = array.size(timesArray)
+    if archSize > 15000
+        timesArray := array.copy(array.slice(timesArray, 5000, archSize))
+        archiveFirstIndex += 5000
+
+// Bars back to the candle opening at `target`, or na when it cannot be reached safely
+// (na time, outside the archive or beyond the 4998-bar history buffer).
+barIndexAtTime(array<int> values, int target) =>
+    int offset = na
+    if not na(target)
+        // Times are unique and ascending: binary search gives array.indexof's answer in O(log n).
+        int found = array.binary_search(values, target)
+        offset := found >= 0 ? bar_index - (archiveFirstIndex + found) : int(math.abs(math.round((time - target) / (1000 * timeframe.in_seconds()))))
+        if offset > 4998 or offset > bar_index or offset < 0
+            offset := na
+    offset
+
+isNeutral(int i=0) => open[i] == close[i]
+isBearish(int i=0) => isNeutral(i) ? close[i+1] < open[i+1] : close[i] < open[i]
+isBullish(int i=0) => isNeutral(i) ? close[i+1] > open[i+1] : close[i] > open[i]
+addToArray(_array, _val) =>
+    array.unshift(_array, _val)
+    if array.size(_array) > 5
+        array.pop(_array)
+updateArrayElement(_array, _index, _val) => array.set(_array, _index, _val)
+_get(_array, _i=0) => array.get(_array, _i)
+
+findHighestBetweenTimes(_time1, _time2, _defaultH) =>
+    _highest = _defaultH
+    _highestTime = _time1
+
+    sBi0 = barIndexAtTime(timesArray, _time1)
+    sBi1 = barIndexAtTime(timesArray, _time2)
+
+    if _time1 > _time2 and not na(sBi0) and not na(sBi1)
+        _startFrom = math.max(0, isBullish(sBi1) ? sBi1 : sBi1-1)
+        _endTo = math.min(4998, isBearish(sBi0) ? sBi0 : sBi0+1)
+
+        for i = _startFrom to _endTo
+            if high[i] > _highest
+                _highest := high[i]
+                _highestTime := time[i]
+
+    [_highest, _highestTime]
+
+findLowestBetweenTimes(_time1, _time2, _defaultL) =>
+    _lowest = _defaultL
+    _lowestTime = _time1
+
+    sBi0 = barIndexAtTime(timesArray, _time1)
+    sBi1 = barIndexAtTime(timesArray, _time2)
+
+    if _time1 > _time2 and not na(sBi0) and not na(sBi1)
+        _startFrom = math.max(0, isBearish(sBi1) ? sBi1 : sBi1-1)
+        _endTo = math.min(4998, isBullish(sBi0) ? sBi0 : sBi0+1)
+
+        for i = _startFrom to _endTo
+            if low[i] < _lowest
+                _lowest := low[i]
+                _lowestTime := time[i]
+
+    [_lowest, _lowestTime]
+
+get_pivot_ohlc() =>
+    [open, high, low, close, time, open[1], high[1], low[1], close[1], time[1], open[2], high[2], low[2], close[2], time[2], time_close]
+
+[tf1_open, tf1_high, tf1_low, tf1_close, tf1_time, tf1_open1, tf1_high1, tf1_low1, tf1_close1, tf1_time1, tf1_open2, tf1_high2, tf1_low2, tf1_close2, tf1_time2, tf1_sourceClose] = request.security(syminfo.tickerid, tf1_timeframe, get_pivot_ohlc(), lookahead=barmerge.lookahead_off)
+
+isUseTimeframe1 = time > startTime and (maxCalcBars == 0 or last_bar_index - bar_index < maxCalcBars)
+
+var tf1_lastBullCandle = false
+var tf1_lastBearCandle = false
+
+if tf1_close1 > tf1_open1
+    tf1_lastBullCandle := true
+    tf1_lastBearCandle := false
+
+if tf1_close1 < tf1_open1
+    tf1_lastBullCandle := false
+    tf1_lastBearCandle := true
+
+_tf1_countBull = ta.barssince(tf1_lastBullCandle)
+_tf1_countBear = ta.barssince(tf1_lastBearCandle)
+// One request for both counters instead of two (same values).
+[tf1_countSinceBullCandle, tf1_countSinceBearCandle] = request.security(syminfo.tickerid, tf1_timeframe, [_tf1_countBull, _tf1_countBear], lookahead = barmerge.lookahead_off)
+
+// Consume a source packet once, only after both closes are available.
+// On historical lower chart bars lookahead_off can repeat the prior source packet;
+// lastSourceTime prevents processing it again. In realtime the close gate rejects
+// developing source OHLC, even though request.security can return it.
+var int lastSourceTime = na
+var int firstChartTime = time
+// At an HTF warm start, security can repeat a packet preceding loaded chart
+// history. Wait for a representable origin; never select an alternative candle.
+tf1_newbar = bar_index > 0 and tf1_time >= firstChartTime and barstate.isconfirmed and not na(tf1_sourceClose) and time_close >= tf1_sourceClose and (na(lastSourceTime) or tf1_time != lastSourceTime)
+if tf1_newbar
+    lastSourceTime := tf1_time
+array.clear(swingEvents)
+
+var tf1_pivotHighs = array.new_float(5, MIN)
+var tf1_pivotHighsTime = array.new_int(5)
+var tf1_pivotLows = array.new_float(5, MAX)
+var tf1_pivotLowsTime = array.new_int(5)
+
+tf1_canPlot = tf1_newbar and isUseTimeframe1
+var tf1_mostRecentBullCount1 = time
+var tf1_mostRecentBearCount1 = time
+
+var tf1_initialised = false
+
+if tf1_canPlot and not tf1_initialised
+    addToArray(tf1_pivotHighsTime, tf1_time)
+    addToArray(tf1_pivotHighs, tf1_high)
+    addToArray(tf1_pivotLowsTime, tf1_time)
+    addToArray(tf1_pivotLows, tf1_low)
+    tf1_initialised := true
+
+if tf1_canPlot
+    // --- STRUCTURE HIGH ---
+    if tf1_countSinceBullCandle >= 1
+        __time = tf1_close1 > tf1_open1 ? tf1_time1 : tf1_time
+        [tf1_highest, tf1_highestTime] = findHighestBetweenTimes(__time, _get(tf1_pivotHighsTime), MIN)
+
+        if tf1_countSinceBullCandle == 1
+            tf1_mostRecentBullCount1 := __time
+
+        if tf1_highest > _get(tf1_pivotHighs)
+            if (tf1_countSinceBullCandle == 1 and tf1_close1 != tf1_open1) or (tf1_countSinceBullCandle > 1 and tf1_highestTime >= tf1_mostRecentBullCount1 and tf1_close < tf1_open)
+                addToArray(tf1_pivotHighsTime, tf1_highestTime)
+                addToArray(tf1_pivotHighs, tf1_highest)
+                f_external(swingEvents, true, tf1_highest, tf1_highestTime, false)
+
+                [tf1_lowest, tf1_lowestTime] = findLowestBetweenTimes(_get(tf1_pivotHighsTime), _get(tf1_pivotHighsTime, 1), MAX)
+                if tf1_lowest != MAX and tf1_lowestTime != _get(tf1_pivotLowsTime)
+                    addToArray(tf1_pivotLowsTime, tf1_lowestTime)
+                    addToArray(tf1_pivotLows, tf1_lowest)
+                    f_external(swingEvents, false, tf1_lowest, tf1_lowestTime, false)
+
+            else if tf1_countSinceBullCandle > 1 and _get(tf1_pivotHighsTime) >= tf1_mostRecentBullCount1 and tf1_close < tf1_open and tf1_highest != MIN
+                updateArrayElement(tf1_pivotHighsTime, 0, tf1_highestTime)
+                updateArrayElement(tf1_pivotHighs, 0, tf1_highest)
+                f_external(swingEvents, true, tf1_highest, tf1_highestTime, true)
+
+    // --- STRUCTURE LOW ---
+    if tf1_countSinceBearCandle >= 1
+        __time = tf1_close1 < tf1_open1 ? tf1_time1 : tf1_time
+        [tf1_lowest, tf1_lowestTime] = findLowestBetweenTimes(__time, _get(tf1_pivotLowsTime), MAX)
+
+        if tf1_countSinceBearCandle == 1
+            tf1_mostRecentBearCount1 := __time
+
+        if tf1_lowest < _get(tf1_pivotLows)
+            if (tf1_countSinceBearCandle == 1 and tf1_close1 != tf1_open1) or (tf1_countSinceBearCandle > 1 and tf1_lowestTime >= tf1_mostRecentBearCount1 and tf1_close > tf1_open)
+                addToArray(tf1_pivotLowsTime, tf1_lowestTime)
+                addToArray(tf1_pivotLows, tf1_lowest)
+                f_external(swingEvents, false, tf1_lowest, tf1_lowestTime, false)
+
+                [tf1_highest, tf1_highestTime] = findHighestBetweenTimes(_get(tf1_pivotLowsTime), _get(tf1_pivotLowsTime, 1), MIN)
+                if tf1_highest != MIN and tf1_highestTime != _get(tf1_pivotHighsTime)
+                    addToArray(tf1_pivotHighsTime, tf1_highestTime)
+                    addToArray(tf1_pivotHighs, tf1_highest)
+                    f_external(swingEvents, true, tf1_highest, tf1_highestTime, false)
+
+            else if tf1_countSinceBearCandle > 1 and _get(tf1_pivotLowsTime) >= tf1_mostRecentBearCount1 and tf1_close > tf1_open and tf1_lowest != MAX
+                updateArrayElement(tf1_pivotLowsTime, 0, tf1_lowestTime)
+                updateArrayElement(tf1_pivotLows, 0, tf1_lowest)
+                f_external(swingEvents, false, tf1_lowest, tf1_lowestTime, true)
+
+// Puntini: come nell'originale, uno swing sostituito toglie il puntino precedente
+if barstate.isconfirmed and showExt and array.size(swingEvents) > 0
+    for event in swingEvents
+        if event.replacement and array.size(circles) > 0
+            for i = array.size(circles) - 1 to 0
+                CircleDrawing previous = array.get(circles, i)
+                if previous.isHigh == event.isHigh
+                    label.delete(previous.id)
+                    array.remove(circles, i)
+                    break
+        color markerColor = cExt
+        label marker = na
+
+        marker := label.new(event.originTime, event.price, "", xloc=xloc.bar_time, yloc=yloc.price, style=label.style_circle, size=2, color=markerColor)
+        array.push(circles, CircleDrawing.new(event.isHigh, event.price, event.confirmedAt, false, marker))
+        if array.size(circles) > nExt
+            CircleDrawing oldest = array.shift(circles)
+            label.delete(oldest.id)
+
+// ───────── Disegno, solo sull'ultima candela
+var array<line>  ln = array.new<line>()
+var array<label> lb = array.new<label>()
+var array<box>   bx = array.new<box>()
+var array<float> yy = array.new<float>()   // etichette già messe a destra
+var array<Zona>  vis = array.new<Zona>()
+var array<string> vtf = array.new<string>()
+
+linea(int x1, float y, int x2, color c, string st) =>
+    ln.push(line.new(x1, y, x2, y, color = c, width = 1, style = st))
+
+testo(int x, float y, string t, color c, string st) =>
+    lb.push(label.new(x, y, t, style = st, color = color.new(c, 100), textcolor = c, size = size.small))
+
+// Zona protetta: dal minimo della candela (long) o dal massimo (short), di base solo la wick
+rettangolo(Zona z, Motore m, int x2) =>
+    int i = posto(m, z.b)
+    float y = z.p
+    if i >= 0
+        if m.cb.get(i) == z.b
+            y := z.bh ? (z.d == 1 ? m.ch.get(i) : m.cl.get(i)) : zonFin == "Corpo" ? (z.d == 1 ? m.bs.get(i) : m.ba.get(i)) : (z.d == 1 ? m.ch.get(i) : m.cl.get(i))
+    bx.push(box.new(z.b, math.max(z.p, y), x2, math.min(z.p, y), border_color = color.new(cZon, 45), border_width = 1, bgcolor = color.new(cZon, 86)))
+    (z.p + y) / 2
+
+prezzo(float y) => showPx ? "  " + str.tostring(y, format.mintick) : ""
+
+// Etichetta a destra: se è troppo vicina a un'altra si sposta di lato
+destra(float y, string t, color c) =>
+    int col = 0
+    for v in yy
+        if math.abs(v - y) < 0.5 * atr
+            col += 1
+    yy.push(y)
+    testo(bar_index + 6 + col * 9, y, t, c, label.style_label_left)
+
+// La stessa zona è già tra quelle scelte
+presente(Zona z) =>
+    bool si = false
+    for w in vis
+        if w.d == z.d and math.abs(w.p - z.p) < 0.25 * atr
+            si := true
+    si
+
+// Un MSU sullo stesso prezzo di un POI: vale il POI. Sul timeframe del grafico solo se l'MSU è interno
+copiaPoi(Motore m, Zona z) =>
+    bool si = false
+    if z.msu and (m.nome != "" or interno(z))
+        for w in m.att
+            if w.d == z.d and not w.msu and not w.bh and math.abs(w.p - z.p) < 0.25 * atr
+                si := true
+    si
+
+// Le zone attive più vicine al prezzo: prima quelle del grafico, poi quelle H1
+scegli(Motore m, int d, int quante) =>
+    int n = 0
+    float lim = na
+    bool ancora = true
+    while n < quante and ancora
+        Zona k = na
+        for z in m.att
+            if z.d == d and (na(lim) or z.p * d < lim) and (m.nome != "" or showIn or not interno(z)) and not copiaPoi(m, z)
+                if na(k)
+                    k := z
+                else if z.p * d > k.p * d
+                    k := z
+        if na(k)
+            ancora := false
+        else
+            lim := k.p * d
+            if not presente(k)
+                vis.push(k)
+                vtf.push(m.nome)
+                n += 1
+
+// La zona che giustifica un key level si vede sempre, anche se è interna
+dietro(Livello l) =>
+    Zona k = na
+    string t = ""
+    for z in mG.att
+        if (not usaZM or (z.msu and coperta(z))) and z.d == l.d and z.p * l.d < l.p * l.d
+            if na(k)
+                k := z
+            else if z.p * l.d > k.p * l.d
+                k := z
+    if na(k)
+        for m in array.from(mM, mH)
+            for z in m.att
+                if z.d == l.d and z.p * l.d < l.p * l.d
+                    if na(k)
+                        k := z
+                        t := m.nome
+                    else if z.p * l.d > k.p * l.d
+                        k := z
+                        t := m.nome
+    if not na(k)
+        if not presente(k)
+            vis.push(k)
+            vtf.push(t)
+
+nomeKl(Livello k) => k.tf + (k.t == "Wick" ? "wick" : k.t)
+
+segnaKl(Livello k) =>
+    color c = k.d == 1 ? cKlL : cKlS
+    linea(k.b, k.p, bar_index + 6, c, line.style_solid)
+    destra(k.p, nomeKl(k) + prezzo(k.p), c)
+
+// Il key level in evidenza più vicino al prezzo
+primo(array<Livello> a, int d) =>
+    Livello m = na
+    for k in a
+        if k.ev
+            if na(m)
+                m := k
+            else if k.p * d > m.p * d
+                m := k
+    m
+
+lato(int d) =>
+    Livello a = primo(d == 1 ? cA.kL : cA.kS, d)
+    if not na(a)
+        segnaKl(a)
+        if showZon
+            dietro(a)
+    if usaH1 and (na(a) or h1Too)
+        Livello b = primo(d == 1 ? cB.kL : cB.kS, d)
+        if not na(b)
+            bool uguale = na(a) ? false : math.abs(a.p - b.p) < 0.05 * atr
+            if not uguale
+                segnaKl(b)
+                if showZon
+                    dietro(b)
+
+if barstate.islast
+    for x in ln
+        line.delete(x)
+    for x in lb
+        label.delete(x)
+    for x in bx
+        box.delete(x)
+    bx.clear()
+    ln.clear()
+    lb.clear()
+    yy.clear()
+    vis.clear()
+    vtf.clear()
+    int dx = bar_index + 6
+
+    // liquidità interna ancora da prendere: tratteggio leggero
+    float eH = na(s.h) ? s.c : s.h
+    int   eB = na(s.h) ? s.cB : s.hB
+    float eL = s.fase == 1 ? math.min(s.l, s.f) : s.l
+    if showInt and itn.size() > 0 and not na(eH) and not na(eL)
+        int da = math.min(eB, s.lB)
+        int cnt = 0
+        for i = itn.size() - 1 to 0
+            Punto q = itn.get(i)
+            float pn = q.p * s.dir
+            if cnt < nInt and q.b > da and pn < eH and pn > eL and na(q.preso)
+                bool isE = false
+                for e in est
+                    if e.b == q.b and e.hi == q.hi
+                        isE := true
+                if not isE
+                    cnt += 1
+                    linea(q.b, q.p, dx, color.new(cInt, 40), line.style_dashed)
+
+    // prima si scelgono le zone esterne, poi i key level aggiungono quella che li giustifica
+    if showZon
+        scegli(mG, 1, nZone)
+        scegli(mG, -1, nZone)
+        if usaZM
+            scegli(mM, 1, 1)
+            scegli(mM, -1, 1)
+        if usaZH
+            scegli(mH, 1, 1)
+            scegli(mH, -1, 1)
+    // key level, e la zona che li giustifica
+    if showKl
+        lato(1)
+        lato(-1)
+
+    // POI e MSU
+    if showZon
+        if vis.size() > 0
+            for i = 0 to vis.size() - 1
+                Zona z = vis.get(i)
+                float my = rettangolo(z, vtf.get(i) == "" ? mG : vtf.get(i) == mM.nome ? mM : mH, dx)
+                destra(my, vtf.get(i) + (z.bh ? "Behavior" : z.msu ? "MSU" : "POI") + prezzo(z.p), cZon)
+
+    if showCre
+        for c in cand
+            if c.msu and c.d == s.dir
+                linea(c.b, c.p, dx, color.new(cZon, 40), line.style_dashed)
+                destra(c.p, "MSU?" + prezzo(c.p), color.new(cZon, 30))
+
+    // 50% del range che giustifica il key level più vicino al prezzo
+    if showFib or showFb
+        Livello v = na
+        for d in array.from(1, -1)
+            for a in array.from(cA, cB)
+                Livello m = primo(d == 1 ? a.kL : a.kS, d)
+                if not na(m)
+                    if na(v)
+                        v := m
+                    else if math.abs(m.p - close) < math.abs(v.p - close)
+                        v := m
+        if not na(v)
+            for f in array.from(0.5, 0.618, 0.71, 0.75)
+                if f == 0.5 ? showFib : showFb
+                    float y = v.fb - f * (v.fb - v.fa)
+                    linea(bar_index - 4, y, dx, color.new(cTxt, f == 0.5 ? 0 : 40), line.style_dotted)
+                    destra(y, f == 0.5 ? "50%" : str.tostring(f), cTxt)
+
+    if showBrk
+        for r in rot
+            if r.t != "" and r.t != "1ª rottura" and r.b2 > bar_index - 500
+                linea(r.b1, r.p, r.b2, cTxt, r.corpo ? line.style_solid : line.style_dotted)
+                testo(r.b2, r.p, r.corpo ? "cambio trend" : "cambio trend (wick)", cTxt, r.su ? label.style_label_lower_right : label.style_label_upper_right)
+
+    if showSto
+        int n = 0
+        int i = zon.size() - 1
+        while i >= 0 and n < nSto
+            Zona z = zon.get(i)
+            if (z.st == 2 or (z.beh and z.behOk)) and (showIn or not interno(z))
+                n += 1
+                linea(z.b, z.p, z.fB, color.new(cTxt, 30), line.style_solid)
+                testo(z.b, z.p, (z.msu ? "MSU" : "POI") + (z.st == 2 ? " usato" : " behavior") + prezzo(z.p), cTxt, z.d == 1 ? label.style_label_up : label.style_label_down)
+            i -= 1
+        n := 0
+        i := kP.size() - 1
+        while i >= 0 and n < nSto
+            Livello k = kP.get(i)
+            n += 1
+            color c = color.new(k.d == 1 ? cKlL : cKlS, 30)
+            linea(k.b, k.p, k.fB, c, line.style_dotted)
+            testo(k.fB, k.p, nomeKl(k) + " preso" + prezzo(k.p), c, k.d == 1 ? label.style_label_upper_left : label.style_label_lower_left)
+            i -= 1
+
+string tfNome = secG >= 86400 ? timeframe.period : secG >= 3600 ? "H" + str.tostring(secG / 3600) : "M" + str.tostring(secG / 60)
+var table tb = table.new(position.bottom_right, 1, 1)
+if barstate.islast and showTab
+    table.cell(tb, 0, 0, tfNome + (s.dir == 1 ? " · Long" : " · Short"), text_color = cTxt, text_size = size.small)

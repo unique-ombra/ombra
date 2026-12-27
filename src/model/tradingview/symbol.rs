@@ -158,6 +158,35 @@ pub fn native_name(symbol: &TvSymbol) -> Option<(DataSource, String)> {
     }
 }
 
+/// Custom build: how brokers with no provider here write a coin, by its whole name: always against
+/// the dollar.
+const COINS: [(&str, &str); 9] = [
+    ("BITCOIN", "BTC"),
+    ("ETHEREUM", "ETH"),
+    ("SOLANA", "SOL"),
+    ("RIPPLE", "XRP"),
+    ("LITECOIN", "LTC"),
+    ("CARDANO", "ADA"),
+    ("DOGECOIN", "DOGE"),
+    ("POLKADOT", "DOT"),
+    ("CHAINLINK", "LINK"),
+];
+
+/// Custom build: the pair behind a coin's whole name (`TRADENATION:SOLANA`).
+pub fn named_coin(symbol: &TvSymbol) -> Option<(&'static str, &'static str)> {
+    if symbol.source().is_some() || symbol.exchange().is_empty() {
+        return None;
+    }
+    COINS.iter().find(|(name, _)| *name == symbol.ticker()).map(|(_, coin)| (*coin, "USD"))
+}
+
+/// Custom build: the dollar index, which TradingView and its brokers file under names of their own.
+pub fn dollar_index(symbol: &TvSymbol) -> Option<(DataSource, String)> {
+    (matches!(symbol.exchange(), "TVC" | "CAPITALCOM" | "PEPPERSTONE" | "ICMARKETS" | "EIGHTCAP" | "FX" | "OANDA")
+        && matches!(symbol.ticker(), "DXY" | "USDX"))
+    .then(|| (DataSource::Biquote, "DXY".to_owned()))
+}
+
 /// Whether the market `source` names for a TradingView symbol of its own exchange is the same as
 /// TradingView's. Not the crypto market caps: TradingView's `CRYPTOCAP:TOTAL`, `TOTAL2`, `TOTAL3`
 /// and the dominances are made of its top 125 coins, which ours count too (from CoinMarketCap's

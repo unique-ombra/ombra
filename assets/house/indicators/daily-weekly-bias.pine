@@ -1,0 +1,30 @@
+//@version=6
+indicator("Rottura Daily / Weekly", overlay = true)
+
+// Massimo e minimo della candela PRECEDENTE (le linee PDH/PDL e PWH/PWL)
+[pdh, pdl] = request.security(syminfo.tickerid, "D", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+[pwh, pwl] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+
+// Conta il corpo della candela di ORA: close = prezzo attuale, le wick non contano
+//   1 = LONG, -1 = SHORT, 0 = niente
+f_rottura(float massimo, float minimo) =>
+    close > massimo ? 1 : close < minimo ? -1 : 0
+
+segnaleD = f_rottura(pdh, pdl)
+segnaleW = f_rottura(pwh, pwl)
+
+f_testo(int s) =>
+    s == 1 ? "▲ Long" : s == -1 ? "▼ Short" : "—"
+
+f_colore(int s) =>
+    s == 1 ? #089981 : s == -1 ? #F23645 : #9598A1
+
+var table pannello = table.new(position.top_right, 2, 2)
+
+f_riga(int riga, string nome, int s) =>
+    table.cell(pannello, 0, riga, nome, text_color = #9598A1, text_size = size.small, text_halign = text.align_left)
+    table.cell(pannello, 1, riga, f_testo(s), text_color = f_colore(s), text_size = size.small, text_halign = text.align_left)
+
+if barstate.islast
+    f_riga(0, "Daily", segnaleD)
+    f_riga(1, "Weekly", segnaleW)

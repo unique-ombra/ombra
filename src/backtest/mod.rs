@@ -30,7 +30,8 @@ use crate::service::calendar_news;
 use crate::service::notify::Notify;
 use crate::service::shared_balance::Link;
 use degenview_market_core::market::custom;
-use crate::service::shared_balance::room::{Code, MOST_OPEN, Open, Share};
+use crate::service::shared_balance::book;
+use crate::service::shared_balance::room::{Code, MOST_OPEN, MOST_TESTED, Open, Share};
 use degenview_market_core::Kline;
 use journal::{Journal, PartialRecord, Room, Run, RunAccount, TradeRecord};
 use prop::{Challenge, Failure, Passed, Phase, Play, Standing};
@@ -379,6 +380,10 @@ pub struct BacktestState {
     pub milestone_since: Option<f64>,
     /// The room of the shared balance being played.
     link: Option<Link>,
+    /// What of my trades the room was last told ([`fingerprint`]).
+    told_book: Option<u64>,
+    /// The count of the friends' books last filed ([`Link::books_heard`]).
+    filed_books: u64,
     /// The replay is to stop: something happened to the account.
     pause: bool,
 }
@@ -421,6 +426,8 @@ impl BacktestState {
             milestones: VecDeque::new(),
             milestone_since: None,
             link: None,
+            told_book: None,
+            filed_books: 0,
             pause: false,
         }
     }
@@ -452,15 +459,26 @@ impl BacktestState {
 
     /// The run `id` ended: asked about when it holds trades, else forgotten.
     fn ended(&mut self, id: u64) {
+        self.note_reached(id);
         if self.journal.trades_of(id).next().is_some() && self.goes_on(id) {
             self.keep_part(id);
             self.journal.save();
         } else if self.journal.trades_of(id).next().is_some() {
+            self.journal.save();
             let name = self.journal.run(id).map(Run::label).unwrap_or_default();
             self.review = Some(Review { run_id: id, name });
         } else {
             self.journal.discard_run(id);
             self.journal.save();
+        }
+    }
+
+    /// Notes how far the replay of run `id` has got.
+    fn note_reached(&mut self, id: u64) {
+        if let Some(moment) = self.moment_ms
+            && let Some(run) = self.journal.runs.iter_mut().find(|run| run.id == id)
+        {
+            run.end_ms = Some(moment.max(run.start_ms));
         }
     }
 
@@ -555,6 +573,7 @@ impl BacktestState {
             name: String::new(),
             saved: false,
             account: Some(account),
+            end_ms: None,
         });
         self.moment_ms = Some(start_ms);
         // Written at once: another window's save reloads every journal from the file, and a run
@@ -606,6 +625,7 @@ impl BacktestState {
                         me: new_uid() ^ random(),
                         seq: 0,
                         friends: Vec::new(),
+                        books: Vec::new(),
                     });
                 }
                 RunAccount::Shared { room: code }
@@ -750,22 +770,55 @@ impl BacktestState {
         };
         let mine = self.my_net(&code);
         let open = self.my_open();
+        let account = RunAccount::Shared { room: code.clone() };
+        let mut tested = stats::joined(self.journal.played(|run| run.account.as_ref() == Some(&account)));
+        tested.drain(..tested.len().saturating_sub(MOST_TESTED));
+        let risk = self.journal.settings.risk_percent;
+        let print = fingerprint(self.journal.trades_on(&account));
         let index = self.journal.rooms.iter().position(|room| room.code == code)?;
         let room = &mut self.journal.rooms[index];
         let entered = self.link.as_ref().is_none_or(|link| link.code.text() != code);
         if entered {
             self.link = Some(Link::open(&Code::parse(&code)?, room.me, notify()));
+            self.told_book = None;
+            self.filed_books = 0;
         }
         let link = self.link.as_ref()?;
-        let mut share = Share { from: room.me, seq: room.seq, net: mine.0, trades: mine.1, open: Some(open) };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        let mut share = Share {
+            from: room.me,
+            seq: room.seq,
+            net: mine.0,
+            trades: mine.1,
+            open: Some(open),
+            tested: Some(tested),
+            risk: Some(risk),
+        };
         if entered || link.is_news(&share) {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_millis() as u64);
             // Later than the last one, even with the clock set back.
             room.seq = now.max(room.seq + 1);
             share.seq = room.seq;
             link.say(share);
+        }
+        let me = room.me;
+        if self.told_book != Some(print) {
+            self.told_book = Some(print);
+            // Newer than the last told, even with the clock set back.
+            room.seq = now.max(room.seq + 1);
+            let seq = room.seq;
+            let trades: Vec<&TradeRecord> = self.journal.trades_on(&account).collect();
+            link.tell_book(book::pages(me, seq, &trades));
+        }
+        let room = &mut self.journal.rooms[index];
+        let heard = link.books_heard();
+        let mut filed = false;
+        if self.filed_books != heard {
+            self.filed_books = heard;
+            for (from, trades) in link.books() {
+                filed |= room.file_book(from, trades);
+            }
         }
         let (before, known) = (room.friends_net(), !room.friends.is_empty());
         let mut changed = false;
@@ -798,9 +851,11 @@ impl BacktestState {
             }
         }
         let mut said = Vec::new();
-        if changed {
-            let made = room.friends_net() - before;
+        let made = room.friends_net() - before;
+        if changed || filed {
             self.journal.save();
+        }
+        if changed {
             said.push(if known {
                 format!("Your friend: {}", ui::widgets::money_text(made, true))
             } else {
@@ -880,6 +935,7 @@ impl BacktestState {
             return;
         };
         self.moment_ms = Some(moment_ms);
+        self.note_reached(run_id);
         if std::mem::take(&mut self.fresh) {
             self.ignored = observed
                 .iter()
@@ -1230,6 +1286,18 @@ impl BacktestState {
     pub fn save_settings(&mut self) {
         self.journal.save();
     }
+}
+
+/// Differs when any of `trades` does in what a friend is told of it. Cheap: it is asked every frame.
+fn fingerprint<'a>(trades: impl Iterator<Item = &'a TradeRecord>) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    for trade in trades {
+        (trade.uid, trade.entry_ms, trade.exit_ms, trade.r.to_bits(), trade.checked.len()).hash(&mut hasher);
+        (trade.stop.to_bits(), trade.target.to_bits(), trade.partials.len()).hash(&mut hasher);
+        trade.checklist.map(|mark| (mark.done, mark.of)).hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 /// A filed trade as a challenge sees it.
@@ -1911,7 +1979,7 @@ mod tests {
             (share.net, share.trades, share.open.unwrap().len())
         };
         assert_eq!(said(&state), (0.0, 0, 0));
-        let friend = |seq: u64, net: f64| Share { from: 5, seq, net, trades: 1, open: None };
+        let friend = |seq: u64, net: f64| Share { from: 5, seq, net, trades: 1, ..Share::default() };
         state.link.as_ref().unwrap().hear(&friend(1, 0.0));
         assert!(state.meet(wake).unwrap().contains("in the room"));
         state.link.as_ref().unwrap().hear(&friend(2, 1_000.0));
@@ -1956,6 +2024,41 @@ mod tests {
         assert_eq!((state.account().start, state.account().balance), (10_000.0, 11_220.0));
     }
 
+    /// Each reads the other's trades, whole, and what a friend sent stays when they are gone. The
+    /// statistics know the history played, not only where the trades are.
+    #[test]
+    fn friends_read_each_others_trades() {
+        let bars = winning();
+        let wake = || Notify::new(|| {});
+        let code = Code::new(10_000.0);
+        let mut state = BacktestState::with_journal(Journal::default());
+        state.follow(Some(("GOLD_PRO", 0)));
+        state.choose(Choice::Room(code.clone()));
+        state.meet(wake);
+        play(&mut state, 0, Vec::new(), &bars);
+        play(&mut state, 0, vec![seen(0)], &bars);
+        play(&mut state, 180, vec![seen(180)], &bars);
+        state.meet(wake);
+        let link = state.link.as_ref().unwrap();
+        let told = link.told_book();
+        assert_eq!((told.len(), told[0].book.len(), told[0].book[0].symbol.as_str()), (1, 1, "GOLD_PRO"));
+        assert_eq!(state.journal.runs[0].end_ms, Some(240));
+
+        let theirs = book::tests::trade(77, -1.0);
+        link.hear(&Share { from: 5, seq: 1, net: -500.0, trades: 1, ..Share::default() });
+        state.meet(wake);
+        assert_eq!(state.journal.rooms[0].book(5), None, "not told yet");
+        state.link.as_ref().unwrap().hear(&book::pages(5, 2, &[&theirs])[0]);
+        state.meet(wake);
+        let got = state.journal.rooms[0].book(5).unwrap();
+        assert_eq!((got.len(), got[0].uid, got[0].r), (1, 77, -1.0));
+        assert_eq!(state.journal.trades.len(), 1, "never among mine");
+        state.follow(None);
+        state.meet(wake);
+        assert!(state.link.is_none());
+        assert_eq!(state.journal.rooms[0].book(5).unwrap().len(), 1);
+    }
+
     /// Two backtests in one room, over the real relays: each sees the other's trade while it is open,
     /// the way it moves, and the balance once it closes.
     #[test]
@@ -1998,6 +2101,16 @@ mod tests {
             mac.friends_open() == Some(Some(vec![])) && mac.account().balance > 10_000.0
         });
         println!("{said:?} {}", mac.account().balance);
+        let started = std::time::Instant::now();
+        while mac.journal.rooms[0].books.first().is_none_or(|book| book.trades.is_empty()) {
+            assert!(started.elapsed().as_secs() < 40, "their trades did not come");
+            mac.meet(wake);
+            windows.meet(wake);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        println!("their statistics: {:?}", started.elapsed());
+        assert_eq!(mac.journal.rooms[0].books[0].trades[0].uid, windows.journal.trades[0].uid);
+        assert_eq!(windows.journal.rooms[0].books[0].trades.len(), 0, "I took none, and that is told too");
         assert!(said.iter().any(|line| line.contains("Your friend went long on GOLD, risking $100")));
     }
 }

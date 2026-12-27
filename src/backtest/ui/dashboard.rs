@@ -9,15 +9,17 @@
 use degenview_market_core::market::custom;
 use super::widgets::{self, Bar, Column};
 use crate::backtest::insights;
-use crate::backtest::journal::{Journal, TradeRecord};
+use crate::backtest::journal::{Journal, Room, TradeRecord};
 use crate::backtest::session::{self, Session, WEEKDAYS};
 use crate::backtest::stats::{self, Summary};
 use crate::backtest::trade::ExitKind;
 use crate::backtest::BacktestState;
 use crate::model::forecast::position::Side;
+use crate::service::shared_balance::room::Share;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
+use std::collections::HashSet;
 use eframe::egui::{self, Align2, Color32, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 const HEADER: f32 = 54.0;
@@ -71,6 +73,8 @@ pub struct DashboardState {
     trade: Option<u64>,
     /// The month the calendar shows (its first day); `None` for the last trade's.
     month: Option<jiff::civil::Date>,
+    /// Whose trades are shown: `None` for mine, else a friend's in a room.
+    pub friend: Option<(String, u64)>,
     /// A trade to be drawn on a chart, for the workspace to take one there.
     pub go_to: Option<Box<TradeRecord>>,
 }
@@ -94,15 +98,21 @@ impl DashboardState {
 /// The page, on all the room the charts leave it.
 pub fn show(ui: &mut Ui, state: &mut BacktestState) {
     state.journal.refresh();
+    // A room gone from the journal takes its friends with it.
+    if state.dashboard.friend.is_some() && friend_shown(state).is_none() {
+        state.dashboard.friend = None;
+    }
     let owned: Vec<TradeRecord> = selected(state).into_iter().cloned().collect();
     let trades: Vec<&TradeRecord> = owned.iter().collect();
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     header(ui, state, &trades);
-    let risk = state.journal.settings.risk_percent;
-    let balance = match state.dashboard.run {
-        Some(run) => state.journal.start_of(run),
-        None => state.journal.settings.balance,
+    let mine = state.journal.settings.risk_percent;
+    let (risk, balance) = match (friend_shown(state), state.dashboard.run) {
+        (Some((room, share)), _) => (share.risk.unwrap_or(mine), room.start()),
+        (None, Some(run)) => (mine, state.journal.start_of(run)),
+        (None, None) => (mine, state.journal.settings.balance),
     };
+    let tested = tested(state);
     egui::ScrollArea::vertical()
         .id_salt("backtest_dashboard_body")
         .auto_shrink([false, false])
@@ -116,12 +126,13 @@ pub fn show(ui: &mut Ui, state: &mut BacktestState) {
                 ui.vertical(|ui| {
                     ui.set_width(width);
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    whose(ui, state, tested, width);
                     if trades.is_empty() {
                         empty(ui, state);
                         return;
                     }
                     match state.dashboard.tab {
-                        Tab::Summary => summary_page(ui, state, &trades, risk, balance, width),
+                        Tab::Summary => summary_page(ui, state, &trades, tested, risk, balance, width),
                         Tab::Trades => trade_list(ui, state, &trades, width),
                         Tab::Calendar => {
                             calendar(ui, &mut state.dashboard.month, &trades, risk, balance, width);
@@ -142,13 +153,138 @@ pub fn show(ui: &mut Ui, state: &mut BacktestState) {
     }
 }
 
-fn selected(state: &BacktestState) -> Vec<&TradeRecord> {
+/// The friend whose trades are shown, and the room they share with me.
+fn friend_shown(state: &BacktestState) -> Option<(&Room, &Share)> {
+    let (code, from) = state.dashboard.friend.as_ref()?;
+    let room = state.journal.room(code)?;
+    Some((room, room.friends.iter().find(|friend| friend.from == *from)?))
+}
+
+/// Everyone a statistic can be read of, with what to call them: the room being played first, then
+/// the others, newest first.
+fn friends(state: &BacktestState) -> Vec<(String, (String, u64))> {
+    let now = state.room_now().map(|(room, _, _)| room.code.as_str());
+    let mut rooms: Vec<&Room> = state.journal.rooms.iter().rev().filter(|room| !room.friends.is_empty()).collect();
+    rooms.sort_by_key(|room| Some(room.code.as_str()) != now);
+    let several = rooms.len() > 1;
+    let mut out = Vec::new();
+    for room in rooms {
+        for (index, friend) in room.friends.iter().enumerate() {
+            let mut name = "Friend".to_owned();
+            if room.friends.len() > 1 {
+                name = format!("{name} {}", index + 1);
+            }
+            if several {
+                name = format!("{name} · room {}", room.code.split('-').next().unwrap_or_default());
+            }
+            out.push((name, (room.code.clone(), friend.from)));
+        }
+    }
+    out
+}
+
+/// The history played in what is shown, whatever the side or the session picked.
+fn tested(state: &BacktestState) -> Option<stats::Tested> {
     let filter = &state.dashboard;
-    let mut trades: Vec<&TradeRecord> = state
+    if let Some((room, share)) = friend_shown(state) {
+        // An app that does not say how far it got: from the first trade to the last.
+        let spans = share.tested.clone().unwrap_or_else(|| {
+            let trades = room.book(share.from).unwrap_or_default();
+            let start = trades.iter().map(|trade| trade.entry_ms).min();
+            start.zip(trades.iter().map(|trade| trade.exit_ms).max()).into_iter().collect()
+        });
+        return stats::tested(spans);
+    }
+    let with_trades: HashSet<u64> = state
         .journal
         .trades
         .iter()
-        .filter(|trade| filter.run.is_none_or(|run| trade.run_id == run))
+        .filter(|trade| filter.symbol.as_ref().is_none_or(|symbol| *symbol == trade.symbol))
+        .map(|trade| trade.run_id)
+        .collect();
+    stats::tested(state.journal.played(|run| match filter.run {
+        Some(only) => run.id == only,
+        None => with_trades.contains(&run.id),
+    }))
+}
+
+fn day_text(ms: i64) -> String {
+    session::local_date(ms).map_or_else(String::new, |date| {
+        format!("{} {} {}", date.day(), &MONTHS[(date.month() - 1) as usize][..3], date.year())
+    })
+}
+
+fn weeks_text(weeks: f64) -> String {
+    if weeks < 1.0 {
+        let days = (weeks * 7.0).ceil().max(1.0);
+        return if days == 1.0 { "1 day".to_owned() } else { format!("{days:.0} days") };
+    }
+    format!("{weeks:.1} weeks")
+}
+
+/// Over every tab: mine or a friend's, once there is a friend, and the history that was played.
+fn whose(ui: &mut Ui, state: &mut BacktestState, tested: Option<stats::Tested>, width: f32) {
+    let friends = friends(state);
+    if friends.is_empty() && tested.is_none() {
+        return;
+    }
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
+    let mut left = rect.left();
+    if !friends.is_empty() {
+        let mut row = ui.new_child(
+            egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        row.spacing_mut().item_spacing.x = 10.0;
+        let shown = state.dashboard.friend.as_ref().and_then(|friend| friends.iter().position(|(_, id)| id == friend));
+        let mut pick = None;
+        if friends.len() <= 3 {
+            let mut labels = vec!["My trades"];
+            labels.extend(friends.iter().map(|(name, _)| name.as_str()));
+            pick = widgets::segmented(&mut row, &labels, shown.map_or(0, |index| index + 1), 0.0);
+        } else {
+            let mut labels = vec!["My trades".to_owned()];
+            labels.extend(friends.iter().map(|(name, _)| name.clone()));
+            pick = kit::menu_picker(&mut row, 220.0, &labels, shown.map_or(0, |index| index + 1), true).or(pick);
+        }
+        if let Some(index) = pick {
+            let filter = &mut state.dashboard;
+            filter.friend = index.checked_sub(1).map(|index| friends[index].1.clone());
+            // Theirs may be on other pairs and other days.
+            (filter.side, filter.symbol, filter.session) = (0, None, None);
+            (filter.trade, filter.month, filter.notice) = (None, None, None);
+        }
+        left = row.min_rect().right() + 20.0;
+    }
+    if let Some(tested) = tested {
+        let mut text = format!(
+            "Backtested {} – {} · {}",
+            day_text(tested.start_ms),
+            day_text(tested.end_ms),
+            weeks_text(tested.weeks)
+        );
+        if tested.parts > 1 {
+            text.push_str(&format!(" in {} periods", tested.parts));
+        }
+        widgets::paint_text_within(ui, pos2(left, rect.center().y), Align2::LEFT_CENTER, &text, size::BODY, REGULAR, theme::text_secondary(), rect.right() - left);
+    }
+    ui.add_space(24.0);
+}
+
+/// The trades shown: mine, or the friend's as far as their app has told them.
+fn source(state: &BacktestState) -> &[TradeRecord] {
+    match friend_shown(state) {
+        Some((room, share)) => room.book(share.from).unwrap_or_default(),
+        None => &state.journal.trades,
+    }
+}
+
+fn selected(state: &BacktestState) -> Vec<&TradeRecord> {
+    let filter = &state.dashboard;
+    // A backtest is picked among mine only.
+    let run = filter.run.filter(|_| filter.friend.is_none());
+    let mut trades: Vec<&TradeRecord> = source(state)
+        .iter()
+        .filter(|trade| run.is_none_or(|run| trade.run_id == run))
         .filter(|trade| match filter.side {
             1 => trade.side == Side::Long,
             2 => trade.side == Side::Short,
@@ -176,10 +312,12 @@ fn header(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
     if widgets::ink_button(&mut right, "Back to the chart", true).on_hover_text("Esc").clicked() {
         state.dashboard.open = false;
     }
-    if !state.journal.trades.is_empty() {
+    if !source(state).is_empty() {
         more_menu(&mut right, state, trades);
         filter_button(&mut right, state);
-        run_picker(&mut right, state);
+        if state.dashboard.friend.is_none() {
+            run_picker(&mut right, state);
+        }
     }
     let mut left = inside.left();
     // A narrow window drops the title: the tabs say what the page is.
@@ -256,7 +394,7 @@ fn filter_button(ui: &mut Ui, state: &mut BacktestState) {
     let label = if on == 0 { "Filters".to_owned() } else { format!("Filters ({on})") };
     let button = widgets::line_button(ui, Some(Icon::Sliders), &label, true);
     let mut symbols: Vec<String> = Vec::new();
-    for trade in &state.journal.trades {
+    for trade in source(state) {
         if !symbols.contains(&trade.symbol) {
             symbols.push(trade.symbol.clone());
         }
@@ -304,12 +442,18 @@ fn filter_button(ui: &mut Ui, state: &mut BacktestState) {
 }
 
 fn more_menu(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
-    let button = widgets::line_button(ui, None, "…", true).on_hover_text("Export, checklist, reset");
+    // A friend's trades are theirs to change.
+    let mine = state.dashboard.friend.is_none();
+    let button = widgets::line_button(ui, None, "…", true)
+        .on_hover_text(if mine { "Export, checklist, reset" } else { "Export" });
     let rows = ["Export CSV to Downloads", "Edit the checklist", "Reset history…"];
-    kit::fitted_menu(ui, &button, egui::RectAlign::BOTTOM_END, &rows, |ui| {
+    kit::fitted_menu(ui, &button, egui::RectAlign::BOTTOM_END, if mine { &rows[..] } else { &rows[..1] }, |ui| {
         if kit::menu_item(ui, Icon::Download, rows[0], !trades.is_empty(), false) {
             state.dashboard.notice = Some(export(trades));
             ui.close();
+        }
+        if !mine {
+            return;
         }
         if kit::menu_item(ui, Icon::List, rows[1], true, false) {
             state.editing_strategy = true;
@@ -366,26 +510,32 @@ fn confirm_reset(ctx: &egui::Context, state: &mut BacktestState) {
 }
 
 fn empty(ui: &mut Ui, state: &BacktestState) {
-    let filtered = !state.journal.trades.is_empty();
+    let filtered = !source(state).is_empty();
+    // A friend who closed trades this computer has not got: said, not shown as none.
+    let missing = friend_shown(state).filter(|(room, share)| share.trades > 0 && room.book(share.from).is_none_or(<[_]>::is_empty));
+    let (title, note) = match (filtered, state.dashboard.friend.is_some()) {
+        (true, _) => ("No trades with these filters", "Change the backtest or the filters above."),
+        (false, true) if missing.is_some() => (
+            "Your friend's trades are not here yet",
+            "They arrive while you are both in the room, once your friend has the latest Ombra.",
+        ),
+        (false, true) => ("Your friend has closed no trades yet", "Every trade they close in this room ends up here."),
+        (false, false) => (
+            "No closed trades yet",
+            "Start the replay and draw a Long or Short position: every trade that hits TP, SL or break-even ends up here.",
+        ),
+    };
     ui.add_space(40.0);
     ui.vertical_centered(|ui| {
         ui.label(kit::text(
-            if filtered {
-                "No trades with these filters"
-            } else {
-                "No closed trades yet"
-            },
+            title,
             size::BODY,
             MEDIUM,
             theme::text_primary(),
         ));
         ui.add_space(6.0);
         ui.label(kit::text(
-            if filtered {
-                "Change the backtest or the filters above."
-            } else {
-                "Start the replay and draw a Long or Short position: every trade that hits TP, SL or break-even ends up here."
-            },
+            note,
             size::CALLOUT,
             REGULAR,
             theme::text_secondary(),
@@ -395,19 +545,32 @@ fn empty(ui: &mut Ui, state: &BacktestState) {
 
 // MARK: Summary
 
-fn summary_page(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], risk: f64, balance: f64, width: f32) {
+fn summary_page(
+    ui: &mut Ui,
+    state: &mut BacktestState,
+    trades: &[&TradeRecord],
+    tested: Option<stats::Tested>,
+    risk: f64,
+    balance: f64,
+    width: f32,
+) {
     if let Some(notice) = &state.dashboard.notice {
         ui.label(kit::text(notice, size::CALLOUT, REGULAR, theme::text_secondary()));
         ui.add_space(16.0);
     }
     let summary = stats::summary(trades, risk);
-    figures(ui, &summary, risk, balance, width);
+    figures(ui, &summary, tested, risk, balance, width);
     ui.add_space(SECTION);
     widgets::equity_chart(ui, vec2(width, 280.0), &stats::equity_curve(trades));
     ui.add_space(SECTION);
     rule(ui, width);
     ui.add_space(26.0);
 
+    let caption = if state.dashboard.friend.is_some() {
+        "The most important advice for your friend"
+    } else {
+        "The most important advice"
+    };
     let advice = state.dashboard.coach.get(trades, risk).to_vec();
     let checklist = stats::by_checklist(trades, risk);
     let narrow = width < 980.0;
@@ -420,7 +583,7 @@ fn summary_page(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord],
         [part * 1.25, part, part]
     };
     let mut advise = |ui: &mut Ui, width: f32| {
-        first_advice(ui, &advice, &checklist, &mut state.dashboard.more_advice, width);
+        first_advice(ui, caption, &advice, &checklist, &mut state.dashboard.more_advice, width);
     };
     if narrow {
         advise(ui, width);
@@ -503,13 +666,13 @@ fn fold(ui: &mut Ui, open: bool, title: &str, note: &str) -> bool {
     response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-/// The result, large, and the four figures that explain it.
-fn figures(ui: &mut Ui, summary: &Summary, risk: f64, balance: f64, width: f32) {
+/// The result, large, and the five figures that explain it.
+fn figures(ui: &mut Ui, summary: &Summary, tested: Option<stats::Tested>, risk: f64, balance: f64, width: f32) {
     let known = |value: Option<f64>| value.map_or("—".to_owned(), widgets::r_text);
     let size_of = |value: Option<f64>| {
         value.map_or("—".to_owned(), |r| stats::typeset(format!("{:.2}R", r.abs())))
     };
-    let items: [(&str, String, String); 4] = [
+    let items: [(&str, String, String); 5] = [
         (
             "Win rate",
             widgets::percent_text(summary.win_rate),
@@ -521,6 +684,11 @@ fn figures(ui: &mut Ui, summary: &Summary, risk: f64, balance: f64, width: f32) 
             "Average per trade",
             known(summary.expectancy),
             format!("win {}, lose {}", size_of(summary.avg_win), size_of(summary.avg_loss)),
+        ),
+        (
+            "Trades per week",
+            tested.map_or("—".to_owned(), |tested| format!("{:.1}", tested.per_week(summary.trades as f64))),
+            tested.map_or_else(String::new, |tested| format!("{} a week", widgets::r_text(tested.per_week(summary.net_r)))),
         ),
     ];
     let small = |ui: &Ui, x: f32, y: f32, align: Align2, text: &str| {
@@ -540,7 +708,7 @@ fn figures(ui: &mut Ui, summary: &Summary, risk: f64, balance: f64, width: f32) 
         small(ui, rect.left(), rect.bottom(), Align2::LEFT_BOTTOM, &note);
         response.on_hover_text(format!("Simulated account of {}", widgets::money_text(balance, false)));
     };
-    let four = |ui: &mut Ui, width: f32| {
+    let others = |ui: &mut Ui, width: f32| {
         let (rect, _) = ui.allocate_exact_size(vec2(width, 92.0), Sense::hover());
         let cell = width / items.len() as f32;
         for (index, (title, value, note)) in items.iter().enumerate() {
@@ -553,12 +721,12 @@ fn figures(ui: &mut Ui, summary: &Summary, risk: f64, balance: f64, width: f32) 
     if width < 980.0 {
         result(ui, width);
         ui.add_space(8.0);
-        four(ui, width);
+        others(ui, width);
     } else {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            result(ui, width * 0.3);
-            four(ui, width * 0.7);
+            result(ui, width * 0.26);
+            others(ui, width * 0.74);
         });
     }
 }
@@ -567,12 +735,13 @@ fn figures(ui: &mut Ui, summary: &Summary, risk: f64, balance: f64, width: f32) 
 /// unfold under it.
 fn first_advice(
     ui: &mut Ui,
+    caption: &str,
     advice: &[insights::Insight],
     checklist: &[stats::Group<stats::Checklist>],
     more: &mut bool,
     width: f32,
 ) {
-    ui.label(kit::text("The most important advice", size::CALLOUT, REGULAR, theme::text_secondary()));
+    ui.label(kit::text(caption, size::CALLOUT, REGULAR, theme::text_secondary()));
     ui.add_space(6.0);
     let Some(first) = advice.first() else {
         ui.label(kit::text("Nothing to report for now.", size::BODY, REGULAR, theme::text_primary()));
@@ -1014,7 +1183,8 @@ fn trade_details(ui: &mut Ui, state: &mut BacktestState, trade: &TradeRecord, wi
         {
             Journal::open_screenshot(name);
         }
-        remove = widgets::line_button(ui, Some(Icon::Trash), "Remove from backtest", true).clicked();
+        remove = state.dashboard.friend.is_none()
+            && widgets::line_button(ui, Some(Icon::Trash), "Remove from backtest", true).clicked();
     });
     ui.add_space(16.0);
     remove

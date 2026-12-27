@@ -1066,5 +1066,36 @@ fn live_import_of_this_computer() {
         let summary = apply::commit(&order, &targets);
         println!("WRITTEN layouts {} drawings {} watchlists {} scripts {} failures {:?}",
             summary.layouts.len(), summary.drawings, summary.watchlists.len(), summary.scripts.len(), summary.failures);
+        assert!(summary.failures.is_empty());
+        // Read back from the stores: every drawing counted is there, its first point at the time and
+        // price TradingView has.
+        let store = degenview_market_core::lock::lock(&targets.store);
+        let mut stored: Vec<crate::model::Drawing> = (store.saved_views().iter())
+            .flat_map(|view| &view.charts)
+            .flat_map(|chart| chart.drawings.all().cloned())
+            .collect();
+        stored.extend(store.synced_drawings().unwrap().into_iter().map(|row| row.drawing));
+        assert_eq!(stored.len(), summary.drawings);
+        let anchors: std::collections::HashSet<(i64, u64)> = (stored.iter())
+            .flat_map(|drawing| drawing.anchors().to_vec())
+            .map(|anchor| (anchor.time_ms, anchor.price.to_bits()))
+            .collect();
+        let raw: Vec<_> = (order.library.layouts.iter().flat_map(|layout| &layout.drawings))
+            .filter(|raw| raw.is_priced() && order.mappings.market(&raw.symbol).is_some())
+            .filter_map(|raw| Some((raw, raw.points.first()?)))
+            .collect();
+        let mut elsewhere = std::collections::BTreeMap::<&str, usize>::new();
+        for (raw, point) in &raw {
+            if !anchors.contains(&(point.time_ms(), point.price.to_bits())) {
+                *elsewhere.entry(raw.tool.as_str()).or_default() += 1;
+            }
+        }
+        println!("READ BACK {} drawings, {} compared, first point elsewhere: {elsewhere:?}", stored.len(), raw.len());
+        drop(store);
+        let scripts = (targets.scripts)().unwrap().all_scripts().unwrap();
+        for script in &scripts {
+            println!("SCRIPT {} lines {} {:?}", script.name, script.source.lines().count(),
+                script.compile_record.as_ref().map(|record| record.status));
+        }
     }
 }
