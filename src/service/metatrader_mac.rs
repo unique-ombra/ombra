@@ -8,12 +8,21 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub const APP: &str = "/Applications/MetaTrader 5.app";
-const WINE: &str = "/Applications/MetaTrader 5.app/Contents/SharedSupport/wine/bin/wine";
+const WINE: &str = "/Applications/MetaTrader 5.app/Contents/SharedSupport/wine";
+/// Its program: the second name is that of the older app, which is still the one to download.
+const PROGRAMS: [&str; 2] = ["bin/wine", "bin/wine64"];
 const PREFIX: &str = "Library/Application Support/net.metaquotes.wine.metatrader5";
 const TERMINAL: &str = "terminal64.exe";
 
 pub fn is_installed() -> bool {
-    Path::new(WINE).is_file()
+    program_in(Path::new(WINE)).is_some()
+}
+
+fn program_in(wine: &Path) -> Option<PathBuf> {
+    PROGRAMS
+        .iter()
+        .map(|program| wine.join(program))
+        .find(|program| program.is_file())
 }
 
 /// The folder the official app keeps its Windows disk in.
@@ -50,7 +59,9 @@ pub fn has_own_programs() -> bool {
 
 /// A program run in the official app's Wine, on its disk.
 pub fn wine() -> Command {
-    let mut command = Command::new(WINE);
+    let wine = Path::new(WINE);
+    let program = program_in(wine).unwrap_or_else(|| wine.join(PROGRAMS[0]));
+    let mut command = Command::new(program);
     if let Some(prefix) = prefix() {
         command.env("WINEPREFIX", prefix);
     }
@@ -58,6 +69,11 @@ pub fn wine() -> Command {
         .env("WINEDEBUG", "-all")
         // As the official app does: nothing asks to install Mono.
         .env("WINEDLLOVERRIDES", "mscoree=")
+        // The fonts and the encryption it comes with.
+        .env(
+            "DYLD_FALLBACK_LIBRARY_PATH",
+            format!("{WINE}/lib/external:/usr/local/lib:/usr/lib"),
+        )
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -73,9 +89,15 @@ pub fn running() -> Option<String> {
         .stderr(Stdio::null())
         .output()
         .ok()?;
-    said.status
-        .success()
-        .then(|| running_in(&String::from_utf8_lossy(&said.stdout), &programs()))
+    said.status.success().then(|| {
+        let found = running_in(&String::from_utf8_lossy(&said.stdout), &programs());
+        // Not every Wine names its programs there: its window tells that one is open.
+        if found.is_empty() && has_window() {
+            "?\n".to_owned()
+        } else {
+            found
+        }
+    })
 }
 
 fn running_in(processes: &str, programs: &Path) -> String {
@@ -174,21 +196,30 @@ pub fn hide_soon() {
         });
 }
 
-/// Whether the terminal was hidden already; it is asked to hide when not. None when it is not open.
-fn hide() -> Option<bool> {
+/// The program with a Dock icon that runs in the official app's Wine.
+fn shown() -> Option<objc2::rc::Retained<objc2_app_kit::NSRunningApplication>> {
     use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
 
+    NSWorkspace::sharedWorkspace()
+        .runningApplications()
+        .iter()
+        .find(|app| {
+            app.activationPolicy() == NSApplicationActivationPolicy::Regular
+                && app
+                    .executableURL()
+                    .and_then(|url| url.path())
+                    .is_some_and(|path| path.to_string().contains("/MetaTrader 5.app/"))
+        })
+}
+
+fn has_window() -> bool {
+    objc2::rc::autoreleasepool(|_| shown().is_some())
+}
+
+/// Whether the terminal was hidden already; it is asked to hide when not. None when it is not open.
+fn hide() -> Option<bool> {
     objc2::rc::autoreleasepool(|_| {
-        let app = NSWorkspace::sharedWorkspace()
-            .runningApplications()
-            .iter()
-            .find(|app| {
-                app.activationPolicy() == NSApplicationActivationPolicy::Regular
-                    && app
-                        .executableURL()
-                        .and_then(|url| url.path())
-                        .is_some_and(|path| path.to_string().contains("/MetaTrader 5.app/"))
-            })?;
+        let app = shown()?;
         let was_hidden = app.isHidden();
         if !was_hidden {
             app.hide();
@@ -217,6 +248,19 @@ mod tests {
                 "?",
             ]
         );
+    }
+
+    #[test]
+    fn both_versions_of_the_official_app_are_known() {
+        for name in ["wine", "wine64"] {
+            let root = std::env::temp_dir().join(format!("ombra-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(root.join("bin")).unwrap();
+            assert_eq!(program_in(&root), None);
+            let program = root.join("bin").join(name);
+            std::fs::write(&program, "").unwrap();
+            assert_eq!(program_in(&root), Some(program));
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[test]

@@ -1,5 +1,14 @@
 [
   {
+    "number": 202612302312,
+    "version": "2026.12.30-3",
+    "date": "2026-12-30",
+    "new": [],
+    "fixed": [
+      "Mac: alla prima installazione Ombra non riconosceva MetaTrader 5 appena installato e diceva che non si era avviato. Ora riconosce sia la versione vecchia sia quella nuova di MetaTrader."
+    ]
+  },
+  {
     "number": 202612302236,
     "version": "2026.12.30-2",
     "date": "2026-12-30",

@@ -280,7 +280,10 @@ impl Desktop {
         if let Err(error) = &done {
             note(&format!("the app was not put in Applications: {error}"));
         }
-        Ok(done.is_ok() && mac::is_installed())
+        if done.is_ok() && !mac::is_installed() {
+            note("the app in Applications has no Wine this app knows");
+        }
+        Ok(mac::is_installed())
     }
 
     fn install_package(&self, package: &Path) -> Result<(), Stop> {
@@ -304,10 +307,11 @@ impl Desktop {
         let done = self.wait_for(child, &|| {})?;
         let errors = std::fs::read_to_string(&said).unwrap_or_default();
         let _ = std::fs::remove_file(&said);
-        if done && mac::is_installed() {
+        // Its last step only opens a web page: that one may fail.
+        if mac::is_installed() {
             return Ok(());
         }
-        note(&format!("package not installed: {}", errors.trim()));
+        note(&format!("package not installed (ended well: {done}): {}", errors.trim()));
         Err(if errors.contains("-128") {
             Reason::PermissionRefused.into()
         } else {
@@ -374,7 +378,10 @@ impl Desktop {
         }
         if found? != Some(true) {
             let _ = child.kill();
-            note("the broker's terminal was not installed: the usual one is tried");
+            note(&format!(
+                "the broker's terminal was not installed (ended: {}): the usual one is tried",
+                ended.is_some()
+            ));
             self.note_ours(&mac::usual_terminal());
             return Ok(());
         }
