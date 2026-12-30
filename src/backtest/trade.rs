@@ -80,6 +80,15 @@ pub struct PartialFill {
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct Stretch(pub i64, pub f32, pub f32);
 
+/// The stop moved by hand while the trade was open: when, where it went and where the price stood,
+/// in R. It tells how early the person goes to break-even ([`super::manage`]).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct StopMove {
+    pub at_ms: i64,
+    pub stop_r: f64,
+    pub price_r: f64,
+}
+
 /// What the trade did up to the replay's position.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Evaluation {
@@ -102,6 +111,10 @@ pub struct Evaluation {
     pub partials: Vec<PartialFill>,
     /// Hour by hour while it was open.
     pub path: Vec<Stretch>,
+    /// The stop's moves by hand, oldest first.
+    pub stop_moves: Vec<StopMove>,
+    /// Where the stop stood on the last bar played, in price.
+    stop_now: f64,
     /// One R in price: entry to stop as drawn when it filled. A gap that fills it elsewhere does
     /// not change it, since the size was chosen on the levels drawn.
     risk: f64,
@@ -123,6 +136,8 @@ impl Evaluation {
             last_close: levels.entry,
             partials: Vec::new(),
             path: Vec::new(),
+            stop_moves: Vec::new(),
+            stop_now: levels.stop,
             risk: (levels.entry - levels.stop).abs(),
         }
     }
@@ -318,10 +333,20 @@ pub fn play(
             evaluation.fill_end_ms = bar.close_time.saturating_add(1);
             evaluation.fill_price = if gapped { bar.open } else { levels.entry };
             evaluation.initial_stop = levels.stop;
+            evaluation.stop_now = levels.stop;
             evaluation.risk = (levels.entry - levels.stop).abs();
         }
         let risk = evaluation.risk;
         let fill = evaluation.fill_price;
+        if risk > 0.0 && (levels.stop - evaluation.stop_now).abs() > risk * 0.01 {
+            let of = |price: f64| (price - fill) * sign / risk;
+            evaluation.stop_moves.push(StopMove {
+                at_ms: bar.open_time,
+                stop_r: of(levels.stop),
+                price_r: of(before.unwrap_or(bar.open)),
+            });
+            evaluation.stop_now = levels.stop;
+        }
         let at_entry = is_at_entry(levels.stop, fill, risk);
         let stop = if at_entry { fill } else { levels.stop };
         evaluation.at_break_even = at_entry;
@@ -545,6 +570,27 @@ mod tests {
         ];
         let evaluation = run(&bars, ManualActions::default());
         assert_eq!(evaluation.r(Side::Long), Some(-1.0));
+    }
+
+    /// A stop dragged to the entry with the price at +1R is kept with where the price stood; one that
+    /// never moved leaves nothing.
+    #[test]
+    fn a_stop_moved_by_hand_is_noted_with_where_the_price_was() {
+        let bars = [
+            bar(0, 104.0, 104.0, 103.0, 103.0),
+            bar(1, 103.0, 103.0, 99.5, 101.0),
+            bar(2, 101.0, 105.5, 101.0, 105.0),
+            bar(3, 105.0, 107.0, 104.0, 106.0),
+        ];
+        let play = |changes: &[(i64, Levels)]| {
+            evaluate(Side::Long, changes, &bars, i64::MAX, &ManualActions::default()).stop_moves
+        };
+        assert_eq!(play(&[(0, LONG)]), []);
+        let moved = Levels { stop: 100.0, ..LONG };
+        assert_eq!(play(&[(0, LONG), (179, moved)]), [StopMove { at_ms: 180, stop_r: 0.0, price_r: 1.0 }]);
+        // Moved before the entry filled, it is the trade's own stop.
+        let nearer = Levels { stop: 97.0, ..LONG };
+        assert_eq!(play(&[(0, LONG), (30, nearer)]), []);
     }
 
     /// The stop dragged to the entry after the last bar shown says "BE" at once, before the next

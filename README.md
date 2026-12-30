@@ -12,7 +12,7 @@ Serve Windows 10 o 11 a 64 bit. Non serve un account GitHub.
 
 ## [⬇ Scarica Ombra per Mac](https://github.com/unique-ombra/ombra/releases/latest/download/Ombra.dmg)
 
-Serve un Mac con chip Apple (M1 o successivo) e macOS 14 o successivo.
+Serve macOS 14 o successivo. Va bene sia sui Mac con chip Apple (M1 o successivo) sia su quelli Intel.
 
 1. Apri `Ombra.dmg` e trascina **Ombra** sulla cartella **Applicazioni**.
 2. Apri Ombra. Il Mac dice che non può verificarla, perché non ha una firma a pagamento: premi **Fine**.

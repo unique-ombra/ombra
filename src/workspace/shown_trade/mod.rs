@@ -6,6 +6,7 @@ use super::ChartWorkspace;
 use crate::backtest::journal::{Outcome, TradeRecord};
 use crate::backtest::session;
 use crate::backtest::trade::ExitKind;
+use crate::backtest::ui::revise::{self, Act};
 use crate::backtest::ui::widgets;
 use crate::model::drawings::template::style_for;
 use crate::model::forecast::position::Side;
@@ -18,6 +19,7 @@ use degenview_market_core::lock::lock;
 use degenview_market_core::market::custom;
 use degenview_market_core::{DataSource, Timeframe};
 use eframe::egui;
+use std::sync::Arc;
 
 pub(super) struct ShownTrade {
     chart_id: u64,
@@ -27,6 +29,15 @@ pub(super) struct ShownTrade {
     placed: Option<Timeframe>,
     /// The backtest it was asked in: another one puts it away.
     run: Option<u64>,
+    /// The trades it is one of, when they are looked at again one after the other.
+    through: Option<Through>,
+}
+
+struct Through {
+    trades: Arc<[TradeRecord]>,
+    at: usize,
+    /// The others on the same market.
+    beside: Arc<[TradeView]>,
 }
 
 impl ShownTrade {
@@ -38,8 +49,13 @@ impl ShownTrade {
     /// Whether `drawing` is the position the trade was played on: the trade is drawn in its place.
     fn is_of(&self, drawing: &Drawing) -> bool {
         let same = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(1.0);
-        matches!(drawing.geometry(), Some(Geometry::Position { side, entry, .. })
-            if *side == self.trade.side && same(entry.price, self.trade.entry))
+        let Some(Geometry::Position { side, entry, .. }) = drawing.geometry() else {
+            return false;
+        };
+        let beside = self.through.iter().flat_map(|through| through.beside.iter());
+        std::iter::once(&self.view)
+            .chain(beside)
+            .any(|trade| *side == trade.side && same(entry.price, trade.entry))
     }
 }
 
@@ -87,8 +103,41 @@ impl ChartWorkspace {
             trade,
             placed: None,
             run: self.backtest.run_id(),
+            through: None,
         });
         ctx.request_repaint();
+    }
+
+    /// Goes through `trades` on the chart from the one at `at`. Those a running replay has not got past
+    /// are left out: they would give the future away.
+    pub(super) fn look_again(&mut self, trades: Vec<TradeRecord>, at: usize, ctx: &egui::Context) {
+        let wanted = trades.get(at).map(|trade| trade.uid);
+        let end = self.replay.is_active().then(|| self.replay.end_ms()).flatten();
+        let trades: Arc<[TradeRecord]> =
+            trades.into_iter().filter(|trade| end.is_none_or(|end| trade.exit_ms < end)).collect();
+        if trades.is_empty() {
+            self.say("Esci dal replay per riguardare questi trade.", false);
+            return;
+        }
+        let at = trades.iter().position(|trade| Some(trade.uid) == wanted).unwrap_or(0);
+        self.step_to(trades, at, ctx);
+    }
+
+    /// Shows the trade at `at` of `trades`, with the others around it.
+    fn step_to(&mut self, trades: Arc<[TradeRecord]>, at: usize, ctx: &egui::Context) {
+        let Some(trade) = trades.get(at).cloned() else {
+            return;
+        };
+        let uid = trade.uid;
+        let beside: Vec<TradeView> = trades
+            .iter()
+            .filter(|other| other.uid != uid && other.symbol == trade.symbol)
+            .map(|other| self.trade_view(other))
+            .collect();
+        self.show_trade(trade, ctx);
+        if let Some(shown) = self.shown_trade.as_mut().filter(|shown| shown.trade.uid == uid) {
+            shown.through = Some(Through { trades, at, beside: beside.into() });
+        }
     }
 
     /// The chart that shows `symbol`: the focused one before the others.
@@ -165,6 +214,8 @@ impl ChartWorkspace {
         for chart in &mut self.charts {
             let shown = self.shown_trade.as_mut().filter(|shown| shown.chart_id == chart.id);
             chart.chart.set_trade_view(shown.as_ref().map(|shown| shown.view.clone()));
+            let through = shown.as_ref().and_then(|shown| shown.through.as_ref());
+            chart.chart.set_trades_beside(through.map_or_else(|| Arc::new([]) as Arc<[_]>, |through| through.beside.clone()));
             let Some(shown) = shown else {
                 continue;
             };
@@ -191,7 +242,10 @@ impl ChartWorkspace {
         }
         self.veil.stand_in(hidden);
         if too_old {
-            self.shown_trade = None;
+            // Going through several, the next may be within reach.
+            if self.shown_trade.as_ref().is_some_and(|shown| shown.through.is_none()) {
+                self.shown_trade = None;
+            }
             self.say("The candles of this timeframe do not go back to this trade.", false);
         }
     }
@@ -211,27 +265,45 @@ impl ChartWorkspace {
         } else {
             "Loading the trade's candles\u{2026}".to_owned()
         };
-        let mut close = false;
-        egui::Area::new(egui::Id::unique(("shown-trade", self.id)))
+        let mut act = None;
+        let through = shown.through.as_ref().map(|through| (through.at, through.trades.len()));
+        let (trade, loading) = (trade.clone(), shown.placed.is_none());
+        let result = shown.view.result.clone();
+        let backtest = &mut self.backtest;
+        egui::Area::new(egui::Id::unique(("shown-trade", self.id, through.is_some())))
             .order(egui::Order::Middle)
             .pivot(egui::Align2::RIGHT_BOTTOM)
             .fixed_pos(area.right_bottom() - egui::vec2(76.0, 64.0))
             .show(ctx, |ui| {
-                kit::menu_frame()
-                    .inner_margin(egui::Margin::symmetric(12, 7))
-                    .shadow(egui::Shadow::NONE)
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 10.0;
-                            ui.label(kit::text(&shown.view.result, size::BODY, REGULAR, widgets::result_color(trade.r)));
-                            ui.label(kit::text(said, size::BODY, REGULAR, theme::text_primary()));
-                            close = widgets::line_button(ui, None, "Hide", true).clicked();
-                        });
+                let frame = kit::menu_frame().shadow(egui::Shadow::NONE);
+                if let Some(place) = through {
+                    frame.inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                        act = revise::panel(ui, backtest, &trade, place, loading);
                     });
+                    return;
+                }
+                frame.inner_margin(egui::Margin::symmetric(12, 7)).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        ui.label(kit::text(&result, size::BODY, REGULAR, widgets::result_color(trade.r)));
+                        ui.label(kit::text(said, size::BODY, REGULAR, theme::text_primary()));
+                        if widgets::line_button(ui, None, "Hide", true).clicked() {
+                            act = Some(Act::Hide);
+                        }
+                    });
+                });
             });
-        if close {
-            self.shown_trade = None;
-            ctx.request_repaint();
+        match act {
+            Some(Act::Hide) => {
+                self.shown_trade = None;
+                ctx.request_repaint();
+            }
+            Some(Act::Step(at)) => {
+                if let Some(through) = self.shown_trade.as_ref().and_then(|shown| shown.through.as_ref()) {
+                    self.step_to(through.trades.clone(), at, ctx);
+                }
+            }
+            None => {}
         }
     }
 }

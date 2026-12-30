@@ -3106,3 +3106,46 @@ fn a_range_letter_is_one_click_and_is_lettered() {
     assert_eq!((style.text.size, style.stroke.width), (19.0, 1.0));
     assert!(filing.drawn_at.is_some());
 }
+
+/// Custom build: where the lines of a level drawing end on a chart of ten one-minute bars, all
+/// under the line's price.
+fn level_end(tool: Tool, text: &str, drawn_on: Option<&str>) -> f32 {
+    let data: Vec<Kline> = (0..10)
+        .map(|index| Kline {
+            open_time: index * 60_000,
+            close_time: index * 60_000 + 59_999,
+            open: 100.0,
+            high: if index == 0 { 110.0 } else { 101.0 },
+            low: 99.0,
+            close: 100.0,
+            volume: 1.0,
+        })
+        .collect();
+    let scale = PriceScale::linear(80.0, 120.0, 0.0, 400.0);
+    let ends = [anchor(0, 110.0), anchor(3 * 60_000, 110.0)];
+    let mut line = Drawing::build(tool, 1, &ends, tool.default_style()).expect("a line");
+    line.set_text(text);
+    line.filing_mut().expect("filed").drawn_on =
+        drawn_on.map(|text| Timeframe::parse(text).expect("a timeframe"));
+    let screen = super::shape::build(&line, &projection(&data, &scale)).expect("on screen");
+    screen.handles.iter().map(|spot| spot.pos.x).fold(f32::MIN, f32::max)
+}
+
+#[test]
+fn only_a_key_level_that_knows_its_timeframe_goes_on_to_the_newest_candle() {
+    assert_eq!(level_end(Tool::TrendLine, "klv", Some("1m")), 950.0);
+    assert_eq!(level_end(Tool::TrendLine, "dlv", Some("1m")), 350.0);
+    assert_eq!(level_end(Tool::TrendLine, "klv", None), 350.0);
+}
+
+#[test]
+fn a_line_keeps_the_timeframe_it_was_drawn_on() {
+    let mut rig = Rig::with_tool(Tool::TrendLine);
+    rig.click(pos2(250.0, 200.0));
+    rig.click(pos2(450.0, 110.0));
+    let filing = rig.last().filing().expect("filed").clone();
+    assert!(filing.drawn_on.is_some());
+    let text = serde_json::to_string(rig.last()).expect("written");
+    let back: Drawing = serde_json::from_str(&text).expect("read");
+    assert_eq!(back.filing(), Some(&filing));
+}

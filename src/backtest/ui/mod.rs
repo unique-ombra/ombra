@@ -12,6 +12,7 @@ pub mod mark;
 pub mod milestone;
 pub mod prop;
 pub mod review;
+pub mod revise;
 pub mod start;
 pub mod widgets;
 

@@ -622,7 +622,10 @@ pub(super) fn build(drawing: &Drawing, proj: &Projection) -> Option<Screen> {
             style,
             text,
             ..
-        } => finished(shape(geometry, style, text, proj)?, style),
+        } => {
+            let level = super::range::Level::of(drawing);
+            finished(shape(geometry, style, text, level, proj)?, style)
+        },
         _ => None,
     }
 }
@@ -714,9 +717,10 @@ fn shape(
     geometry: &Geometry,
     style: &DrawingStyle,
     text: &str,
+    level: super::range::Level,
     proj: &Projection,
 ) -> Option<Screen> {
-    let anchors: Vec<Pos2> = proj.points(geometry);
+    let anchors: Vec<Pos2> = proj.points(geometry, level);
     if !geo::all_finite(&anchors) {
         return None;
     }
@@ -974,7 +978,7 @@ fn shape(
         | Geometry::AnchoredProfile { .. } => {
             return volume_shapes::project(geometry, style, proj, anchors);
         }
-        _ => return line_shapes::project(geometry, style, proj, anchors),
+        _ => return line_shapes::project(geometry, style, level, proj, anchors),
     }
     screen.finish(width / 2.0 + 8.0)
 }

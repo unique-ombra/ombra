@@ -449,6 +449,8 @@ pub struct ChartCard {
     bar_marker: Option<(i64, std::time::Instant)>,
     /// Custom build: the backtest's trade shown on the chart.
     trade_view: Option<TradeView>,
+    /// The other trades of the backtest being looked at again.
+    trades_beside: std::sync::Arc<[TradeView]>,
     /// Where the view was before a scroll the workspace made outside a frame, until the next frame
     /// measures the change for linked charts.
     scroll_from: Option<crate::model::chart::viewport::HorizontalViewport>,
@@ -608,6 +610,7 @@ impl Default for ChartCard {
             time_lock: None,
             bar_marker: None,
             trade_view: None,
+            trades_beside: std::sync::Arc::new([]),
             logs_range: None,
             scroll_from: None,
             zoom: zoom_rect::ZoomTool::default(),

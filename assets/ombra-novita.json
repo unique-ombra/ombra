@@ -1,5 +1,20 @@
 [
   {
+    "number": 202612302136,
+    "version": "2026.12.30",
+    "date": "2026-12-30",
+    "new": [
+      "Backtest, Statistics: nuova sezione \"Come gestire i tuoi trade\". Rigioca i tuoi trade chiusi sulle candele e ti dice cosa fare con break-even, parziali e uscite: per esempio a quanti R spostare lo stop all'entrata, quanto ti è costato farlo troppo presto e quanto avresti fatto nell'altro modo. Se i trade sono pochi te lo dice, invece di darti una regola. Tutti i consigli del backtest sono in italiano. Da questa versione Ombra ricorda anche a che punto sposti lo stop.",
+      "Backtest, Statistics: il pulsante \"Riguarda i trade sul grafico\" ti fa rivedere i trade di un backtest uno per uno, con tutti gli altri disegnati attorno e quello che il prezzo ha fatto dopo. Accanto correggi la checklist a mente fredda: resta scritto anche cosa avevi segnato durante il replay, e le statistiche si aggiornano. Vale per il backtest e i filtri scelti (per esempio solo Londra).",
+      "I key level (klv) si allungano da soli fino alla candela più recente, finché il prezzo non torna a prenderli. Così un klv H4, daily, weekly o monthly si vede anche scendendo di timeframe. Vale per quelli disegnati da questa versione in poi.",
+      "Ombra funziona anche sui Mac con processore Intel, e per il Mac c'è un file di installazione (Ombra.dmg) nella pagina del progetto."
+    ],
+    "fixed": [
+      "Le linee ricordano il timeframe su cui le disegni e si fermano solo quando il prezzo le riprende su quel timeframe: un klv H4 non si accorcia più in M15 per un ritocco dentro la stessa candela. Le linee disegnate prima restano lunghe come le hai tracciate.",
+      "Il consiglio sui trade tornati a stop dopo +1R non promette più quanto avresti salvato col break-even senza contare i vincenti persi."
+    ]
+  },
+  {
     "number": 202612271923,
     "version": "2026.12.27-2",
     "date": "2026-12-27",

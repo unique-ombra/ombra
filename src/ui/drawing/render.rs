@@ -281,6 +281,11 @@ impl<'a> TimeIndex<'a> {
         self.candles.get(index)
     }
 
+    /// The clock the bars follow, if they follow one.
+    pub fn calendar(&self) -> Option<Calendar> {
+        self.calendar
+    }
+
     /// Every bar the chart draws (constructed, and cut at the replay cursor).
     pub fn bars(&self) -> &'a [Kline] {
         self.candles

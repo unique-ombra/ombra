@@ -9,6 +9,7 @@
 use degenview_market_core::market::custom;
 use super::widgets::{self, Bar, Column};
 use crate::backtest::insights;
+use crate::backtest::manage::{self, Certainty};
 use crate::backtest::journal::{Journal, Room, TradeRecord};
 use crate::backtest::session::{self, Session, WEEKDAYS};
 use crate::backtest::stats::{self, Summary};
@@ -65,6 +66,8 @@ pub struct DashboardState {
     /// What the last export or reset said.
     notice: Option<String>,
     coach: insights::Cached,
+    /// How to manage the trades: break-even, partials, exits.
+    manager: manage::Coach,
     /// The findings after the first are unfolded.
     more_advice: bool,
     /// The analyses at the foot of the summary are unfolded.
@@ -77,6 +80,9 @@ pub struct DashboardState {
     pub friend: Option<(String, u64)>,
     /// A trade to be drawn on a chart, for the workspace to take one there.
     pub go_to: Option<Box<TradeRecord>>,
+    /// Trades to be looked at again one after the other, in the order they were taken, from the one
+    /// at this place.
+    pub go_through: Option<(Vec<TradeRecord>, usize)>,
 }
 
 impl DashboardState {
@@ -127,6 +133,7 @@ pub fn show(ui: &mut Ui, state: &mut BacktestState) {
                     ui.set_width(width);
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     whose(ui, state, tested, width);
+                    look_again(ui, state, &trades);
                     if trades.is_empty() {
                         empty(ui, state);
                         return;
@@ -268,6 +275,29 @@ fn whose(ui: &mut Ui, state: &mut BacktestState, tested: Option<stats::Tested>, 
         widgets::paint_text_within(ui, pos2(left, rect.center().y), Align2::LEFT_CENTER, &text, size::BODY, REGULAR, theme::text_secondary(), rect.right() - left);
     }
     ui.add_space(24.0);
+}
+
+/// The way to see the trades shown on the chart again, one by one.
+fn look_again(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
+    if trades.is_empty() {
+        return;
+    }
+    let label = if trades.len() == 1 { "Riguarda il trade sul grafico".to_owned() } else { format!("Riguarda i {} trade sul grafico", trades.len()) };
+    if widgets::line_button(ui, Some(Icon::Eye), &label, true)
+        .on_hover_text("Uno alla volta, con la checklist da correggere. Valgono il backtest e i filtri scelti in alto")
+        .clicked()
+    {
+        go_through(state, None);
+    }
+    ui.add_space(24.0);
+}
+
+/// Asks for the trades shown to be looked at again, from `first` or the oldest.
+fn go_through(state: &mut BacktestState, first: Option<u64>) {
+    let mut trades: Vec<TradeRecord> = selected(state).into_iter().cloned().collect();
+    trades.sort_by_key(|trade| (trade.entry_ms, trade.uid));
+    let at = first.and_then(|uid| trades.iter().position(|trade| trade.uid == uid)).unwrap_or(0);
+    state.dashboard.go_through = Some((trades, at));
 }
 
 /// The trades shown: mine, or the friend's as far as their app has told them.
@@ -566,10 +596,15 @@ fn summary_page(
     rule(ui, width);
     ui.add_space(26.0);
 
+    management(ui, state, trades, width);
+    ui.add_space(26.0);
+    rule(ui, width);
+    ui.add_space(26.0);
+
     let caption = if state.dashboard.friend.is_some() {
-        "The most important advice for your friend"
+        "Il consiglio più importante per il tuo amico"
     } else {
-        "The most important advice"
+        "Il consiglio più importante"
     };
     let advice = state.dashboard.coach.get(trades, risk).to_vec();
     let checklist = stats::by_checklist(trades, risk);
@@ -731,6 +766,64 @@ fn figures(ui: &mut Ui, summary: &Summary, tested: Option<stats::Tested>, risk: 
     }
 }
 
+/// What to do with a trade once it is on: an instruction each for break-even, partials and exits, with
+/// the figures behind it and how far to trust it.
+fn management(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], width: f32) {
+    heading(ui, "Come gestire i tuoi trade");
+    let playing = state.run_id().zip(state.moment_ms);
+    let ctx = ui.ctx().clone();
+    let quiet = |ui: &mut Ui, text: &str| {
+        widgets::wrapped(ui, kit::text(text, size::BODY, REGULAR, theme::text_secondary()));
+    };
+    let Some(report) = state.dashboard.manager.get(trades, playing, move || ctx.request_repaint()) else {
+        quiet(ui, "Sto rigiocando i tuoi trade sulle candele…");
+        return;
+    };
+    let Some(verdict) = &report.verdict else {
+        quiet(ui, "Per ora non posso rigiocare nessuno di questi trade: le loro candele non sono su questo computer, oppure il replay non le ha ancora superate.");
+        return;
+    };
+    quiet(ui, verdict);
+    ui.add_space(20.0);
+    let gap = 52.0;
+    let narrow = width < 980.0;
+    let column = if narrow { width } else { (width - gap * 2.0) / 3.0 };
+    let one = |ui: &mut Ui, advice: &manage::Advice| {
+        ui.label(kit::text(advice.topic, size::CALLOUT, REGULAR, theme::text_secondary()));
+        ui.add_space(4.0);
+        let color = if advice.certainty == Certainty::Early { theme::text_secondary() } else { theme::text_primary() };
+        widgets::wrapped(ui, kit::text(&advice.order, 19.0, REGULAR, color));
+        ui.add_space(6.0);
+        widgets::wrapped(ui, kit::text(&advice.why, size::BODY, REGULAR, theme::text_secondary()));
+        ui.add_space(6.0);
+        widgets::wrapped(ui, kit::text(&advice.trust, size::CALLOUT, REGULAR, theme::text_tertiary()));
+    };
+    if narrow {
+        for (index, advice) in report.advice.iter().enumerate() {
+            if index > 0 {
+                ui.add_space(20.0);
+            }
+            one(ui, advice);
+        }
+    } else {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing = vec2(gap, 0.0);
+            for advice in &report.advice {
+                ui.allocate_ui_with_layout(vec2(column, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_width(column);
+                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    one(ui, advice);
+                });
+            }
+        });
+    }
+    if report.left_out > 0 {
+        ui.add_space(14.0);
+        let text = format!("{} fuori dal conto: mancano le candele, oppure il replay non le ha ancora superate.", format!("{} trade", report.left_out));
+        ui.label(kit::text(text, size::CALLOUT, REGULAR, theme::text_tertiary()));
+    }
+}
+
 /// What the trades say loudest, in large words, with the checklist beside it; the other findings
 /// unfold under it.
 fn first_advice(
@@ -744,7 +837,7 @@ fn first_advice(
     ui.label(kit::text(caption, size::CALLOUT, REGULAR, theme::text_secondary()));
     ui.add_space(6.0);
     let Some(first) = advice.first() else {
-        ui.label(kit::text("Nothing to report for now.", size::BODY, REGULAR, theme::text_primary()));
+        ui.label(kit::text("Niente da segnalare per ora.", size::BODY, REGULAR, theme::text_primary()));
         return;
     };
     widgets::wrapped(ui, kit::text(&first.title, 19.0, REGULAR, theme::text_primary()));
@@ -764,14 +857,14 @@ fn first_advice(
                 widgets::paint_text(ui, pos2(x, y), align, value, size::BODY, REGULAR, color);
             };
             text(rect.left(), Align2::LEFT_CENTER, group.key.label(), theme::text_primary());
-            text(rect.left() + width * 0.46, Align2::LEFT_CENTER, &format!("{} trades", group.summary.trades), theme::text_secondary());
+            text(rect.left() + width * 0.46, Align2::LEFT_CENTER, &format!("{} trade", group.summary.trades), theme::text_secondary());
             text(rect.left() + width * 0.65, Align2::LEFT_CENTER, &widgets::percent_text(group.summary.win_rate), theme::text_secondary());
             text(rect.right(), Align2::RIGHT_CENTER, &widgets::r_text(group.summary.net_r), widgets::result_color(group.summary.net_r));
         }
     }
     if advice.len() > 1 {
         ui.add_space(8.0);
-        if fold(ui, *more, "More advice", &(advice.len() - 1).to_string()) {
+        if fold(ui, *more, "Altri consigli", &(advice.len() - 1).to_string()) {
             *more = !*more;
         }
         if *more {
@@ -1176,7 +1269,7 @@ fn trade_details(ui: &mut Ui, state: &mut BacktestState, trade: &TradeRecord, wi
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         if widgets::line_button(ui, Some(Icon::ChartLine), "Show on chart", true).clicked() {
-            state.dashboard.go_to = Some(Box::new(trade.clone()));
+            go_through(state, Some(trade.uid));
         }
         if let Some(name) = trade.screenshot.as_deref()
             && widgets::line_button(ui, Some(Icon::Camera), "Open picture", true).clicked()

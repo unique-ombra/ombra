@@ -82,6 +82,8 @@ pub fn sample_journal() -> Journal {
             news: None,
             one_r: None,
             path: Vec::new(),
+            stop_moves: Vec::new(),
+            first_checklist: None,
         });
     }
     journal.runs.push(Run {
@@ -184,6 +186,84 @@ fn gallery_of_the_backtest() {
     }
 }
 
+/// The panel that goes through a backtest's trades: ticked again, it says what changed.
+#[test]
+fn the_panel_ticks_the_checklist_of_a_past_trade_again() {
+    use crate::ui::render_tests::Clicker;
+    let mut state = BacktestState::with_journal(sample_journal());
+    let points: Vec<String> = state.journal.strategy.items.iter().map(|item| item.title.clone()).collect();
+    state.journal.trades[1].checked = points.clone();
+    state.journal.trades[1].checklist = Some(ChecklistMark { done: 5, of: 5 });
+    let trade = state.journal.trades[1].clone();
+    let mut asked = None;
+    let mut clicks = Clicker::new(Vec2::new(360.0, 520.0));
+    macro_rules! draw { () => { &mut |ui: &mut egui::Ui| {
+        theme::sync(ui.ctx());
+        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::background());
+        egui::Area::new(egui::Id::unique("p")).fixed_pos(egui::pos2(8.0, 8.0)).show(ui.ctx(), |ui| {
+            crate::ui::kit::menu_frame().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                asked = super::revise::panel(ui, &mut state, &trade, (1, 23), false).or(asked);
+            });
+        });
+    } }; }
+    for _ in 0..3 {
+        clicks.frame(vec![], draw!());
+    }
+    clicks.click_text(&points[0], draw!());
+    clicks.frame(vec![], draw!());
+    assert!(clicks.words().iter().any(|word| word.starts_with("Nel backtest 5 di 5, ora 4 di 5.")), "{:?}", clicks.words());
+    clicks.click_text("Prossimo", draw!());
+    clicks.frame(vec![], draw!());
+    assert_eq!(asked, Some(super::revise::Act::Step(2)));
+    assert_eq!(state.journal.trades[1].checklist, Some(ChecklistMark { done: 4, of: 5 }));
+}
+
+/// The summary over a real journal and a copy of the real candles (`OMBRA_JOURNAL`, `OMBRA_CANDLES`).
+#[test]
+#[ignore = "reads a real journal"]
+fn gallery_of_a_real_journal() {
+    let _restore = theme::RestoreDefaultTheme;
+    let file = std::env::var_os("OMBRA_JOURNAL").expect("a journal");
+    let bytes = std::fs::read(file).unwrap();
+    for (name, light, width) in [
+        ("real-summary-dark", false, 1500.0),
+        ("real-summary-light", true, 1500.0),
+        ("real-summary-narrow", true, 960.0),
+    ] {
+        let mut screen = Screen::new(Vec2::new(420.0, 520.0));
+        screen.ctx.set_theme(if light { egui::ThemePreference::Light } else { egui::ThemePreference::Dark });
+        let journal: Journal = serde_json::from_slice(&bytes).unwrap();
+        let mut state = BacktestState::with_journal(journal);
+        let trade = state.journal.trades[1].clone();
+        let title = state.journal.strategy.items[0].title.clone();
+        state.tick_again(trade.uid, &title);
+        let mut last = None;
+        for _ in 0..3 {
+            last = Some(screen.run(vec![], |ui| {
+                theme::sync(ui.ctx());
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::background());
+                egui::Area::new(egui::Id::unique("p")).fixed_pos(egui::pos2(20.0, 20.0)).show(ui.ctx(), |ui| {
+                    crate::ui::kit::menu_frame().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                        super::revise::panel(ui, &mut state, &trade, (1, 23), false);
+                    });
+                });
+            }));
+        }
+        screen.save(&name.replace("summary", "panel"), last.unwrap());
+        let mut screen = Screen::new(Vec2::new(width, 1250.0));
+        screen.ctx.set_theme(if light { egui::ThemePreference::Light } else { egui::ThemePreference::Dark });
+        let journal: Journal = serde_json::from_slice(&bytes).unwrap();
+        let mut state = BacktestState::with_journal(journal);
+        state.dashboard.show_tab(0, false);
+        let mut last = None;
+        for _ in 0..6 {
+            last = Some(screen.run(vec![], |ui| window(ui, &mut state, true)));
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+        screen.save(name, last.unwrap());
+    }
+}
+
 /// The bar with an open trade after two that closed, wide and narrow, winning and losing.
 #[test]
 #[ignore = "writes pictures"]
@@ -275,7 +355,10 @@ fn the_statistics_page_is_read_by_clicking() {
     clicks.click_at(first, draw!());
     clicks.frame(vec![], draw!());
     clicks.click_text("Show on chart", draw!());
-    let trade = state.dashboard.go_to.take().expect("the way to its chart");
+    let (list, at) = state.dashboard.go_through.take().expect("the way to its chart");
+    assert_eq!(list.len(), 50);
+    assert!(list.is_sorted_by_key(|trade| trade.entry_ms));
+    let trade = &list[at];
     assert_eq!(trade.symbol, "EURUSD_PRO");
 
     let escape = egui::Event::Key {

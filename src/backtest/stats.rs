@@ -291,9 +291,9 @@ impl Checklist {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Complete => "Full checklist",
-            Self::Partial => "Partial checklist",
-            Self::None => "No checklist",
+            Self::Complete => "Checklist completa",
+            Self::Partial => "Checklist parziale",
+            Self::None => "Senza checklist",
         }
     }
 }
@@ -355,6 +355,8 @@ mod tests {
             news: None,
             one_r: None,
             path: Vec::new(),
+            stop_moves: Vec::new(),
+            first_checklist: None,
         }
     }
 

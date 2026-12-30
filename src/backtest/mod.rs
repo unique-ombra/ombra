@@ -16,6 +16,7 @@
 
 pub mod insights;
 pub mod journal;
+pub mod manage;
 pub mod news;
 pub mod prop;
 pub mod session;
@@ -33,7 +34,7 @@ use degenview_market_core::market::custom;
 use crate::service::shared_balance::book;
 use crate::service::shared_balance::room::{Code, MOST_OPEN, MOST_TESTED, Open, Share};
 use degenview_market_core::Kline;
-use journal::{Journal, PartialRecord, Room, Run, RunAccount, TradeRecord};
+use journal::{FirstChecklist, Journal, PartialRecord, Room, Run, RunAccount, TradeRecord};
 use prop::{Challenge, Failure, Passed, Phase, Play, Standing};
 use std::collections::{HashSet, VecDeque};
 use strategy::{ChecklistMark, Ticks};
@@ -92,6 +93,8 @@ pub struct Tracked {
     pub checklist: Option<ChecklistMark>,
     /// The points ticked then, by title.
     pub checked: Vec<String>,
+    /// What was ticked first, once it was ticked again.
+    pub first_checklist: Option<FirstChecklist>,
     /// The picture of its chart as it closed.
     pub screenshot: Option<String>,
     /// Its close has raised the sheet (and the picture), so a re-render does not raise it again.
@@ -124,6 +127,7 @@ impl Tracked {
             recent: Vec::new(),
             checklist: None,
             checked: Vec::new(),
+            first_checklist: None,
             screenshot: None,
             asked: false,
         }
@@ -246,6 +250,7 @@ impl Tracked {
             partials,
             checklist: self.checklist,
             checked: self.checked.clone(),
+            first_checklist: self.first_checklist.clone(),
             screenshot: self.screenshot.clone(),
             news: news::around(
                 calendar,
@@ -255,6 +260,7 @@ impl Tracked {
             ),
             one_r: self.one_r,
             path: Vec::new(),
+            stop_moves: evaluation.stop_moves.clone(),
         })
     }
 }
@@ -1216,6 +1222,47 @@ impl BacktestState {
         }
     }
 
+    /// Ticks or unticks the point called `title` on a trade filed before, now that it is seen again.
+    /// What the replay's own checklist said is kept beside it.
+    pub fn tick_again(&mut self, uid: u64, title: &str) {
+        self.journal.refresh();
+        let points: Vec<String> = self.journal.strategy.items.iter().map(|item| item.title.clone()).collect();
+        let Some(record) = self.journal.trades.iter_mut().find(|trade| trade.uid == uid) else {
+            return;
+        };
+        if record.first_checklist.is_none()
+            && let Some(mark) = record.checklist
+        {
+            record.first_checklist = Some(FirstChecklist { mark, checked: record.checked.clone() });
+        }
+        match record.checked.iter().position(|one| one == title) {
+            Some(index) => {
+                record.checked.remove(index);
+            }
+            None => record.checked.push(title.to_owned()),
+        }
+        let count = |number: usize| number.min(u8::MAX as usize) as u8;
+        record.checklist = Some(ChecklistMark {
+            done: count(points.iter().filter(|point| record.checked.contains(point)).count()),
+            of: count(points.len()),
+        });
+        // Back to what it was: there is nothing to compare.
+        if let Some(first) = &record.first_checklist
+            && Some(first.mark) == record.checklist
+            && first.checked.len() == record.checked.len()
+            && first.checked.iter().all(|one| record.checked.contains(one))
+        {
+            record.first_checklist = None;
+        }
+        // The replay running now files its trades again as it goes on.
+        if let Some(trade) = self.tracked.iter_mut().find(|trade| trade.uid == uid) {
+            trade.checklist = record.checklist;
+            trade.checked.clone_from(&record.checked);
+            trade.first_checklist.clone_from(&record.first_checklist);
+        }
+        self.journal.save();
+    }
+
     /// The simulated account in the replay running now: what the closed trades made of the starting
     /// balance, and what the open ones are worth at the last close.
     pub fn account(&self) -> Account {
@@ -1293,8 +1340,8 @@ fn fingerprint<'a>(trades: impl Iterator<Item = &'a TradeRecord>) -> u64 {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hasher = DefaultHasher::new();
     for trade in trades {
-        (trade.uid, trade.entry_ms, trade.exit_ms, trade.r.to_bits(), trade.checked.len()).hash(&mut hasher);
-        (trade.stop.to_bits(), trade.target.to_bits(), trade.partials.len()).hash(&mut hasher);
+        (trade.uid, trade.entry_ms, trade.exit_ms, trade.r.to_bits(), &trade.checked).hash(&mut hasher);
+        (trade.stop.to_bits(), trade.target.to_bits(), trade.partials.len(), trade.stop_moves.len()).hash(&mut hasher);
         trade.checklist.map(|mark| (mark.done, mark.of)).hash(&mut hasher);
     }
     hasher.finish()
@@ -1355,6 +1402,8 @@ mod tests {
             news: None,
             one_r: None,
             path: Vec::new(),
+            stop_moves: Vec::new(),
+            first_checklist: None,
         }
     }
 
@@ -1436,6 +1485,26 @@ mod tests {
         assert!(state.take_just_closed().is_empty());
         let record = state.journal.trades.iter().find(|trade| trade.uid == uid).unwrap();
         assert_eq!(record.checklist, Some(ChecklistMark { done: 2, of: 5 }));
+    }
+
+    /// Ticked again afterwards, a trade keeps what the replay said until it says the same again.
+    #[test]
+    fn a_checklist_ticked_again_keeps_the_first_one_beside() {
+        let mut journal = Journal::default();
+        let mut trade = trade_in(1);
+        let point = journal.strategy.items[0].title.clone();
+        let filed = Some(ChecklistMark { done: 1, of: 5 });
+        (trade.checklist, trade.checked) = (filed, vec![point.clone()]);
+        let uid = trade.uid;
+        journal.trades.push(trade);
+        let mut state = BacktestState::with_journal(journal);
+        state.tick_again(uid, &point);
+        let record = &state.journal.trades[0];
+        assert_eq!((record.checklist, record.checked.len()), (Some(ChecklistMark { done: 0, of: 5 }), 0));
+        assert_eq!(record.first_checklist, Some(FirstChecklist { mark: filed.unwrap(), checked: vec![point.clone()] }));
+        state.tick_again(uid, &point);
+        let record = &state.journal.trades[0];
+        assert_eq!((record.checklist, &record.first_checklist), (filed, &None));
     }
 
     /// The checklist can be put aside to look at the chart: it waits with its ticks, files nothing,

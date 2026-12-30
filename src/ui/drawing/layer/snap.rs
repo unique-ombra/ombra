@@ -80,7 +80,7 @@ pub(super) fn line_price<'a>(
             | Geometry::InfoLine { a, b }
             | Geometry::ExtendedLine { a, b }
             | Geometry::TrendAngle { a, b } => {
-                let points = proj.points(drawing.geometry()?);
+                let points = proj.points(drawing.geometry()?, super::range::Level::of(drawing));
                 let (pa, pb) = (points[0], points[1]);
                 let t = (x - pa.x) / (pb.x - pa.x);
                 let style = drawing.style()?;

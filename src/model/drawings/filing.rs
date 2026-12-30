@@ -6,6 +6,7 @@
 //! (undo, the per-market sets, layouts, the clipboard, iCloud) carries their groups with them.
 
 use super::synced::Reach;
+use degenview_market_core::Timeframe;
 use serde::{Deserialize, Serialize};
 
 /// The most groups one inside another, TradingView's own limit.
@@ -52,11 +53,15 @@ pub struct Filing {
     /// that is over takes only the letters that were already there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn_at: Option<i64>,
+    /// Custom build: the timeframe a level line was drawn on, whose candles say when the price
+    /// has come back to it. Absent on lines drawn before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_on: Option<Timeframe>,
 }
 
 impl Filing {
     pub fn is_empty(&self) -> bool {
-        !self.is_filed() && self.z.is_none() && self.drawn_at.is_none()
+        !self.is_filed() && self.z.is_none() && self.drawn_at.is_none() && self.drawn_on.is_none()
     }
 
     /// Whether the user named the drawing or put it in a group.

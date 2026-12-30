@@ -6,7 +6,7 @@ use degenview_market_core::market::custom;
 use super::session::Session;
 use super::strategy::{ChecklistMark, Strategy};
 use super::prop::Challenge;
-use super::trade::{ExitKind, Stretch};
+use super::trade::{ExitKind, StopMove, Stretch};
 use crate::service::shared_balance::room::{Code, Share};
 use crate::model::forecast::position::Side;
 use serde::{Deserialize, Serialize};
@@ -52,6 +52,10 @@ pub struct TradeRecord {
     /// The points ticked in that sheet, by their titles.
     #[serde(default)]
     pub checked: Vec<String>,
+    /// What was ticked during the replay, once the checklist was ticked again afterwards
+    /// ([`super::ui::revise`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_checklist: Option<FirstChecklist>,
     /// The picture of the chart as the trade closed: a file in `Backtest/screenshots`.
     #[serde(default)]
     pub screenshot: Option<String>,
@@ -66,6 +70,16 @@ pub struct TradeRecord {
     /// Where it stood hour by hour, kept for a prop challenge only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<Stretch>,
+    /// The stop's moves by hand while it was open; empty for trades of before it was kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stop_moves: Vec<StopMove>,
+}
+
+/// A trade's checklist as it was filed during the replay.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FirstChecklist {
+    pub mark: ChecklistMark,
+    pub checked: Vec<String>,
 }
 
 /// A part of a trade closed before the rest.

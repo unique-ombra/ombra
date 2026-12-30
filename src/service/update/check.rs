@@ -122,6 +122,8 @@ struct Payload {
     page: String,
     #[serde(default)]
     windows_x64: Option<ReleaseAsset>,
+    /// One app for both kinds of Mac, Apple silicon and Intel. The name is from when it was only for
+    /// the first: the apps already installed look for it.
     #[serde(default)]
     macos_arm64: Option<ReleaseAsset>,
     /// What this release and the ones before it brought.
@@ -160,7 +162,7 @@ enum Platform {
 
 const PLATFORM: Platform = if cfg!(all(windows, target_arch = "x86_64")) {
     Platform::Windows
-} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+} else if cfg!(target_os = "macos") {
     Platform::Mac
 } else {
     Platform::Other

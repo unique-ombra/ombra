@@ -37,9 +37,47 @@ const GREEN: Color32 = Color32::from_rgb(31, 122, 74);
 const RED: Color32 = Color32::from_rgb(192, 57, 43);
 const GREY: Color32 = Color32::from_rgb(88, 92, 98);
 
+fn ink_of(won: Option<bool>) -> Color32 {
+    match won {
+        Some(true) => GREEN,
+        Some(false) => RED,
+        None => GREY,
+    }
+}
+
 impl ChartCard {
     pub fn set_trade_view(&mut self, trade: Option<TradeView>) {
         self.trade_view = trade;
+    }
+
+    /// The trades taken around it, drawn fainter: `trades` holds no copy of the one in view.
+    pub fn set_trades_beside(&mut self, trades: std::sync::Arc<[TradeView]>) {
+        self.trades_beside = trades;
+    }
+
+    fn draw_trades_beside(&self, painter: &egui::Painter, proj: &Projection, plot: Rect) {
+        let painter = painter.with_clip_rect(plot.intersect(painter.clip_rect()));
+        let point = |time_ms, price| proj.exact_point(crate::model::Anchor { time_ms, price });
+        for trade in self.trades_beside.iter() {
+            let (entry, exit) = (point(trade.entry_ms, trade.entry), point(trade.exit_ms, trade.exit));
+            if !(entry.x.is_finite() && exit.x.is_finite() && entry.y.is_finite() && exit.y.is_finite()) {
+                continue;
+            }
+            let right = exit.x.max(entry.x + 6.0);
+            if right < plot.left() || entry.x > plot.right() {
+                continue;
+            }
+            for (price, [r, g, b, a]) in [(trade.target, trade.profit), (trade.stop, trade.loss)] {
+                let zone = Rect::from_two_pos(entry, pos2(right, proj.scale.y(price)));
+                painter.rect_filled(zone, 0.0, Color32::from_rgba_unmultiplied(r, g, b, a / 2));
+            }
+            let ink = ink_of(trade.won);
+            painter.extend(egui::Shape::dashed_line(&[entry, exit], Stroke::new(1.0, ink), 4.0, 4.0));
+            let galley = kit::galley_on(&painter, &trade.result, size::CAPTION, MEDIUM, Color32::WHITE, f32::INFINITY);
+            let plate = Rect::from_min_size(exit + vec2(4.0, -8.0), galley.size() + vec2(8.0, 4.0));
+            painter.rect_filled(plate, 4.0, ink);
+            painter.galley(plate.min + vec2(4.0, 2.0), galley, Color32::WHITE);
+        }
     }
 
     /// Brings the whole trade to the middle of the view, with bars around it, and the price scale
@@ -67,6 +105,7 @@ impl ChartCard {
     }
 
     pub(super) fn draw_trade_view(&self, painter: &egui::Painter, proj: &Projection, plot: Rect) {
+        self.draw_trades_beside(painter, proj, plot);
         let Some(trade) = &self.trade_view else {
             return;
         };
@@ -90,11 +129,7 @@ impl ChartCard {
         for y in [entry.y, stop, target] {
             painter.line_segment([pos2(entry.x, y), pos2(right, y)], line);
         }
-        let ink = match trade.won {
-            Some(true) => GREEN,
-            Some(false) => RED,
-            None => GREY,
-        };
+        let ink = ink_of(trade.won);
         // From where it was entered to where it was left.
         painter.extend(egui::Shape::dashed_line(&[entry, exit], Stroke::new(1.5, ink), 5.0, 4.0));
         let ground = Stroke::new(1.5, Color32::WHITE);
@@ -215,6 +250,15 @@ mod tests {
             for (look, theme) in [("light", AppTheme::Light), ("dark", AppTheme::Dark)] {
                 let mut card = ChartCard::default();
                 card.set_trade_view(Some(trade.clone()));
+                // Another trade of the backtest a day before, fainter and with its result alone.
+                let before = TradeView {
+                    entry_ms: 160 * HOUR,
+                    exit_ms: 172 * HOUR,
+                    result: "+0.11R".to_owned(),
+                    won: None,
+                    ..trade.clone()
+                };
+                card.set_trades_beside(std::sync::Arc::new([before]));
                 assert_eq!(card.show_trade_span((trade.entry_ms, trade.exit_ms), &bars), Scrolled::Done);
                 let mut screen = Screen::new(vec2(1000.0, 560.0));
                 crate::ui::theme::apply(&screen.ctx, theme);
@@ -259,6 +303,7 @@ mod tests {
                     })
                     .collect();
                 let shown = Screen::words(&last).join("|");
+                assert!(shown.contains("+0.11R") && !shown.contains("EXIT +0.11R"), "{shown}");
                 for word in words {
                     assert!(shown.contains(word), "{name}: {word} is not in {shown}");
                 }

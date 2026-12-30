@@ -53,6 +53,7 @@ fn push(screen: &mut Screen, piece: Option<(Pos2, Pos2)>) {
 pub(super) fn project(
     geometry: &Geometry,
     style: &DrawingStyle,
+    follows: super::range::Level,
     proj: &Projection,
     anchors: Vec<Pos2>,
 ) -> Option<Screen> {
@@ -63,8 +64,10 @@ pub(super) fn project(
         | Geometry::InfoLine { .. }
         | Geometry::ExtendedLine { .. }
         | Geometry::TrendAngle { .. } => line_family(geometry, style, proj, &anchors),
-        Geometry::HorizontalLine { .. } => level(style, proj, anchors[0], stored[0], false),
-        Geometry::HorizontalRay { .. } => level(style, proj, anchors[0], stored[0], true),
+        Geometry::HorizontalLine { .. } => level(style, proj, anchors[0], stored[0], None),
+        Geometry::HorizontalRay { .. } => {
+            level(style, proj, anchors[0], stored[0], Some(follows))
+        },
         Geometry::VerticalLine { .. } => vertical(style, proj, anchors[0], stored[0]),
         Geometry::Crossline { .. } => cross(style, proj, anchors[0], stored[0]),
         Geometry::ParallelChannel { .. } => parallel(style, proj, &anchors),
@@ -127,8 +130,10 @@ fn line_family(
 }
 
 /// A horizontal line across the plot, or (`ray`) a horizontal ray from its origin to the right.
-fn level(style: &DrawingStyle, proj: &Projection, at: Pos2, stored: Anchor, ray: bool) -> Screen {
+fn level(style: &DrawingStyle, proj: &Projection, at: Pos2, stored: Anchor, ray: Option<super::range::Level>) -> Screen {
     let plot = proj.plot;
+    let follows = ray;
+    let ray = ray.is_some();
     let mut screen = Screen::empty();
     let y = at.y;
     let in_view = y >= plot.top() - OFF_PLOT && y <= plot.bottom() + OFF_PLOT;
@@ -138,9 +143,14 @@ fn level(style: &DrawingStyle, proj: &Projection, at: Pos2, stored: Anchor, ray:
         plot.left()
     };
     // Custom build: a ray stops at the first candle that comes back to it.
-    let right = ray
-        .then(|| super::range::touch_time(proj.times.bars(), stored))
-        .flatten()
+    let bars = proj.times.bars();
+    let right = follows
+        .and_then(|follows| match follows.drawn_on {
+            Some(drawn_on) => {
+                super::range::level_touch(bars, proj.times.calendar(), stored, drawn_on)
+            }
+            None => super::range::touch_time(bars, stored),
+        })
         .map_or(plot.right(), |time| proj.x(time).min(plot.right()));
     if in_view && left <= right {
         let (from, to) = (pos2(left, y), pos2(right, y));

@@ -503,7 +503,7 @@ impl Projection<'_> {
     /// Custom build: where the anchors of a drawing are drawn. The far end of a level line that was
     /// taken on a longer candle moves to the first shorter candle of that period that
     /// [reaches](reach_time) its price, so the line ends on a candle on every timeframe.
-    pub(in crate::ui) fn points(&self, geometry: &Geometry) -> Vec<Pos2> {
+    pub(super) fn points(&self, geometry: &Geometry, level: range::Level) -> Vec<Pos2> {
         let anchors = geometry.anchors();
         let mut points: Vec<Pos2> = anchors.iter().map(|anchor| self.point(*anchor)).collect();
         if let Geometry::TrendLine { a, b } | Geometry::InfoLine { a, b } = geometry
@@ -517,10 +517,21 @@ impl Projection<'_> {
             if let Some(time) = reach_time(self.times.bars(), anchor) {
                 points[end].x = self.x(time);
             }
-            // The line stops at the first candle that comes back to it.
+            // The line stops at the first candle that comes back to it, as the candles of the
+            // timeframe it was drawn on tell. One that does not say keeps its length.
             let start = if end == 1 { *a } else { *b };
-            if let Some(time) = range::touch_time(self.times.bars(), start) {
-                points[end].x = points[end].x.min(self.x(time));
+            if let Some(drawn_on) = level.drawn_on {
+                let bars = self.times.bars();
+                let x = points[end].x;
+                points[end].x =
+                    match range::level_touch(bars, self.times.calendar(), start, drawn_on) {
+                        Some(time) if level.goes_on => self.x(time),
+                        Some(time) => x.min(self.x(time)),
+                        None if level.goes_on => {
+                            bars.last().map_or(x, |bar| x.max(self.x(bar.open_time)))
+                        }
+                        None => x,
+                    };
             }
         }
         points
@@ -2071,6 +2082,11 @@ impl DrawingLayer {
             return;
         };
         drawing.smooth_stroke();
+        if matches!(tool, Tool::HorizontalRay | Tool::TrendLine | Tool::InfoLine)
+            && let Some(filing) = drawing.filing_mut()
+        {
+            filing.drawn_on = Some(frame.timeframe);
+        }
         if tool == Tool::HorizontalRay {
             let bars = proj.times.bars();
             if let Some(look) = frame.letter.and_then(range::template) {

@@ -39,9 +39,11 @@ fn told(trade: &TradeRecord) -> TradeRecord {
     let mut trade = trade.clone();
     trade.screenshot = None;
     trade.path = Vec::new();
+    trade.first_checklist = None;
     shorten(&mut trade.symbol, LONGEST_NAME);
     shorten(&mut trade.timeframe, LONGEST_NAME);
     trade.partials.truncate(MOST_LINES);
+    trade.stop_moves.truncate(MOST_LINES);
     trade.checked.truncate(MOST_LINES);
     trade.checked.iter_mut().for_each(|line| shorten(line, LONGEST_LINE));
     if let Some(news) = &mut trade.news {
@@ -72,6 +74,7 @@ fn figures(trade: &mut TradeRecord) -> impl Iterator<Item = &mut f64> {
     .into_iter()
     .chain(trade.one_r.as_mut())
     .chain(trade.partials.iter_mut().flat_map(|part| [&mut part.price, &mut part.fraction, &mut part.r]))
+    .chain(trade.stop_moves.iter_mut().flat_map(|moved| [&mut moved.stop_r, &mut moved.price_r]))
 }
 
 /// The pages of `trades`, at least one: no trades are told too. In the order the trades were taken,
@@ -172,6 +175,8 @@ pub mod tests {
             news: None,
             one_r: Some(500.0),
             path: Vec::new(),
+            stop_moves: Vec::new(),
+            first_checklist: None,
         }
     }
 

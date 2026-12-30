@@ -197,6 +197,10 @@ impl ChartWorkspace {
             self.backtest.dashboard.open = false;
             self.show_trade(*trade, ctx);
         }
+        if let Some((trades, at)) = self.backtest.dashboard.go_through.take() {
+            self.backtest.dashboard.open = false;
+            self.look_again(trades, at, ctx);
+        }
     }
 
     /// What floats over the window: the choice of the account, a challenge's rules and milestones,
