@@ -18,7 +18,9 @@ Serve macOS 14 o successivo. Va bene sia sui Mac con chip Apple (M1 o successivo
 2. Apri Ombra. Il Mac dice che non può verificarla, perché non ha una firma a pagamento: premi **Fine**.
 3. Vai in **Impostazioni di Sistema > Privacy e sicurezza**, scorri in basso e premi **Apri comunque**, solo se ti fidi di chi ti ha dato il link. Serve una volta sola.
 
-Sul Mac il collegamento a MetaTrader 5 non è automatico: la guida qui sotto vale per Windows.
+4. **Scrivi i tre dati del conto** (numero, password e server) nella finestra che si apre e premi **Connect**. Se li hai in un messaggio, copialo e incollalo.
+
+Al resto pensa Ombra: scarica MetaTrader 5 (circa 500 MB) se non c'è, lo installa, entra nel conto e riceve i prezzi. La prima volta ci vogliono alcuni minuti: durante l'installazione MetaTrader può aprire una sua finestra, lasciala fare. Dopo, MetaTrader si apre e si chiude insieme a Ombra. La finestra dei tre dati si ritrova in **Settings > Data Sources > Connect MetaTrader 5**.
 
 ---
 

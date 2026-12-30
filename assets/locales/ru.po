@@ -27668,11 +27668,19 @@ msgstr "Введите пароль одной строкой."
 msgid "Type the server as your broker writes it."
 msgstr "Введите сервер так, как его указывает брокер."
 
-#: src/ui/connect/mod.rs
+#: src/platform.rs
+msgid "MetaTrader 5 was not installed: the Mac did not get your permission. Try again and type the password of this Mac when it asks."
+msgstr "MetaTrader 5 не установлен: Mac не получил вашего разрешения. Повторите попытку и введите пароль этого Mac, когда он его запросит."
+
+#: src/platform.rs
+msgid "It takes a few minutes. If the Mac asks for its password, type it: only macOS sees it."
+msgstr "Это займёт несколько минут. Если Mac запросит свой пароль, введите его: его видит только macOS."
+
+#: src/platform.rs
 msgid "When Windows asks for permission, press Yes. It takes a few minutes."
 msgstr "Когда Windows запросит разрешение, нажмите «Да». Это займёт несколько минут."
 
-#: src/ui/connect/mod.rs
+#: src/platform.rs
 msgid "Windows did not get the permission to install MetaTrader 5. Try again and press Yes when it asks."
 msgstr "Windows не получила разрешения на установку MetaTrader 5. Повторите попытку и нажмите «Да» в ответ на запрос."
 

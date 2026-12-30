@@ -1,5 +1,14 @@
 [
   {
+    "number": 202612302236,
+    "version": "2026.12.30-2",
+    "date": "2026-12-30",
+    "new": [
+      "Mac (Intel e Apple): il collegamento a MetaTrader 5 ora è automatico come su Windows. Alla prima apertura scrivi numero, password e server: Ombra scarica e installa MetaTrader 5, entra nel conto e riceve i prezzi. Poi MetaTrader si apre e si chiude insieme a Ombra. Chi aveva già un suo collegamento continua a usare quello."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202612302136,
     "version": "2026.12.30",
     "date": "2026-12-30",

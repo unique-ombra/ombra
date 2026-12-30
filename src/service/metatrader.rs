@@ -20,15 +20,18 @@ pub fn files_dirs() -> Vec<PathBuf> {
         }
         return dirs;
     }
-    env("HOME")
-        .map(|home| {
-            PathBuf::from(home).join(
-                "Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/\
-                 Program Files/MetaTrader 5/MQL5/Files",
-            )
-        })
-        .into_iter()
-        .collect()
+    let Some(home) = env("HOME") else {
+        return Vec::new();
+    };
+    let programs = PathBuf::from(home).join(
+        "Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/Program Files",
+    );
+    let found = terminals(&programs);
+    if found.is_empty() {
+        vec![programs.join("MetaTrader 5/MQL5/Files")]
+    } else {
+        found
+    }
 }
 
 /// The `MQL5/Files` of each folder of `root` that has one.
@@ -75,8 +78,7 @@ pub enum Trouble {
 
 static TROUBLE: AtomicU8 = AtomicU8::new(0);
 
-/// What stands in the way of the prices now. Always none on the Mac, where a program of its own
-/// starts MetaTrader.
+/// What stands in the way of the prices now.
 pub fn trouble() -> Option<Trouble> {
     [Trouble::Missing, Trouble::WithoutBridge, Trouble::Silent]
         .into_iter()
@@ -93,28 +95,42 @@ pub fn open_again() {
     WANTED.store(true, Ordering::Relaxed);
 }
 
+/// Whether something else than this app opens MetaTrader 5 and takes its prices here.
+pub fn has_own_programs() -> bool {
+    #[cfg(target_os = "macos")]
+    return crate::service::metatrader_mac::has_own_programs();
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
 /// Puts the bridge in every MetaTrader 5 of this computer, opens the one in use with it, minimised
-/// and without taking the keyboard, and goes on looking whether it answers ([`trouble`]).
-#[cfg(windows)]
+/// and without taking the keyboard, and goes on looking whether it answers ([`trouble`]). On the Mac
+/// it is kept open as long as this app is.
+#[cfg(any(windows, target_os = "macos"))]
 pub fn look_after() {
     let _ = std::thread::Builder::new()
         .name("open-metatrader".to_owned())
         .spawn(|| {
-            let env = |name: &str| std::env::var_os(name).map(PathBuf::from).unwrap_or_default();
-            let installed = env("APPDATA").join("MetaQuotes/Terminal");
-            let programs = env("ProgramFiles");
             let mut keeper = start::Keeper::default();
+            #[cfg(target_os = "macos")]
+            let mut kept: Option<std::time::Instant> = None;
             loop {
                 // While the account is being set up, the terminal is the setup's.
                 if crate::service::metatrader_setup::is_holding() {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                     continue;
                 }
+                // At most one try every 30 seconds.
+                #[cfg(target_os = "macos")]
+                if kept.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(30)) {
+                    kept = Some(std::time::Instant::now());
+                    open_again();
+                }
                 let Some(wait) = keeper.look(
-                &start::found(&installed, &programs),
-                &desktop::running,
-                &desktop::open_minimised,
-            ) else {
+                    &desktop::terminals(),
+                    &desktop::running,
+                    &desktop::open_minimised,
+                ) else {
                     break;
                 };
                 // Not a wait of its own length: someone may ask for the terminal meanwhile.
@@ -127,8 +143,19 @@ pub fn look_after() {
         });
 }
 
+/// Closes the terminal this app opened, when the app ends. Only on the Mac: on Windows it stays in
+/// the taskbar.
+#[cfg(target_os = "macos")]
+pub fn close_with_app() {
+    if !crate::service::metatrader_mac::has_own_programs()
+        && crate::service::metatrader_setup::has_opened()
+    {
+        crate::service::metatrader_mac::close(false);
+    }
+}
+
 /// Starting MetaTrader 5 with the bridge. Compiled for the tests everywhere.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 mod start {
     use super::{TROUBLE, Trouble, WANTED, data_folders};
     use std::path::{Path, PathBuf};
@@ -562,6 +589,19 @@ mod desktop {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
 
+    /// Every terminal of this computer.
+    pub(super) fn terminals() -> Vec<Terminal> {
+        let env = |name: &str| {
+            std::env::var_os(name)
+                .map(std::path::PathBuf::from)
+                .unwrap_or_default()
+        };
+        super::start::found(
+            &env("APPDATA").join("MetaQuotes/Terminal"),
+            &env("ProgramFiles"),
+        )
+    }
+
     /// The paths of the terminals that run, one a line. The paths, not only the name: a terminal of
     /// another broker may be open.
     pub(super) fn running() -> Option<String> {
@@ -618,6 +658,31 @@ mod desktop {
                 SW_SHOWMINNOACTIVE,
             );
         }
+    }
+}
+
+/// What the start asks of the Mac.
+#[cfg(target_os = "macos")]
+mod desktop {
+    use super::start::{self, Terminal};
+    use crate::service::metatrader_mac as mac;
+    use std::path::Path;
+
+    pub(super) use mac::running;
+
+    /// None before the official app is there: nothing could open them.
+    pub(super) fn terminals() -> Vec<Terminal> {
+        if mac::is_installed() {
+            // In Wine all of them keep their data beside the program.
+            start::found(Path::new(""), &mac::programs())
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub(super) fn open_minimised(terminal: &Terminal, parameters: &str) {
+        mac::open(&terminal.program, parameters);
+        mac::hide_soon();
     }
 }
 

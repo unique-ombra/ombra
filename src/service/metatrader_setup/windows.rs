@@ -1,10 +1,9 @@
 //! What the steps ask of Windows.
 
 use super::{
-    Computer, INSTALLER_HOST, OPENED_HERE, Prices, Reason, STOPPED, Stop, Terminal,
+    Computer, INSTALLER_HOST, OPENED_HERE, Prices, Reason, Stop, Terminal,
     is_from_metaquotes, key, note, terminals_in,
 };
-use crate::service::metatrader_bridge;
 use crate::service::system::powershell;
 use crate::service::update::download;
 use degenview_market_core::lock::lock;
@@ -12,7 +11,6 @@ use std::ffi::{OsStr, c_void};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime};
 
 const MAX_INSTALLER: u64 = 64 << 20;
@@ -136,18 +134,7 @@ impl Computer for Desktop {
     }
 
     fn prices(&self, since: SystemTime) -> Prices {
-        let status = metatrader_bridge::status();
-        let since = since
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as i64);
-        // What the last run of the terminal wrote says nothing of this one.
-        if !status.is_alive() || status.at < since || !status.connected {
-            Prices::None
-        } else if status.series.is_empty() {
-            Prices::Connected
-        } else {
-            Prices::Flowing
-        }
+        super::prices_since(since)
     }
 
     fn elapsed(&self) -> Duration {
@@ -155,18 +142,7 @@ impl Computer for Desktop {
     }
 
     fn pause(&self, moment: Duration) -> Result<(), Stop> {
-        const STEP: Duration = Duration::from_millis(200);
-        let start = Instant::now();
-        loop {
-            if STOPPED.load(Ordering::Relaxed) {
-                return Err(Stop::Asked);
-            }
-            let left = moment.saturating_sub(start.elapsed());
-            if left.is_zero() {
-                return Ok(());
-            }
-            std::thread::sleep(left.min(STEP));
-        }
+        super::pause_for(moment)
     }
 }
 

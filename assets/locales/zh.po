@@ -25720,11 +25720,19 @@ msgstr "请将密码输入在一行内。"
 msgid "Type the server as your broker writes it."
 msgstr "请按经纪商提供的写法输入服务器。"
 
-#: src/ui/connect/mod.rs
+#: src/platform.rs
+msgid "MetaTrader 5 was not installed: the Mac did not get your permission. Try again and type the password of this Mac when it asks."
+msgstr "MetaTrader 5 未安装：Mac 未获得你的许可。请重试，并在询问时输入这台 Mac 的密码。"
+
+#: src/platform.rs
+msgid "It takes a few minutes. If the Mac asks for its password, type it: only macOS sees it."
+msgstr "这需要几分钟。如果 Mac 询问密码，请输入：只有 macOS 能看到它。"
+
+#: src/platform.rs
 msgid "When Windows asks for permission, press Yes. It takes a few minutes."
 msgstr "当 Windows 请求权限时，请点击“是”。这需要几分钟。"
 
-#: src/ui/connect/mod.rs
+#: src/platform.rs
 msgid "Windows did not get the permission to install MetaTrader 5. Try again and press Yes when it asks."
 msgstr "Windows 未获得安装 MetaTrader 5 的权限。请重试，并在询问时点击“是”。"
 

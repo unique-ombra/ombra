@@ -58,6 +58,18 @@ pub fn verify_bundle(bundle: &Path, helper: &Path, team_id: &str) -> Result<(), 
     Ok(())
 }
 
+/// Custom build: whether the app at `bundle` is whole and signed by the team `team_id`.
+#[cfg(target_os = "macos")]
+pub fn is_signed_by(bundle: &Path, team_id: &str) -> bool {
+    requirement(team_id).is_ok_and(|requirement| {
+        run(Command::new(CODESIGN)
+            .args(["--verify", "--deep", "--strict"])
+            .arg(format!("--test-requirement={requirement}"))
+            .arg(bundle))
+        .is_ok_and(|output| output.success)
+    })
+}
+
 /// A Developer ID Application signature (Apple's anchor, the Developer ID CA intermediate and the
 /// Developer ID Application leaf) from `team_id`.
 fn requirement(team_id: &str) -> Result<String, String> {

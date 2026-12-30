@@ -7,12 +7,19 @@
 //!
 //! While this is at work, or its sheet is open ([`is_holding`]), `service::metatrader` leaves the
 //! terminal alone.
-#![cfg_attr(not(windows), allow(dead_code))]
+#![cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 
 #[cfg(test)]
 mod tests;
+#[cfg(target_os = "macos")]
+mod mac;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(target_os = "macos")]
+use mac as desktop;
+#[cfg(windows)]
+use windows as desktop;
 
 use crate::model::custom::Secret;
 use degenview_market_core::lock::lock;
@@ -192,6 +199,11 @@ pub fn note_opened(program: &Path) {
     *lock(&OPENED_HERE) = Some(program.to_owned());
 }
 
+/// Whether this app opened a terminal since it started.
+pub fn has_opened() -> bool {
+    lock(&OPENED_HERE).is_some()
+}
+
 /// Gives up at the next step. An installer already started goes on by itself.
 pub fn stop() {
     STOPPED.store(true, Ordering::Relaxed);
@@ -200,9 +212,9 @@ pub fn stop() {
 /// Before anything opens the terminal: removes a login file a run cut short left behind and, unless
 /// the person put it off, keeps the terminal for the sheet when there is something to set up.
 pub fn begin(is_put_off: bool) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
-        for terminal in windows::terminals() {
+        for terminal in desktop::terminals() {
             if let Some(data) = &terminal.data {
                 remove(&data.join(LOGIN_FILE));
             }
@@ -211,21 +223,21 @@ pub fn begin(is_put_off: bool) {
             hold(true);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = is_put_off;
 }
 
 /// Whether MetaTrader 5 was never connected here: the bridge has not written once and no terminal
-/// has an account. Always false on the Mac, where a program of its own starts MetaTrader.
+/// has an account.
 pub fn needs_setup() -> bool {
-    #[cfg(windows)]
-    return !windows::terminals().iter().any(Terminal::is_in_use);
-    #[cfg(not(windows))]
+    #[cfg(any(windows, target_os = "macos"))]
+    return !desktop::terminals().iter().any(Terminal::is_in_use);
+    #[cfg(not(any(windows, target_os = "macos")))]
     false
 }
 
 /// Starts connecting `account`, on a thread of its own. Does nothing while one is at work.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub fn start(account: Account) {
     {
         let mut state = lock(&STATE);
@@ -240,7 +252,7 @@ pub fn start(account: Account) {
         .spawn(move || {
             // A panic too leaves a state the person can go on from.
             let _end = EndBusy;
-            let outcome = connect(&windows::Desktop::default(), &account, &say);
+            let outcome = connect(&desktop::Desktop::default(), &account, &say);
             say(match outcome {
                 Ok(()) => State::Done,
                 Err(Stop::Asked) => State::Idle,
@@ -252,7 +264,7 @@ pub fn start(account: Account) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn start(_: Account) {}
 
 struct EndBusy;
@@ -712,6 +724,40 @@ const PRICES_WITHIN: Duration = Duration::from_secs(240);
 /// What a program just installed or just started is given to finish writing its files.
 const SETTLE: Duration = Duration::from_secs(5);
 
+/// What the bridge says of a terminal opened at `since`.
+#[cfg(any(windows, target_os = "macos"))]
+fn prices_since(since: SystemTime) -> Prices {
+    let status = crate::service::metatrader_bridge::status();
+    let since = since
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64);
+    // What the last run of the terminal wrote says nothing of this one.
+    if !status.is_alive() || status.at < since || !status.connected {
+        Prices::None
+    } else if status.series.is_empty() {
+        Prices::Connected
+    } else {
+        Prices::Flowing
+    }
+}
+
+/// Waits a moment, unless the person has had enough.
+#[cfg(any(windows, target_os = "macos"))]
+fn pause_for(moment: Duration) -> Result<(), Stop> {
+    const STEP: Duration = Duration::from_millis(200);
+    let start = std::time::Instant::now();
+    loop {
+        if STOPPED.load(Ordering::Relaxed) {
+            return Err(Stop::Asked);
+        }
+        let left = moment.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            return Ok(());
+        }
+        std::thread::sleep(left.min(STEP));
+    }
+}
+
 /// Looks until `found` answers, for `within` at most.
 fn wait<T>(
     computer: &dyn Computer,
@@ -800,9 +846,9 @@ fn install(
                 .iter()
                 .any(|known| key(&known.program) == key(&terminal.program))
         };
-        now.iter()
-            .find(is_new)
-            .or_else(|| chosen(&now, server, &|_| false))
+        // First the one that knows the server: on the Mac the usual one comes with it.
+        chosen(&now, server, &|program| computer.is_ours(program))
+            .or_else(|| now.iter().find(is_new))
             .cloned()
     })?
     .ok_or(Reason::NotInstalled)?;

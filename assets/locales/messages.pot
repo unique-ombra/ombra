@@ -23791,7 +23791,15 @@ msgstr ""
 msgid "When (n = {days}): half by {median} · 90% by {p90}"
 msgstr ""
 
-#: src/ui/connect/mod.rs
+#: src/platform.rs
+msgid "MetaTrader 5 was not installed: the Mac did not get your permission. Try again and type the password of this Mac when it asks."
+msgstr ""
+
+#: src/platform.rs
+msgid "It takes a few minutes. If the Mac asks for its password, type it: only macOS sees it."
+msgstr ""
+
+#: src/platform.rs
 msgid "When Windows asks for permission, press Yes. It takes a few minutes."
 msgstr ""
 
@@ -23936,7 +23944,7 @@ msgstr ""
 msgid "Windows could not protect the TLS key (error {code})"
 msgstr ""
 
-#: src/ui/connect/mod.rs
+#: src/platform.rs
 msgid ""
 "Windows did not get the permission to install MetaTrader 5. Try again and "
 "press Yes when it asks."

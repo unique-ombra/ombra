@@ -15,6 +15,8 @@ fn main() {
         show_error("Ombra failed to start", &error.to_string());
         std::process::exit(1);
     }
+    #[cfg(target_os = "macos")]
+    degenview::close_metatrader();
     // Custom build: MetaTrader 5 closes with DegenView, but start-mt5.sh decides that when it
     // sees this process end: it keeps MetaTrader open while alerts are waiting, so the alert
     // service still gets prices. Calling stop-mt5.sh here closed it even then.

@@ -20,6 +20,8 @@ pub mod live;
 pub mod macro_data;
 pub mod metatrader;
 pub mod metatrader_bridge;
+#[cfg(target_os = "macos")]
+pub mod metatrader_mac;
 pub mod metatrader_setup;
 pub mod llm;
 pub mod net;

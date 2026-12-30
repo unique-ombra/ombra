@@ -26034,11 +26034,19 @@ msgstr "पासवर्ड एक ही पंक्ति में लि�
 msgid "Type the server as your broker writes it."
 msgstr "सर्वर वैसे ही लिखें जैसे आपका ब्रोकर लिखता है।"
 
-#: src/ui/connect/mod.rs
+#: src/platform.rs
+msgid "MetaTrader 5 was not installed: the Mac did not get your permission. Try again and type the password of this Mac when it asks."
+msgstr "MetaTrader 5 इंस्टॉल नहीं हुआ: Mac को आपकी अनुमति नहीं मिली। फिर से कोशिश करें और पूछे जाने पर इस Mac का पासवर्ड लिखें।"
+
+#: src/platform.rs
+msgid "It takes a few minutes. If the Mac asks for its password, type it: only macOS sees it."
+msgstr "इसमें कुछ मिनट लगते हैं। अगर Mac अपना पासवर्ड माँगे, तो उसे लिखें: उसे केवल macOS देखता है।"
+
+#: src/platform.rs
 msgid "When Windows asks for permission, press Yes. It takes a few minutes."
 msgstr "जब Windows अनुमति माँगे, तो हाँ दबाएँ। इसमें कुछ मिनट लगते हैं।"
 
-#: src/ui/connect/mod.rs
+#: src/platform.rs
 msgid "Windows did not get the permission to install MetaTrader 5. Try again and press Yes when it asks."
 msgstr "Windows को MetaTrader 5 इंस्टॉल करने की अनुमति नहीं मिली। फिर से कोशिश करें और पूछे जाने पर हाँ दबाएँ।"
 

@@ -207,9 +207,7 @@ fn failure(reason: Reason) -> &'static str {
         Reason::NotGenuine => {
             tr!("The downloaded file is not signed by the makers of MetaTrader 5, so it was not opened. Try again later.")
         }
-        Reason::PermissionRefused => {
-            tr!("Windows did not get the permission to install MetaTrader 5. Try again and press Yes when it asks.")
-        }
+        Reason::PermissionRefused => crate::platform::metatrader_not_permitted(),
         Reason::NotInstalled => {
             tr!("MetaTrader 5 did not start. Try again, or install it from your broker's website.")
         }
@@ -242,10 +240,7 @@ fn progress(state: State) -> (usize, Option<String>) {
             0,
             Some(tr!("Downloading: {percent}%", percent = percent)),
         ),
-        State::Installing => (
-            0,
-            Some(tr!("When Windows asks for permission, press Yes. It takes a few minutes.").into()),
-        ),
+        State::Installing => (0, Some(crate::platform::metatrader_installs().into())),
         State::WaitingForTerminal => (1, None),
         State::WaitingForClose => (
             1,

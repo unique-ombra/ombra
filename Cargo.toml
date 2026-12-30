@@ -241,10 +241,12 @@ objc2-app-kit = { version = "0.3.2", features = [
     "NSMenuItem",
     "NSPasteboard",
     "NSResponder",
+    "NSRunningApplication",
     "NSScreen",
     "NSSound",
     "NSView",
     "NSWindow",
+    "NSWorkspace",
 ] }
 objc2-foundation = { version = "0.3.2", features = [
     "NSArray",
@@ -256,6 +258,7 @@ objc2-foundation = { version = "0.3.2", features = [
     "NSObject",
     "NSRunLoop",
     "NSString",
+    "NSURL",
 ] }
 objc2-service-management = { version = "0.3.2", features = ["SMAppService"] }
 objc2-user-notifications = { version = "0.3.2", features = [

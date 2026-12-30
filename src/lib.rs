@@ -32,6 +32,12 @@ pub use service::system::install_self::moved_home;
 pub use sync::transport::native::{CloudKitFactory, NativeApi};
 pub use sync::transport::{EventSink, TransportFactory};
 
+/// Custom build: closes the MetaTrader 5 this app opened.
+#[cfg(target_os = "macos")]
+pub fn close_metatrader() {
+    service::metatrader::close_with_app();
+}
+
 pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
     run_gui_with(None)
 }
@@ -88,9 +94,9 @@ pub fn run_gui_with(
     }
     // Custom build: the history that was being downloaded when the app was closed.
     service::history_plan::resume();
-    // Custom build: on the Mac a program of its own takes MetaTrader's prices to the push API.
-    #[cfg(windows)]
-    {
+    // Custom build: a Mac with programs of its own for MetaTrader and its prices keeps those.
+    #[cfg(any(windows, target_os = "macos"))]
+    if !service::metatrader::has_own_programs() {
         if let Err(error) = host::custom::relay::start(&store) {
             crash_report::note(&format!("MetaTrader relay not started: {error}"));
         }

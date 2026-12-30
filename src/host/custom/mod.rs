@@ -3,8 +3,8 @@
 
 mod detail;
 mod push;
-#[cfg(any(windows, test))]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(any(windows, target_os = "macos", test))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) mod relay;
 
 use crate::i18n::{tr, tr_n};
@@ -79,7 +79,8 @@ impl DataSourcesHost {
         }
         self.input.detail = self.detail.shown(ctx, view, &self.input.rows, now_ms);
         self.input.now_ms = now_ms;
-        self.input.connects_metatrader = cfg!(windows);
+        self.input.connects_metatrader = cfg!(windows)
+            || cfg!(target_os = "macos") && !crate::service::metatrader::has_own_programs();
         &self.input
     }
 

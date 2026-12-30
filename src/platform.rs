@@ -72,6 +72,28 @@ pub fn webhook_secret_hint() -> &'static str {
     }
 }
 
+/// Custom build: said while MetaTrader 5 is being installed.
+pub fn metatrader_installs() -> &'static str {
+    if cfg!(target_os = "macos") {
+        tr!("It takes a few minutes. If the Mac asks for its password, type it: only macOS sees it.")
+    } else {
+        tr!("When Windows asks for permission, press Yes. It takes a few minutes.")
+    }
+}
+
+/// Custom build: the person did not let the system install MetaTrader 5.
+pub fn metatrader_not_permitted() -> &'static str {
+    if cfg!(target_os = "macos") {
+        tr!(
+            "MetaTrader 5 was not installed: the Mac did not get your permission. Try again and type the password of this Mac when it asks."
+        )
+    } else {
+        tr!(
+            "Windows did not get the permission to install MetaTrader 5. Try again and press Yes when it asks."
+        )
+    }
+}
+
 /// What the System theme does, under Settings ▸ Appearance.
 pub fn system_theme_hint() -> &'static str {
     if cfg!(target_os = "macos") {
