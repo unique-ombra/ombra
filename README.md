@@ -10,7 +10,19 @@ Serve Windows 10 o 11 a 64 bit. Non serve un account GitHub.
 
 ---
 
-## Come si comincia
+## [⬇ Scarica Ombra per Mac](https://github.com/unique-ombra/ombra/releases/latest/download/Ombra.dmg)
+
+Serve un Mac con chip Apple (M1 o successivo) e macOS 14 o successivo.
+
+1. Apri `Ombra.dmg` e trascina **Ombra** sulla cartella **Applicazioni**.
+2. Apri Ombra. Il Mac dice che non può verificarla, perché non ha una firma a pagamento: premi **Fine**.
+3. Vai in **Impostazioni di Sistema > Privacy e sicurezza**, scorri in basso e premi **Apri comunque**, solo se ti fidi di chi ti ha dato il link. Serve una volta sola.
+
+Sul Mac il collegamento a MetaTrader 5 non è automatico: la guida qui sotto vale per Windows.
+
+---
+
+## Come si comincia su Windows
 
 Tieni pronti i tre dati del conto demo: **numero, password e server**. Te li dà chi ti ha passato questa pagina. Non scriverli mai qui su GitHub.
 
