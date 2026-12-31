@@ -123,11 +123,24 @@ fn in_prefix(program: &Path) -> Command {
     command
 }
 
+/// The file that says the official app has put everything in place on its disk.
+const READY: &str = ".ombra-ready";
+
+pub fn is_ready() -> bool {
+    prefix().is_some_and(|prefix| prefix.join(READY).is_file())
+}
+
+pub fn note_ready() {
+    if let Some(prefix) = prefix() {
+        let _ = std::fs::write(prefix.join(READY), "");
+    }
+}
+
 /// The terminals that run, one path a line, as `key` of the setup writes them. `?` is one whose path
 /// is not told. None when the Mac does not say what runs.
 pub fn running() -> Option<String> {
     let said = Command::new("/bin/ps")
-        .args(["-axwwo", "command="])
+        .args(["-axwwo", "pid=,command="])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -136,29 +149,60 @@ pub fn running() -> Option<String> {
     let Some(said) = said else {
         return has_window().then(|| "?\n".to_owned());
     };
-    Some({
-        let found = running_in(&String::from_utf8_lossy(&said.stdout), &programs());
-        // Not every Wine names its programs there: its window tells that one is open.
-        if found.is_empty() && has_window() {
-            "?\n".to_owned()
-        } else {
-            found
-        }
+    let found = running_in(
+        &String::from_utf8_lossy(&said.stdout),
+        &programs(),
+        &folder_of,
+    );
+    // Not every Wine names its programs there: its window tells that one is open.
+    Some(if found.is_empty() && has_window() {
+        "?\n".to_owned()
+    } else {
+        found
     })
 }
 
-fn running_in(processes: &str, programs: &Path) -> String {
+/// The folder a process works in: a terminal's own.
+fn folder_of(process: &str) -> Option<PathBuf> {
+    let said = Command::new("/usr/sbin/lsof")
+        .args(["-a", "-p", process, "-d", "cwd", "-Fn"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let said = String::from_utf8_lossy(&said.stdout).into_owned();
+    said.lines()
+        .find_map(|line| line.strip_prefix('n'))
+        .map(PathBuf::from)
+}
+
+fn running_in(
+    processes: &str,
+    programs: &Path,
+    folder_of: &dyn Fn(&str) -> Option<PathBuf>,
+) -> String {
     const ROOT: &str = "c:\\program files\\";
-    let programs = programs.to_string_lossy().replace('/', "\\");
+    let windows = |path: &Path| path.to_string_lossy().replace('/', "\\");
     processes
         .lines()
         .filter_map(|line| {
-            let line = line.to_lowercase();
-            let end = line.find(TERMINAL)? + TERMINAL.len();
-            let path = line[..end].rfind(ROOT).map(|at| &line[at + ROOT.len()..end]);
-            Some(match path {
-                Some(path) => format!("{programs}\\{path}\n"),
-                None => "?\n".to_owned(),
+            let (process, command) = line.trim_start().split_once(' ')?;
+            let command = command.trim_start().to_lowercase();
+            let end = command.find(TERMINAL)? + TERMINAL.len();
+            let started = &command[..end];
+            if let Some(at) = started.rfind(ROOT) {
+                let path = &started[at + ROOT.len()..];
+                return Some(format!("{}\\{path}\n", windows(programs)));
+            }
+            // Something else that only speaks of a terminal: a search, or `taskkill`.
+            if started != TERMINAL && !started.ends_with(&format!("\\{TERMINAL}")) {
+                return None;
+            }
+            Some(match folder_of(process) {
+                Some(folder) if folder.join(TERMINAL).is_file() => {
+                    format!("{}\n", windows(&folder.join(TERMINAL)))
+                }
+                _ => "?\n".to_owned(),
             })
         })
         .collect()
@@ -297,20 +341,29 @@ mod tests {
 
     #[test]
     fn finds_the_terminals_that_run() {
-        let processes = "/sbin/launchd\n\
-            C:\\Program Files\\MetaTrader 5\\terminal64.exe /portable /config:config\\a.ini\n\
-            /Applications/x/wine C:\\Program Files\\OANDA TMS MT5 Terminal\\terminal64.exe\n\
-            terminal64.exe\n\
-            C:\\windows\\system32\\services.exe\n";
-        let found = running_in(processes, Path::new("/Users/a/drive_c/Program Files"));
+        let root = std::env::temp_dir().join(format!("ombra-runs-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join(TERMINAL), "").unwrap();
+        let processes = "    1 /sbin/launchd\n\
+            20 C:\\Program Files\\MetaTrader 5\\terminal64.exe /portable /config:config\\a.ini\n\
+            21 /Applications/x/wine C:\\Program Files\\OANDA TMS MT5 Terminal\\terminal64.exe\n\
+            22 terminal64.exe /config:config\\b.ini\n\
+            23 terminal64.exe\n\
+            24 C:\\windows\\system32\\taskkill.exe /im terminal64.exe\n\
+            25 C:\\windows\\system32\\services.exe\n";
+        let folder = |process: &str| (process == "22").then(|| root.clone());
+        let found = running_in(processes, Path::new("/Users/a/drive_c/Program Files"), &folder);
+        let known = root.join(TERMINAL).to_string_lossy().replace('/', "\\");
         assert_eq!(
             found.lines().collect::<Vec<_>>(),
             [
                 "\\Users\\a\\drive_c\\Program Files\\metatrader 5\\terminal64.exe",
                 "\\Users\\a\\drive_c\\Program Files\\oanda tms mt5 terminal\\terminal64.exe",
+                &known,
                 "?",
             ]
         );
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

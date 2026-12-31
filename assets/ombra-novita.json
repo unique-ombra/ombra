@@ -1,5 +1,16 @@
 [
   {
+    "number": 202612310103,
+    "version": "2026.12.31-2",
+    "date": "2026-12-31",
+    "new": [],
+    "fixed": [
+      "Mac: risolto il messaggio \"The server did not answer\". Ombra ora usa sempre il MetaTrader di OANDA, l'unico che conosce quel server, e capisce se il login è riuscito, rifiutato o senza rete.",
+      "Mac: chiudendo Ombra con Cmd+Q si chiude anche MetaTrader. Se MetaTrader resta senza mandare prezzi, Ombra lo riavvia da sola.",
+      "Mac: un'installazione interrotta a metà viene rifatta dall'inizio invece di bloccare i tentativi successivi."
+    ]
+  },
+  {
     "number": 202612310002,
     "version": "2026.12.31",
     "date": "2026-12-31",

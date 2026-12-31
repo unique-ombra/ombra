@@ -114,11 +114,33 @@ pub fn look_after() {
             let mut keeper = start::Keeper::default();
             #[cfg(target_os = "macos")]
             let mut kept: Option<std::time::Instant> = None;
+            #[cfg(target_os = "macos")]
+            let mut renewed: Option<std::time::Instant> = None;
             loop {
                 // While the account is being set up, the terminal is the setup's.
                 if crate::service::metatrader_setup::is_holding() {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                     continue;
+                }
+                #[cfg(target_os = "macos")]
+                {
+                    // Put off before there was any account: there is nothing to open.
+                    if crate::service::metatrader_setup::is_untouched() {
+                        std::thread::sleep(std::time::Duration::from_secs(5));
+                        continue;
+                    }
+                    // One opened here that stays silent is closed, and opened again below.
+                    let is_stuck = matches!(
+                        trouble(),
+                        Some(Trouble::WithoutBridge | Trouble::Silent)
+                    );
+                    if is_stuck
+                        && renewed.is_none_or(|at| at.elapsed().as_secs() >= 600)
+                        && desktop::is_ours()
+                    {
+                        renewed = Some(std::time::Instant::now());
+                        crate::service::metatrader_mac::close(false);
+                    }
                 }
                 // At most one try every 30 seconds.
                 #[cfg(target_os = "macos")]
@@ -147,10 +169,11 @@ pub fn look_after() {
 /// the taskbar.
 #[cfg(target_os = "macos")]
 pub fn close_with_app() {
-    if !crate::service::metatrader_mac::has_own_programs()
-        && crate::service::metatrader_setup::has_opened()
-    {
-        crate::service::metatrader_mac::close(false);
+    use crate::service::{metatrader_mac, metatrader_setup};
+
+    // Taken: asked for twice, once is enough.
+    if metatrader_setup::take_opened().is_some() && !metatrader_mac::has_own_programs() {
+        metatrader_mac::close(false);
     }
 }
 
@@ -175,7 +198,7 @@ mod start {
     /// How long a terminal found open may take to show that it has the bridge, and how long one
     /// opened here may take to load, connect and start it.
     const FOUND_OPEN: Duration = Duration::from_secs(60);
-    const OPENED: Duration = Duration::from_secs(120);
+    const OPENED: Duration = Duration::from_secs(if cfg!(all(target_os = "macos", not(test))) { 240 } else { 120 });
 
     #[derive(Clone, Debug, PartialEq)]
     pub(super) struct Terminal {
@@ -257,6 +280,8 @@ mod start {
             .max_by_key(|terminal| {
                 let logged_in = modified(&terminal.data.join("config/accounts.dat"));
                 (
+                    // Where the account was set up, whatever another one once wrote.
+                    crate::service::metatrader_setup::set_up_at(&terminal.data),
                     answered(&terminal.data),
                     logged_in,
                     modified(&terminal.data.join("origin.txt")),
@@ -669,6 +694,15 @@ mod desktop {
     use std::path::Path;
 
     pub(super) use mac::running;
+
+    /// Whether every terminal that runs was opened here: they close together.
+    pub(super) fn is_ours() -> bool {
+        let running = running().unwrap_or_default();
+        !running.is_empty()
+            && running.lines().all(|path| {
+                crate::service::metatrader_setup::has_opened(Path::new(path))
+            })
+    }
 
     /// None before the official app is there: nothing could open them.
     pub(super) fn terminals() -> Vec<Terminal> {

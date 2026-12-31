@@ -2,10 +2,9 @@
 //! terminal in it. The terminal of a broker whose servers that one does not know is installed in
 //! there, with the installer Windows uses.
 
-use super::{Computer, INSTALLER_HOST, OPENED_HERE, Prices, Reason, Stop, Terminal, key, note};
+use super::{Computer, INSTALLER_HOST, Prices, Reason, Stop, Terminal, key, note};
 use crate::service::metatrader_mac as mac;
 use crate::service::update::code_signature;
-use degenview_market_core::lock::lock;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -20,6 +19,8 @@ const LOOK: Duration = Duration::from_millis(300);
 const UNPACKED_WITHIN: Duration = Duration::from_secs(900);
 /// How long nothing is written before the disk counts as ready.
 const QUIET: Duration = Duration::from_secs(20);
+/// How long the official app is given at least: a disk made before looks quiet from the start.
+const AT_WORK: Duration = Duration::from_secs(60);
 const BROKERS_WITHIN: Duration = Duration::from_secs(420);
 
 /// For when this person may not write in Applications. Run by macOS as administrator, once the person typed the Mac's password in its own window. What
@@ -91,13 +92,19 @@ impl Computer for Desktop {
     }
 
     fn is_ours(&self, program: &Path) -> bool {
-        // One nobody has logged in to has nothing to lose.
-        let is_unused = program
-            .parent()
-            .is_some_and(|folder| !super::is_used(folder));
-        is_unused && program.is_file() || lock(&OPENED_HERE)
-            .as_deref()
-            .is_some_and(|opened| key(opened) == key(program))
+        // One that was never connected has nothing to lose; but all of them close together.
+        let is_new = || {
+            let used: Vec<String> = terminals()
+                .iter()
+                .filter(|terminal| terminal.was_connected())
+                .map(|terminal| key(&terminal.program))
+                .collect();
+            mac::running().unwrap_or_default().lines().all(|path| {
+                let path = path.to_lowercase();
+                path != "?" && !used.contains(&path)
+            })
+        };
+        super::has_opened(program) || is_new()
     }
 
     fn note_ours(&self, program: &Path) {
@@ -159,6 +166,34 @@ impl Computer for Desktop {
             mac::hide_soon();
         }
         prices
+    }
+
+    /// The bridge writes only once the terminal is connected to the broker.
+    fn is_connected(&self, data: &Path, since: SystemTime) -> bool {
+        #[derive(serde::Deserialize)]
+        struct Status {
+            connected: bool,
+        }
+        // This terminal's own file, and written by this start of it.
+        let file = data.join(super::ANSWERS[0]);
+        let is_new = std::fs::metadata(&file)
+            .and_then(|file| file.modified())
+            .is_ok_and(|at| at > since);
+        is_new
+            && std::fs::read(file)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Status>(&bytes).ok())
+                .is_some_and(|status| status.connected)
+    }
+
+    fn keeps_log_to_itself(&self) -> bool {
+        true
+    }
+
+    /// The first start does work of its own, which an older Mac takes a while for.
+    fn login_waits(&self) -> &[Duration] {
+        const WAITS: [Duration; 2] = [Duration::from_secs(100), Duration::from_secs(180)];
+        &WAITS
     }
 
     fn elapsed(&self) -> Duration {
@@ -335,7 +370,18 @@ impl Desktop {
             .stderr(errors)
             .spawn()
             .map_err(|_| Reason::NotInstalled)?;
-        let done = self.wait_for(child, &|| {})?;
+        // The package's own installer, if it came to that, ends by opening the app and waiting for it
+        // to close, which it does not do by itself.
+        let there = Cell::new(None::<Instant>);
+        let done = self.wait_for(child, &|| {
+            if mac::is_installed() {
+                let since = there.get().unwrap_or_else(Instant::now);
+                there.set(Some(since));
+                if since.elapsed() > Duration::from_secs(90) {
+                    mac::end_app();
+                }
+            }
+        })?;
         let errors = std::fs::read_to_string(&said).unwrap_or_default();
         let _ = std::fs::remove_file(&said);
         // Its last step only opens a web page: that one may fail.
@@ -350,95 +396,156 @@ impl Desktop {
         })
     }
 
-    /// Opens the official app once, which puts its Windows disk and the usual terminal in place, and
-    /// closes the terminal it opens.
+    /// Waits until nothing under `folder` has changed for `still`. False when that takes too long.
+    fn settles(&self, folder: &Path, still: Duration, within: Duration) -> Result<bool, Stop> {
+        let mut last = (size_of_all(folder), Instant::now());
+        let settled = super::wait(self, within, 2 * super::SECOND, || {
+            let now = size_of_all(folder);
+            if now != last.0 {
+                last = (now, Instant::now());
+            }
+            (last.1.elapsed() >= still).then_some(())
+        })?;
+        Ok(settled.is_some())
+    }
+
+    /// Opens the official app once, which puts its Windows disk and the usual terminal in place.
     fn unpack(&self, is_new: bool) -> Result<(), Stop> {
+        let outcome = self.unpack_now(is_new);
+        if outcome.is_err() {
+            mac::end_app();
+            mac::end_all();
+        }
+        outcome
+    }
+
+    fn unpack_now(&self, is_new: bool) -> Result<(), Stop> {
         let program = mac::usual_terminal();
-        if program.is_file() && !is_new {
+        let is_used = program.parent().is_some_and(super::is_used);
+        if program.is_file() && !is_new && (is_used || mac::is_ready()) {
             return Ok(());
         }
+        // One left open would not do what it is told now.
+        mac::end_app();
+        mac::end_all();
         self.note_ours(&program);
         // As its own package does after installing it: this only puts the files in place.
-        let child = system("/usr/bin/open")
+        let started = Instant::now();
+        let mut child = system("/usr/bin/open")
             .args(["-W", "-a", mac::APP, "--args", "--install"])
-            .spawn();
-        if let Ok(mut child) = child {
-            // It may stay open once done: the disk is ready when nothing more is written.
-            let done = super::wait(self, UNPACKED_WITHIN, super::SECOND, || {
-                let has_ended = !matches!(child.try_wait(), Ok(None));
-                (has_ended || program.is_file() && mac::is_quiet_for(QUIET)).then_some(())
-            });
-            let _ = child.kill();
-            let _ = child.wait();
-            mac::end_app();
-            done?;
+            .spawn()
+            .map_err(|_| Reason::NotInstalled)?;
+        // It stays open once done: that is when the files are there and nothing more is written.
+        let done = super::wait(self, UNPACKED_WITHIN, super::SECOND, || {
+            let has_ended = !matches!(child.try_wait(), Ok(None));
+            let is_there = program.is_file() && started.elapsed() > AT_WORK;
+            (has_ended || is_there && mac::is_quiet_for(QUIET)).then_some(())
+        });
+        let settled = match &done {
+            Ok(Some(())) => self.settles(&mac::programs(), QUIET, UNPACKED_WITHIN),
+            _ => Ok(false),
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        mac::end_app();
+        done?;
+        if !settled? || !program.is_file() {
+            note("the official app did not put its files in place");
+            return Err(Reason::NotInstalled.into());
         }
-        if program.is_file() {
-            if self.is_running(&program) {
-                mac::end_all();
-                self.pause(super::SETTLE)?;
-            }
-            return Ok(());
-        }
-        let _ = system("/usr/bin/open").args(["-a", mac::APP]).status();
-        super::wait(self, UNPACKED_WITHIN, super::SECOND, || {
-            (program.is_file() && self.is_running(&program)).then_some(())
-        })?
-        .ok_or(Reason::NotInstalled)?;
-        self.pause(2 * super::SETTLE)?;
-        // Just made, it has nothing to save, and its first window would wait for an answer.
+        // Just made, a terminal has nothing to save, and its first window waits for an answer.
         mac::end_all();
-        super::wait(self, Duration::from_secs(60), super::SECOND, || {
-            (!self.is_running(&program)).then_some(())
-        })?;
+        self.pause(super::SETTLE)?;
+        mac::note_ready();
         Ok(())
     }
 
-    /// Installs the broker's terminal in the official app's Wine. Without it the usual one is tried:
-    /// it may know the server.
+    /// Installs the broker's terminal in the official app's Wine: the usual one does not know the
+    /// server, and does not even say so.
     fn install_brokers(&self, installer: &Path) -> Result<(), Stop> {
-        let known = terminals().len();
+        let theirs = || {
+            terminals()
+                .into_iter()
+                .find(|found| super::chosen(std::slice::from_ref(found), super::USUAL_SERVER, &|_| false).is_some())
+        };
+        if theirs().is_some() {
+            return Ok(());
+        }
+        let outcome = self.run_brokers(installer, &theirs);
+        // Its last page stays open, and it may have started the terminal: the login does that.
+        mac::end_all();
+        self.pause(super::SECOND)?;
+        match &outcome {
+            Ok(()) => {
+                note("the broker's terminal is installed");
+                let _ = std::fs::remove_file(installer);
+            }
+            // Half of it would be taken for a whole one the next time.
+            Err(_) => {
+                if let Some(folder) = theirs().as_ref().and_then(|found| found.program.parent()) {
+                    let _ = std::fs::remove_dir_all(folder);
+                }
+            }
+        }
+        outcome
+    }
+
+    fn run_brokers(
+        &self,
+        installer: &Path,
+        theirs: &dyn Fn() -> Option<Terminal>,
+    ) -> Result<(), Stop> {
         let file = format!("Z:{}", installer.to_string_lossy().replace('/', "\\"));
-        let child = mac::wine().args([&file, "/auto"]).spawn();
-        let mut child = child.map_err(|_| Reason::NotInstalled)?;
+        let mut child = mac::wine()
+            .args([&file, "/auto"])
+            .spawn()
+            .map_err(|_| Reason::NotInstalled)?;
         let mut ended: Option<Instant> = None;
         let found = super::wait(self, BROKERS_WITHIN, super::SECOND, || {
-            if terminals().len() > known {
-                return Some(true);
+            if let Some(found) = theirs() {
+                return Some(Some(found));
             }
             if ended.is_none() && !matches!(child.try_wait(), Ok(None)) {
                 ended = Some(Instant::now());
             }
             // It may hand its work to another process and end before it.
             ended
-                .is_some_and(|ended| ended.elapsed() > Duration::from_secs(45))
-                .then_some(false)
+                .is_some_and(|ended| ended.elapsed() > Duration::from_secs(60))
+                .then_some(None)
         });
-        if found.is_err() {
-            let _ = child.kill();
-        }
-        if found? != Some(true) {
-            let _ = child.kill();
-            note(&format!(
-                "the broker's terminal was not installed (ended: {}): the usual one is tried",
-                ended.is_some()
-            ));
-            self.note_ours(&mac::usual_terminal());
-            return Ok(());
-        }
-        // The program is there before the rest of its files, and the installer stays on its last page.
-        super::wait(self, Duration::from_secs(120), super::SECOND, || {
-            (!matches!(child.try_wait(), Ok(None)) || mac::is_quiet_for(QUIET)).then_some(())
-        })?;
-        // The terminal it may have opened goes too: the login starts it again.
-        mac::end_all();
+        let settled = match &found {
+            Ok(Some(Some(found))) => {
+                let folder = found.program.parent().unwrap_or(&found.program);
+                self.settles(folder, QUIET, BROKERS_WITHIN)
+            }
+            _ => Ok(false),
+        };
         let _ = child.kill();
         let _ = child.wait();
-        self.pause(super::SECOND)?;
-        note("the broker's terminal is installed");
-        let _ = std::fs::remove_file(installer);
+        found?;
+        if !settled? {
+            note(&format!(
+                "the broker's terminal was not installed (its installer ended: {})",
+                ended.is_some()
+            ));
+            return Err(Reason::NotInstalled.into());
+        }
         Ok(())
     }
+}
+
+/// How many files there are under `folder`, and how large they are together.
+fn size_of_all(folder: &Path) -> (u64, u64) {
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| match entry.metadata() {
+            Ok(data) if data.is_dir() => size_of_all(&entry.path()),
+            Ok(data) => (1, data.len()),
+            Err(_) => (0, 0),
+        })
+        .fold((0, 0), |all, one| (all.0 + one.0, all.1 + one.1))
 }
 
 fn content_length(headers: &str) -> Option<u64> {
@@ -500,32 +607,72 @@ mod tests {
         assert_eq!(content_length("HTTP/2 200\r\nContent-Length: 42\r\n"), Some(42));
     }
 
-    /// The real steps on this Mac, on a disk of their own: `HOME` and `OMBRA_TEST_MT5` say where, and
-    /// `OMBRA_TEST_SETUP` which installer. Nothing is logged in to.
+    /// The real steps on this Mac with an account that does not exist, on a disk of its own: `HOME`
+    /// and `OMBRA_TEST_MT5` say where, and `OMBRA_TEST_SETUP` is the broker's installer.
     #[test]
     #[ignore = "starts MetaTrader"]
-    fn a_brokers_terminal_installs_and_starts() {
-        let setup = PathBuf::from(std::env::var_os("OMBRA_TEST_SETUP").expect("the installer"));
-        let desktop = Desktop::default();
-        let step = |what: &str| eprintln!("{:?} {what}", desktop.elapsed());
-        if terminals().len() < 2 {
-            desktop.install_brokers(&setup).unwrap();
+    fn an_unknown_account_is_refused_by_the_broker() {
+        struct Trial(Desktop);
+        impl Computer for Trial {
+            fn terminals(&self) -> Vec<Terminal> {
+                self.0.terminals()
+            }
+            fn is_running(&self, program: &Path) -> bool {
+                self.0.is_running(program)
+            }
+            fn is_ours(&self, program: &Path) -> bool {
+                self.0.is_ours(program)
+            }
+            fn note_ours(&self, program: &Path) {
+                self.0.note_ours(program);
+            }
+            fn download(&self, _: &str, _: &dyn Fn(u8)) -> Result<PathBuf, Stop> {
+                Ok(PathBuf::from(
+                    std::env::var_os("OMBRA_TEST_SETUP").expect("the installer"),
+                ))
+            }
+            fn install(&self, installer: &Path) -> Result<(), Stop> {
+                self.0.install_brokers(installer)
+            }
+            fn open(&self, terminal: &Terminal, parameters: &str) {
+                eprintln!("{:?} open {terminal:?}", self.elapsed());
+                self.0.open(terminal, parameters);
+            }
+            fn close(&self, program: &Path) {
+                eprintln!("{:?} close", self.elapsed());
+                self.0.close(program);
+            }
+            fn prices(&self, since: SystemTime) -> Prices {
+                self.0.prices(since)
+            }
+            fn is_connected(&self, data: &Path, since: SystemTime) -> bool {
+                self.0.is_connected(data, since)
+            }
+            fn keeps_log_to_itself(&self) -> bool {
+                true
+            }
+            fn login_waits(&self) -> &[Duration] {
+                self.0.login_waits()
+            }
+            fn elapsed(&self) -> Duration {
+                self.0.elapsed()
+            }
+            fn pause(&self, moment: Duration) -> Result<(), Stop> {
+                self.0.pause(moment)
+            }
         }
-        for terminal in terminals() {
-            step(&format!("{terminal:?}"));
-        }
-        let all = terminals();
-        let terminal = super::super::chosen(&all, "OANDATMS-MT5", &|_| false).expect("OANDA's");
-        step(&format!("running: {:?}", mac::running()));
-        super::super::close(&desktop, &terminal.program, &|_| {}).unwrap();
-        step("closed");
-        desktop.open(terminal, "/portable");
-        for _ in 0..4 {
-            desktop.pause(Duration::from_secs(5)).unwrap();
-            step(&format!("running: {:?}", mac::running()));
-        }
-        super::super::close(&desktop, &terminal.program, &|_| {}).unwrap();
-        step(&format!("closed again: {:?}", mac::running()));
+        let account = super::super::Account {
+            number: "10000001".to_owned(),
+            password: crate::model::custom::Secret("Prova-finta-1".to_owned()),
+            server: super::super::USUAL_SERVER.to_owned(),
+        };
+        let trial = Trial(Desktop::default());
+        let outcome = super::super::connect(&trial, &account, &|state| {
+            eprintln!("{:?} {state:?}", trial.elapsed());
+        });
+        eprintln!("{:?} {outcome:?}", trial.elapsed());
+        eprintln!("running after: {:?}", mac::running());
         mac::end_all();
+        assert_eq!(outcome, Err(Reason::WrongAccount.into()));
     }
 }

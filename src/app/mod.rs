@@ -595,6 +595,9 @@ impl eframe::App for DegenViewApp {
         // Stops the MCP server and writes the activity log's last rows (they are otherwise
         // written about once a second, so a quit would lose the final moments).
         self.mcp.shutdown();
+        // Custom build: Cmd+Q ends the app here, and nothing after its window runs.
+        #[cfg(target_os = "macos")]
+        crate::service::metatrader::close_with_app();
         if let Err(error) = self.updates.relaunch_if_armed() {
             eprintln!("{error}");
         }

@@ -199,9 +199,27 @@ pub fn note_opened(program: &Path) {
     *lock(&OPENED_HERE) = Some(program.to_owned());
 }
 
-/// Whether this app opened a terminal since it started.
-pub fn has_opened() -> bool {
-    lock(&OPENED_HERE).is_some()
+/// The terminal this app opened, if it did, which from now on is nobody's.
+pub fn take_opened() -> Option<PathBuf> {
+    lock(&OPENED_HERE).take()
+}
+
+/// Whether this app opened the terminal of `program`.
+pub fn has_opened(program: &Path) -> bool {
+    lock(&OPENED_HERE)
+        .as_deref()
+        .is_some_and(|opened| key(opened) == key(program))
+}
+
+/// When the account set up here was last logged in to in the terminal with this data.
+pub fn set_up_at(data: &Path) -> Option<SystemTime> {
+    std::fs::metadata(data.join(ACCOUNT_FILE)).ok()?.modified().ok()
+}
+
+/// Whether no terminal here ever had an account or prices: there is nothing to open yet.
+#[cfg(any(windows, target_os = "macos"))]
+pub fn is_untouched() -> bool {
+    !desktop::terminals().iter().any(Terminal::is_in_use)
 }
 
 /// Gives up at the next step. An installer already started goes on by itself.
@@ -231,7 +249,7 @@ pub fn begin(is_put_off: bool) {
 /// has an account.
 pub fn needs_setup() -> bool {
     #[cfg(any(windows, target_os = "macos"))]
-    return !desktop::terminals().iter().any(Terminal::is_in_use);
+    return !desktop::terminals().iter().any(Terminal::was_connected);
     #[cfg(not(any(windows, target_os = "macos")))]
     false
 }
@@ -318,6 +336,18 @@ struct Terminal {
 }
 
 impl Terminal {
+    /// Whether it was ever logged in for sure. On the Mac a login that failed leaves accounts too.
+    #[cfg(any(windows, target_os = "macos"))]
+    fn was_connected(&self) -> bool {
+        if cfg!(windows) {
+            return self.is_in_use();
+        }
+        self.data.as_deref().is_some_and(|data| {
+            data.join(ACCOUNT_FILE).is_file()
+                || ANSWERS.iter().any(|file| data.join(file).is_file())
+        })
+    }
+
     fn is_in_use(&self) -> bool {
         self.data.as_deref().is_some_and(is_used)
     }
@@ -402,15 +432,14 @@ fn chosen<'a>(
     server: &str,
     is_ours: &dyn Fn(&Path) -> bool,
 ) -> Option<&'a Terminal> {
+    let is_theirs = |terminal: &Terminal| {
+        let folder = terminal.program.parent().and_then(Path::file_name);
+        let name = folder.unwrap_or_default().to_string_lossy().to_lowercase();
+        !is_oanda_tms(server) || name.contains("oanda") || name.contains("tms")
+    };
     terminals
         .iter()
-        .filter(|terminal| {
-            let name = key(&terminal.program);
-            !is_oanda_tms(server)
-                || name.contains("oanda")
-                || name.contains("tms")
-                || is_ours(&terminal.program)
-        })
+        .filter(|terminal| is_theirs(terminal) || is_ours(&terminal.program))
         .max_by_key(|terminal| {
             let accounts = terminal.data.as_ref().and_then(|data| {
                 std::fs::metadata(data.join(ACCOUNTS))
@@ -418,7 +447,7 @@ fn chosen<'a>(
                     .modified()
                     .ok()
             });
-            (terminal.data.is_some(), accounts)
+            (is_theirs(terminal), terminal.data.is_some(), accounts)
         })
 }
 
@@ -577,6 +606,8 @@ fn login_said(log: &str, number: &str) -> Option<Login> {
             let line = line.to_lowercase();
             if line.contains("authorized on ") {
                 Some(Login::In)
+            } else if line.contains("no connection to ") {
+                Some(Login::Failed)
             } else if line.contains("authorization on ") && line.contains(" failed") {
                 let is_final = line.contains("invalid") || line.contains("disabled");
                 Some(if is_final { Login::Refused } else { Login::Failed })
@@ -585,6 +616,36 @@ fn login_said(log: &str, number: &str) -> Option<Login> {
             }
         })
         .last()
+}
+
+/// The end of the terminal's newest log, for the app's own: without account numbers and addresses.
+fn last_said(data: &Path) -> String {
+    let newest = std::fs::read_dir(data.join("logs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|file| {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            name.ends_with(".log") && name.starts_with(|first: char| first.is_ascii_digit())
+        })
+        .max();
+    let log = newest
+        .and_then(|file| std::fs::read(file).ok())
+        .map(|bytes| text_of(&bytes))
+        .unwrap_or_default();
+    let lines: Vec<String> = log
+        .lines()
+        .filter(|line| !line.contains("performed from"))
+        .map(|line| {
+            let words = line.split('\'').enumerate().map(|(index, part)| {
+                let is_account = index % 2 == 1 && part.bytes().all(|byte| byte.is_ascii_digit());
+                if is_account { "#" } else { part }
+            });
+            words.collect::<Vec<_>>().join("'")
+        })
+        .collect();
+    lines[lines.len().saturating_sub(15)..].join("\n")
 }
 
 /// The lines that make a terminal log in to its account again, with the password it keeps. Logged in
@@ -666,7 +727,10 @@ impl Logs {
             log.take(4 << 20).read_to_end(&mut bytes).ok()?;
             Some(wide_text(&bytes))
         };
-        self.files().filter_map(read_from).collect()
+        // Named by the day: the newest last.
+        let mut files: Vec<PathBuf> = self.files().collect();
+        files.sort();
+        files.into_iter().filter_map(read_from).collect()
     }
 }
 
@@ -687,6 +751,19 @@ trait Computer {
     /// Asks the terminal to close, as its own button does.
     fn close(&self, program: &Path);
     fn prices(&self, since: SystemTime) -> Prices;
+    /// Whether the terminal opened at `since` says, by other means than its log, that it is in.
+    fn is_connected(&self, _data: &Path, _since: SystemTime) -> bool {
+        false
+    }
+    /// Whether what the terminal logs is not on disk before it closes.
+    fn keeps_log_to_itself(&self) -> bool {
+        false
+    }
+    /// How long each try to log in may take, which is how long the login file may exist.
+    fn login_waits(&self) -> &[Duration] {
+        const WAITS: [Duration; 1] = [Duration::from_secs(90)];
+        &WAITS
+    }
     /// Since these steps began.
     fn elapsed(&self) -> Duration;
     /// Waits a moment. Fails when the person has had enough.
@@ -718,11 +795,8 @@ const SECOND: Duration = Duration::from_secs(1);
 const INSTALLED_WITHIN: Duration = Duration::from_secs(300);
 const STARTED_WITHIN: Duration = Duration::from_secs(120);
 const CLOSED_WITHIN: Duration = Duration::from_secs(600);
-/// How long the login file may exist.
-/// On the Mac the first start also brings Wine's disk up to date.
-const LOGGED_IN_WITHIN: Duration =
-    Duration::from_secs(if cfg!(target_os = "macos") { 180 } else { 90 });
-const PRICES_WITHIN: Duration = Duration::from_secs(240);
+const PRICES_WITHIN: Duration =
+    Duration::from_secs(if cfg!(target_os = "macos") { 420 } else { 240 });
 /// What a program just installed or just started is given to finish writing its files.
 const SETTLE: Duration = Duration::from_secs(5);
 
@@ -780,8 +854,8 @@ fn wait<T>(
 }
 
 fn connect(computer: &dyn Computer, account: &Account, say: &dyn Fn(State)) -> Result<(), Stop> {
-    let is_ours = |program: &Path| computer.is_ours(program);
-    let found = chosen(&computer.terminals(), &account.server, &is_ours).cloned();
+    // Not one that was only opened here: it may not know the server, and would never say so.
+    let found = chosen(&computer.terminals(), &account.server, &|_| false).cloned();
     let terminal = match found {
         Some(terminal) => terminal,
         None => install(computer, &account.server, say)?,
@@ -791,24 +865,60 @@ fn connect(computer: &dyn Computer, account: &Account, say: &dyn Fn(State)) -> R
 
     say(State::LoggingIn);
     put_bridge(&data).map_err(|_| Reason::NotWritten)?;
-    let logs = Logs::from_now(&data);
     let text = login_text(account, !has_saved_bridge(&data));
-    let login = LoginFile::write(&data, &text).map_err(|_| Reason::NotWritten)?;
-    let opened = SystemTime::now();
-    computer.note_ours(&terminal.program);
-    computer.open(&terminal, &parameters(&terminal, &login.0));
+    let number = account.number.trim();
+    let mut opened = SystemTime::now();
     let mut has_failed = false;
-    let outcome = wait(computer, LOGGED_IN_WITHIN, SECOND, || {
-        let said = login_said(&logs.added(), account.number.trim());
-        has_failed |= said == Some(Login::Failed);
-        said.filter(|said| *said != Login::Failed)
-    })?;
-    drop(login);
+    let mut outcome = None;
+    for within in computer.login_waits() {
+        let logs = Logs::from_now(&data);
+        let mut look = || {
+            let said = login_said(&logs.added(), number);
+            has_failed |= said == Some(Login::Failed);
+            said.filter(|said| *said != Login::Failed)
+        };
+        let start = |opened: &mut SystemTime| -> Result<LoginFile, Stop> {
+            let login = LoginFile::write(&data, &text).map_err(|_| Reason::NotWritten)?;
+            *opened = SystemTime::now();
+            computer.note_ours(&terminal.program);
+            computer.open(&terminal, &parameters(&terminal, &login.0));
+            Ok(login)
+        };
+        let login = start(&mut opened)?;
+        outcome = wait(computer, *within, SECOND, || {
+            look().or_else(|| computer.is_connected(&data, opened).then_some(Login::In))
+        })?;
+        drop(login);
+        if outcome.is_some() || !computer.keeps_log_to_itself() {
+            break;
+        }
+        // What it said of the login is on disk only once it has closed.
+        close(computer, &terminal.program, &|_| {})?;
+        computer.pause(SECOND)?;
+        outcome = look();
+        if outcome == Some(Login::In) {
+            let login = start(&mut opened)?;
+            wait(computer, *within, SECOND, || {
+                computer.is_connected(&data, opened).then_some(())
+            })?;
+            drop(login);
+        }
+        if outcome.is_some() {
+            break;
+        }
+    }
     match outcome {
         Some(Login::In) => {}
         Some(_) => return Err(Reason::WrongAccount.into()),
-        None if has_failed => return Err(Reason::NoConnection.into()),
-        None => return Err(Reason::NoAnswer.into()),
+        None => {
+            note(&format!("not logged in, the terminal said:\n{}", last_said(&data)));
+            let reason = if has_failed {
+                Reason::NoConnection
+            } else {
+                Reason::NoAnswer
+            };
+            return Err(reason.into());
+        }
     }
     // Only for when the logs are gone: without it the next start may need the account typed again.
     let known = known_account(account.number.trim(), account.server.trim());

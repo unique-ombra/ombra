@@ -163,6 +163,11 @@ struct Played {
     /// What the terminal writes in its log when it is opened with a login.
     log: &'static str,
     prices: Prices,
+    /// As on the Mac: what it logs is on disk once it closes.
+    keeps_log: bool,
+    untold: RefCell<String>,
+    /// How long after its start the bridge says that it is connected.
+    connects_at: Option<Duration>,
     /// The terminal closes when it is asked to.
     listens: bool,
     /// The person closes the terminal this long after the start.
@@ -189,6 +194,9 @@ impl Played {
             installs: Ok(()),
             log: ENTERED,
             prices: Prices::Flowing,
+            keeps_log: false,
+            untold: RefCell::default(),
+            connects_at: None,
             listens: true,
             closed_by_hand: None,
             stopped_at: None,
@@ -219,6 +227,15 @@ impl Played {
         std::fs::create_dir_all(self.data().join("logs")).unwrap();
         let folder = self.program.parent().unwrap().to_str().unwrap();
         std::fs::write(self.data().join("origin.txt"), utf16(folder)).unwrap();
+    }
+
+    /// Writes on disk what the terminal logged.
+    fn tell(&self) {
+        let lines = self.untold.take();
+        let file = self.data().join("logs/20261223.log");
+        let mut log = std::fs::read(&file).unwrap_or_else(|_| utf16(""));
+        log.extend(&utf16(&lines)[2..]);
+        std::fs::write(file, log).unwrap();
     }
 
     fn connect(&self) -> Result<(), Stop> {
@@ -285,17 +302,31 @@ impl Computer for Played {
             let login = std::fs::read_to_string(self.data().join(LOGIN_FILE)).unwrap();
             assert!(login.contains("Password=a b#1\n"));
             assert!(self.data().join(BRIDGE_FILE).is_file());
-            let file = self.data().join("logs/20261223.log");
-            let mut log = std::fs::read(&file).unwrap_or_else(|_| utf16(""));
-            log.extend(&utf16(&format!("{}\r\n", self.log))[2..]);
-            std::fs::write(file, log).unwrap();
+            self.untold.borrow_mut().push_str(&format!("{}\r\n", self.log));
+            if !self.keeps_log {
+                self.tell();
+            }
         }
     }
 
     fn close(&self, _: &Path) {
         if self.listens {
             self.running.set(false);
+            self.tell();
         }
+    }
+
+    fn is_connected(&self, _: &Path, _: SystemTime) -> bool {
+        self.connects_at.is_some_and(|at| self.now.get() >= at)
+    }
+
+    fn keeps_log_to_itself(&self) -> bool {
+        self.keeps_log
+    }
+
+    fn login_waits(&self) -> &[Duration] {
+        const WAITS: [Duration; 2] = [Duration::from_secs(100), Duration::from_secs(180)];
+        &WAITS[..if self.keeps_log { 2 } else { 1 }]
     }
 
     fn prices(&self, _: SystemTime) -> Prices {
@@ -433,5 +464,77 @@ fn another_brokers_terminal_does_not_know_oandas_server() {
     let used: Vec<&Terminal> = now.iter().filter(|terminal| terminal.is_in_use()).collect();
     assert_eq!(used.len(), 1);
     assert!(used[0].is_portable);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_terminal_that_logs_only_when_it_closes_is_understood() {
+    let quiet = |name: &str, log: &'static str| {
+        let mut computer = Played::installed(name);
+        computer.keeps_log = true;
+        computer.log = log;
+        computer
+    };
+    // Logged in, and nothing says so before it is closed: it is opened again, for good.
+    let computer = quiet("silent-in", ENTERED);
+    assert_eq!(computer.connect(), Ok(()));
+    assert_eq!(computer.opened.borrow().len(), 2);
+    assert!(computer.running.get());
+    // The bridge says so first: it stays open.
+    let mut computer = quiet("bridge-in", "");
+    computer.connects_at = Some(Duration::from_secs(20));
+    assert_eq!(computer.connect(), Ok(()));
+    assert_eq!(computer.opened.borrow().len(), 1);
+    assert!(computer.now.get() < Duration::from_secs(60));
+    // Refused: said after the first try.
+    let computer = quiet("silent-out", REFUSED);
+    assert_eq!(computer.connect(), Err(Reason::WrongAccount.into()));
+    assert_eq!(computer.opened.borrow().len(), 1);
+    // No network, and nothing at all: tried twice.
+    let computer = quiet("silent-lost", LOST);
+    assert_eq!(computer.connect(), Err(Reason::NoConnection.into()));
+    assert_eq!(computer.opened.borrow().len(), 2);
+    assert_eq!(quiet("silent", "").connect(), Err(Reason::NoAnswer.into()));
+}
+
+#[test]
+fn what_a_terminal_says_without_a_network_is_no_refusal() {
+    let log = "JI\t2\t01:51:44.177\tNetwork\t'10000001': no connection to OANDATMS-MT5";
+    assert_eq!(login_said(log, "10000001"), Some(Login::Failed));
+    let log = format!(
+        "{log}\nIM\t2\t01:51:44.295\tNetwork\t'10000001': authorization on OANDATMS-MT5 failed (Invalid account)"
+    );
+    assert_eq!(login_said(&log, "10000001"), Some(Login::Refused));
+}
+
+#[test]
+fn the_brokers_own_terminal_comes_first_even_when_another_was_opened_here() {
+    let root = scratch("first");
+    let programs = root.join("Programs");
+    let all: Vec<Terminal> = ["OANDA TMS MT5 Terminal", "MetaTrader 5"]
+        .into_iter()
+        .map(|name| Terminal {
+            program: programs.join(name).join("terminal64.exe"),
+            data: Some(programs.join(name)),
+            is_portable: true,
+        })
+        .collect();
+    for order in [[0, 1], [1, 0]] {
+        let all = order.map(|index| all[index].clone());
+        let found = chosen(&all, USUAL_SERVER, &|_| true).unwrap();
+        assert!(found.program.to_string_lossy().contains("OANDA"));
+    }
+}
+
+#[test]
+fn what_the_terminal_said_is_kept_without_its_account() {
+    let root = scratch("said");
+    std::fs::create_dir_all(root.join("logs")).unwrap();
+    let log = "A\t'62800000': no connection to X\nB\t'62800000': login performed from 1.2.3.4\nC\tstarted";
+    std::fs::write(root.join("logs/20261231.log"), utf16(log)).unwrap();
+    std::fs::write(root.join("logs/metaeditor.log"), utf16("no")).unwrap();
+    let said = last_said(&root);
+    assert!(said.contains("'#': no connection to X") && said.ends_with("started"), "{said}");
+    assert!(!said.contains("6280") && !said.contains("1.2.3"));
     std::fs::remove_dir_all(root).unwrap();
 }
