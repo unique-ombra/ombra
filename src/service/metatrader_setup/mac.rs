@@ -6,26 +6,34 @@ use super::{Computer, INSTALLER_HOST, OPENED_HERE, Prices, Reason, Stop, Termina
 use crate::service::metatrader_mac as mac;
 use crate::service::update::code_signature;
 use degenview_market_core::lock::lock;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
 const PACKAGE: &str =
-    "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/MetaTrader5.pkg.zip";
+    "https://download.mql5.com/cdn/web/metaquotes.ltd/mt5/MetaTrader5.pkg.zip";
 /// Who signs the package: MetaQuotes Software Corp.
 const TEAM: &str = "4LK8F7J843";
 const LOOK: Duration = Duration::from_millis(300);
 /// The official app unpacks its disk when it first opens, and the Mac may add Rosetta before.
 const UNPACKED_WITHIN: Duration = Duration::from_secs(900);
+/// How long nothing is written before the disk counts as ready.
+const QUIET: Duration = Duration::from_secs(20);
 const BROKERS_WITHIN: Duration = Duration::from_secs(420);
 
 /// For when this person may not write in Applications. Run by macOS as administrator, once the person typed the Mac's password in its own window. What
-/// is checked is a copy only the administrator can touch, and that copy is what is installed.
+/// is checked is a copy only the administrator can touch, and that copy is what is installed. The
+/// package's own installer comes second: it opens a web page too.
 const INSTALL: &str = r#"d=$(/usr/bin/mktemp -d /private/tmp/ombra-mt5.XXXXXX) || exit 1
 /bin/cp "$PACKAGE" "$d/m.pkg" &&
 s=$(/usr/sbin/pkgutil --check-signature "$d/m.pkg") &&
 printf '%s' "$s" | /usr/bin/grep -qF '(TEAM)' &&
-/usr/sbin/installer -pkg "$d/m.pkg" -target / >/dev/null
+/usr/sbin/pkgutil --expand-full "$d/m.pkg" "$d/e" >/dev/null &&
+n="$d/e/MetaTrader5.pkg/Payload/MetaTrader 5.app" &&
+/usr/bin/codesign --verify --deep --strict "$n" &&
+{ { /bin/rm -rf "$APP" && /bin/mv "$n" "$APP"; } ||
+/usr/sbin/installer -pkg "$d/m.pkg" -target / >/dev/null; }
 r=$?
 /bin/rm -rf "$d"
 exit $r"#;
@@ -56,12 +64,15 @@ fn terminals_of(programs: &Path) -> Vec<Terminal> {
 
 pub(super) struct Desktop {
     start: Instant,
+    /// How often in a row a terminal was asked to close.
+    asked: Cell<u8>,
 }
 
 impl Default for Desktop {
     fn default() -> Self {
         Self {
             start: Instant::now(),
+            asked: Cell::new(0),
         }
     }
 }
@@ -80,7 +91,11 @@ impl Computer for Desktop {
     }
 
     fn is_ours(&self, program: &Path) -> bool {
-        lock(&OPENED_HERE)
+        // One nobody has logged in to has nothing to lose.
+        let is_unused = program
+            .parent()
+            .is_some_and(|folder| !super::is_used(folder));
+        is_unused && program.is_file() || lock(&OPENED_HERE)
             .as_deref()
             .is_some_and(|opened| key(opened) == key(program))
     }
@@ -105,10 +120,15 @@ impl Computer for Desktop {
     }
 
     fn install(&self, installer: &Path) -> Result<(), Stop> {
-        if !mac::is_installed() {
+        let is_new = !mac::is_installed();
+        if is_new {
+            // The old app's programs would hold the disk the new one brings up to date.
+            if mac::is_present() {
+                mac::end_all();
+            }
             self.install_app(&folder()?)?;
         }
-        self.unpack()?;
+        self.unpack(is_new)?;
         if installer.extension().is_some_and(|extension| extension == "exe") {
             self.install_brokers(installer)?;
         }
@@ -116,11 +136,20 @@ impl Computer for Desktop {
     }
 
     fn open(&self, terminal: &Terminal, parameters: &str) {
+        self.asked.set(0);
         mac::open(&terminal.program, parameters);
     }
 
+    /// Only one this app opened is asked. One with a message on its window does not listen: it is
+    /// ended then.
     fn close(&self, _: &Path) {
-        mac::close(false);
+        let asked = self.asked.get();
+        self.asked.set(asked.saturating_add(1));
+        match asked {
+            0 | 1 => mac::close(false),
+            2 | 3 => mac::close(true),
+            _ => mac::end_all(),
+        }
     }
 
     fn prices(&self, since: SystemTime) -> Prices {
@@ -240,7 +269,7 @@ impl Desktop {
             .find(|file| file.extension().is_some_and(|extension| extension == "pkg"));
         let outcome = match package.filter(|_| is_unpacked) {
             Some(package) if is_genuine(&package) => {
-                if self.put_app(&package, &unpacked)? {
+                if !mac::is_present() && self.put_app(&package, &unpacked)? {
                     Ok(())
                 } else {
                     self.install_package(&package)
@@ -294,13 +323,15 @@ impl Desktop {
             .args(["-e", "on run argv"])
             .args([
                 "-e",
-                "do shell script \"PACKAGE=\" & quoted form of (item 1 of argv) & \"\n\" & \
+                "do shell script \"PACKAGE=\" & quoted form of (item 1 of argv) & \"\nAPP=\" & \
+                 quoted form of (item 4 of argv) & \"\n\" & \
                  (item 2 of argv) with prompt (item 3 of argv) with administrator privileges",
             ])
             .args(["-e", "end run"])
             .arg(package)
             .arg(INSTALL.replace("TEAM", TEAM))
             .arg("Ombra: MetaTrader 5")
+            .arg(mac::APP)
             .stderr(errors)
             .spawn()
             .map_err(|_| Reason::NotInstalled)?;
@@ -321,9 +352,9 @@ impl Desktop {
 
     /// Opens the official app once, which puts its Windows disk and the usual terminal in place, and
     /// closes the terminal it opens.
-    fn unpack(&self) -> Result<(), Stop> {
+    fn unpack(&self, is_new: bool) -> Result<(), Stop> {
         let program = mac::usual_terminal();
-        if program.is_file() {
+        if program.is_file() && !is_new {
             return Ok(());
         }
         self.note_ours(&program);
@@ -332,11 +363,21 @@ impl Desktop {
             .args(["-W", "-a", mac::APP, "--args", "--install"])
             .spawn();
         if let Ok(mut child) = child {
-            super::wait(self, UNPACKED_WITHIN, super::SECOND, || {
-                (!matches!(child.try_wait(), Ok(None))).then_some(())
-            })?;
+            // It may stay open once done: the disk is ready when nothing more is written.
+            let done = super::wait(self, UNPACKED_WITHIN, super::SECOND, || {
+                let has_ended = !matches!(child.try_wait(), Ok(None));
+                (has_ended || program.is_file() && mac::is_quiet_for(QUIET)).then_some(())
+            });
+            let _ = child.kill();
+            let _ = child.wait();
+            mac::end_app();
+            done?;
         }
-        if program.is_file() && !self.is_running(&program) {
+        if program.is_file() {
+            if self.is_running(&program) {
+                mac::end_all();
+                self.pause(super::SETTLE)?;
+            }
             return Ok(());
         }
         let _ = system("/usr/bin/open").args(["-a", mac::APP]).status();
@@ -346,7 +387,7 @@ impl Desktop {
         .ok_or(Reason::NotInstalled)?;
         self.pause(2 * super::SETTLE)?;
         // Just made, it has nothing to save, and its first window would wait for an answer.
-        mac::close(true);
+        mac::end_all();
         super::wait(self, Duration::from_secs(60), super::SECOND, || {
             (!self.is_running(&program)).then_some(())
         })?;
@@ -370,7 +411,7 @@ impl Desktop {
             }
             // It may hand its work to another process and end before it.
             ended
-                .is_some_and(|ended| ended.elapsed() > Duration::from_secs(120))
+                .is_some_and(|ended| ended.elapsed() > Duration::from_secs(45))
                 .then_some(false)
         });
         if found.is_err() {
@@ -385,10 +426,16 @@ impl Desktop {
             self.note_ours(&mac::usual_terminal());
             return Ok(());
         }
-        // The program is there before the rest of its files.
+        // The program is there before the rest of its files, and the installer stays on its last page.
         super::wait(self, Duration::from_secs(120), super::SECOND, || {
-            (!matches!(child.try_wait(), Ok(None))).then_some(())
+            (!matches!(child.try_wait(), Ok(None)) || mac::is_quiet_for(QUIET)).then_some(())
         })?;
+        // The terminal it may have opened goes too: the login starts it again.
+        mac::end_all();
+        let _ = child.kill();
+        let _ = child.wait();
+        self.pause(super::SECOND)?;
+        note("the broker's terminal is installed");
         let _ = std::fs::remove_file(installer);
         Ok(())
     }
@@ -451,5 +498,34 @@ mod tests {
         assert!(is_metaquotes(&format!("Package \"a.pkg\":\n{line}\n")));
         assert!(!is_metaquotes("    1. Developer ID Installer: Someone (AAAAAAAAAA)"));
         assert_eq!(content_length("HTTP/2 200\r\nContent-Length: 42\r\n"), Some(42));
+    }
+
+    /// The real steps on this Mac, on a disk of their own: `HOME` and `OMBRA_TEST_MT5` say where, and
+    /// `OMBRA_TEST_SETUP` which installer. Nothing is logged in to.
+    #[test]
+    #[ignore = "starts MetaTrader"]
+    fn a_brokers_terminal_installs_and_starts() {
+        let setup = PathBuf::from(std::env::var_os("OMBRA_TEST_SETUP").expect("the installer"));
+        let desktop = Desktop::default();
+        let step = |what: &str| eprintln!("{:?} {what}", desktop.elapsed());
+        if terminals().len() < 2 {
+            desktop.install_brokers(&setup).unwrap();
+        }
+        for terminal in terminals() {
+            step(&format!("{terminal:?}"));
+        }
+        let all = terminals();
+        let terminal = super::super::chosen(&all, "OANDATMS-MT5", &|_| false).expect("OANDA's");
+        step(&format!("running: {:?}", mac::running()));
+        super::super::close(&desktop, &terminal.program, &|_| {}).unwrap();
+        step("closed");
+        desktop.open(terminal, "/portable");
+        for _ in 0..4 {
+            desktop.pause(Duration::from_secs(5)).unwrap();
+            step(&format!("running: {:?}", mac::running()));
+        }
+        super::super::close(&desktop, &terminal.program, &|_| {}).unwrap();
+        step(&format!("closed again: {:?}", mac::running()));
+        mac::end_all();
     }
 }

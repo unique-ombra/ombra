@@ -60,7 +60,7 @@ Ombra si mette da sola al suo posto e crea un'icona sul desktop: dalla volta dop
 
 ## La tua password
 
-La password del conto va solo a MetaTrader 5, sul tuo computer, che la conserva per rientrare da solo. Ombra non la salva e non la manda a nessuno: la scrive in un file che MetaTrader 5 legge all'avvio e lo cancella appena finito, al massimo dopo un minuto e mezzo. Se il computer si spegne nel mezzo, lo cancella alla prossima apertura.
+La password del conto va solo a MetaTrader 5, sul tuo computer, che la conserva per rientrare da solo. Ombra non la salva e non la manda a nessuno: la scrive in un file che MetaTrader 5 legge all'avvio e lo cancella appena finito, al massimo dopo tre minuti. Se il computer si spegne nel mezzo, lo cancella alla prossima apertura.
 
 ## Licenza
 

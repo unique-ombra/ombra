@@ -681,8 +681,10 @@ mod desktop {
     }
 
     pub(super) fn open_minimised(terminal: &Terminal, parameters: &str) {
-        mac::open(&terminal.program, parameters);
-        mac::hide_soon();
+        if mac::may_open_again() {
+            mac::open(&terminal.program, parameters);
+            mac::hide_soon();
+        }
     }
 }
 

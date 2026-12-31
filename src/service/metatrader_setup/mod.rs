@@ -719,7 +719,9 @@ const INSTALLED_WITHIN: Duration = Duration::from_secs(300);
 const STARTED_WITHIN: Duration = Duration::from_secs(120);
 const CLOSED_WITHIN: Duration = Duration::from_secs(600);
 /// How long the login file may exist.
-const LOGGED_IN_WITHIN: Duration = Duration::from_secs(90);
+/// On the Mac the first start also brings Wine's disk up to date.
+const LOGGED_IN_WITHIN: Duration =
+    Duration::from_secs(if cfg!(target_os = "macos") { 180 } else { 90 });
 const PRICES_WITHIN: Duration = Duration::from_secs(240);
 /// What a program just installed or just started is given to finish writing its files.
 const SETTLE: Duration = Duration::from_secs(5);

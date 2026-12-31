@@ -4,25 +4,44 @@
 //! In Wine a terminal always keeps its data beside its program.
 
 use std::path::{Path, PathBuf};
+use degenview_market_core::lock::lock;
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 pub const APP: &str = "/Applications/MetaTrader 5.app";
-const WINE: &str = "/Applications/MetaTrader 5.app/Contents/SharedSupport/wine";
-/// Its program: the second name is that of the older app, which is still the one to download.
-const PROGRAMS: [&str; 2] = ["bin/wine", "bin/wine64"];
 const PREFIX: &str = "Library/Application Support/net.metaquotes.wine.metatrader5";
 const TERMINAL: &str = "terminal64.exe";
 
-pub fn is_installed() -> bool {
-    program_in(Path::new(WINE)).is_some()
+/// The official app's own Wine.
+fn wine_folder() -> PathBuf {
+    // A test may run another copy of the app.
+    #[cfg(test)]
+    if let Some(app) = std::env::var_os("OMBRA_TEST_MT5") {
+        return PathBuf::from(app).join("Contents/SharedSupport/wine");
+    }
+    Path::new(APP).join("Contents/SharedSupport/wine")
 }
 
-fn program_in(wine: &Path) -> Option<PathBuf> {
-    PROGRAMS
-        .iter()
-        .map(|program| wine.join(program))
-        .find(|program| program.is_file())
+/// Whether the official app is there, and new enough. The one before Wine 10 calls its program
+/// `wine64`: today's terminals take that Wine for a debugger and refuse to start in it.
+pub fn is_installed() -> bool {
+    is_current(&wine_folder())
+}
+
+fn is_current(wine: &Path) -> bool {
+    wine.join("bin/wine").is_file()
+}
+
+/// Whether some version of the official app is there.
+pub fn is_present() -> bool {
+    Path::new(APP).exists()
+}
+
+/// Ends at once everything that runs in the official app's Wine, whichever its version.
+pub fn end_all() {
+    let mut command = in_prefix(&wine_folder().join("bin/wineserver"));
+    let _ = command.arg("-k").status();
 }
 
 /// The folder the official app keeps its Windows disk in.
@@ -57,10 +76,31 @@ pub fn has_own_programs() -> bool {
     .any(|file| home.join(file).is_file())
 }
 
+/// Ends the official app itself, which only starts the terminal.
+pub fn end_app() {
+    let _ = Command::new("/usr/bin/pkill")
+        .args(["-f", "^/Applications/MetaTrader 5.app/Contents/MacOS/MetaTrader 5"])
+        .status();
+}
+
+/// Whether Wine has made its disk and written nothing in its registry for `moment`.
+pub fn is_quiet_for(moment: Duration) -> bool {
+    let Some(prefix) = prefix() else {
+        return false;
+    };
+    ["system.reg", "user.reg"].iter().all(|file| {
+        std::fs::metadata(prefix.join(file))
+            .and_then(|file| file.modified())
+            .is_ok_and(|at| at.elapsed().unwrap_or_default() >= moment)
+    })
+}
+
 /// A program run in the official app's Wine, on its disk.
 pub fn wine() -> Command {
-    let wine = Path::new(WINE);
-    let program = program_in(wine).unwrap_or_else(|| wine.join(PROGRAMS[0]));
+    in_prefix(&wine_folder().join("bin/wine"))
+}
+
+fn in_prefix(program: &Path) -> Command {
     let mut command = Command::new(program);
     if let Some(prefix) = prefix() {
         command.env("WINEPREFIX", prefix);
@@ -72,7 +112,10 @@ pub fn wine() -> Command {
         // The fonts and the encryption it comes with.
         .env(
             "DYLD_FALLBACK_LIBRARY_PATH",
-            format!("{WINE}/lib/external:/usr/local/lib:/usr/lib"),
+            format!(
+                "{}:/usr/local/lib:/usr/lib",
+                wine_folder().join("lib/external").display()
+            ),
         )
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -88,8 +131,12 @@ pub fn running() -> Option<String> {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .ok()?;
-    said.status.success().then(|| {
+        .ok()
+        .filter(|said| said.status.success());
+    let Some(said) = said else {
+        return has_window().then(|| "?\n".to_owned());
+    };
+    Some({
         let found = running_in(&String::from_utf8_lossy(&said.stdout), &programs());
         // Not every Wine names its programs there: its window tells that one is open.
         if found.is_empty() && has_window() {
@@ -151,6 +198,22 @@ pub fn open(program: &Path, parameters: &str) {
         Ok(child) => reap(child),
         Err(error) => crate::crash_report::note(&format!("MetaTrader not started: {error}")),
     }
+}
+
+/// Whether the terminal may be opened once more by itself: three times in ten minutes at most, so
+/// that one that cannot start does not show its error again and again.
+pub fn may_open_again() -> bool {
+    static OPENED: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+    may_open(&mut lock(&OPENED), Instant::now())
+}
+
+fn may_open(opened: &mut Vec<Instant>, now: Instant) -> bool {
+    opened.retain(|at| now.duration_since(*at) < Duration::from_secs(600));
+    let may = opened.len() < 3;
+    if may {
+        opened.push(now);
+    }
+    may
 }
 
 /// Waits for `child` on a thread of its own, so that nothing is left of it when it ends.
@@ -251,16 +314,23 @@ mod tests {
     }
 
     #[test]
-    fn both_versions_of_the_official_app_are_known() {
-        for name in ["wine", "wine64"] {
-            let root = std::env::temp_dir().join(format!("ombra-{name}-{}", std::process::id()));
-            std::fs::create_dir_all(root.join("bin")).unwrap();
-            assert_eq!(program_in(&root), None);
-            let program = root.join("bin").join(name);
-            std::fs::write(&program, "").unwrap();
-            assert_eq!(program_in(&root), Some(program));
-            std::fs::remove_dir_all(root).unwrap();
-        }
+    fn an_app_too_old_for_todays_terminals_is_not_taken() {
+        let root = std::env::temp_dir().join(format!("ombra-wine-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        std::fs::write(root.join("bin/wine64"), "").unwrap();
+        assert!(!is_current(&root));
+        std::fs::write(root.join("bin/wine"), "").unwrap();
+        assert!(is_current(&root));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_terminal_that_keeps_ending_is_left_alone_for_a_while() {
+        let now = Instant::now();
+        let mut opened = Vec::new();
+        assert!((0..3).all(|_| may_open(&mut opened, now)));
+        assert!(!may_open(&mut opened, now));
+        assert!(may_open(&mut opened, now + Duration::from_secs(601)));
     }
 
     #[test]

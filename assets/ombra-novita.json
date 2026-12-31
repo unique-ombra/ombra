@@ -1,5 +1,15 @@
 [
   {
+    "number": 202612310002,
+    "version": "2026.12.31",
+    "date": "2026-12-31",
+    "new": [],
+    "fixed": [
+      "Mac: risolto l'errore \"A debugger has been found running in your system\" di MetaTrader 5. Ombra ora scarica la versione aggiornata di MetaTrader per Mac e sostituisce da sola quella vecchia; può chiedere una volta la password del Mac.",
+      "Mac: se MetaTrader 5 resta bloccato su un messaggio, Ombra lo chiude e riprova invece di riaprirlo di continuo."
+    ]
+  },
+  {
     "number": 202612302312,
     "version": "2026.12.30-3",
     "date": "2026-12-30",
