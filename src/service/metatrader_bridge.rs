@@ -91,6 +91,9 @@ pub struct Status {
 #[derive(Clone, Debug, Deserialize)]
 pub struct SentSeries {
     pub code: String,
+    /// The broker's own name.
+    #[serde(default)]
+    pub broker: String,
     /// Where the broker's history starts, UTC milliseconds. Its first years may hold daily bars
     /// only: a download there ends as [`JobState::None`].
     pub m5_from: Option<i64>,
@@ -157,7 +160,7 @@ struct Cache {
 
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Mutex::default);
 
-fn folder() -> Option<PathBuf> {
+pub(super) fn folder() -> Option<PathBuf> {
     metatrader::latest(metatrader::files_dirs(), STATUS).filter(|dir| dir.join(STATUS).is_file())
 }
 

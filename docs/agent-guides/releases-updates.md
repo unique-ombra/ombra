@@ -500,7 +500,7 @@ executables). Deploy Production's CloudKit schema before a release that changes 
 
 - `UpdateHost` is the sole check/install/restart state, app-owned, exposing a cloned `UpdateView` to
   windows and Settings; nothing else calls check/prepare. Memory-only.
-- Check ~15 seconds after launch, every six hours, or 30 minutes after a failed attempt (also while a
+- Check ~15 seconds after launch, every five minutes, or two after a failed attempt (also while a
   known update is on offer). Not while installing or awaiting restart; never discard a known update
   after a failed check. A failed install keeps the schedule: its error belongs to that release, kept
   by scheduled checks while the same release is offered, dropped for a different one; only a person's

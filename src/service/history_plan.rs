@@ -4,6 +4,7 @@
 //! is. It goes on with every window closed, and takes up again after a restart of the app or of
 //! MetaTrader 5: what is held is counted, not remembered.
 
+use crate::service::history_arrivals::{Arrived, Watch};
 use crate::service::metatrader_bridge::{self, BrokerSymbol, Job, JobState, Status, Year};
 use degenview_market_core::calendar::civil_from_days;
 use degenview_market_core::lock::lock;
@@ -68,6 +69,8 @@ pub struct Pair {
 pub struct View {
     pub from_year: i64,
     pub pairs: Vec<Pair>,
+    /// What MetaTrader has of it in its files. None until they were looked at.
+    pub arrived: Option<Arrived>,
 }
 
 impl View {
@@ -310,6 +313,7 @@ fn run(plan: Plan) {
                 state: PairState::Running(0.0),
             })
             .collect(),
+        arrived: None,
     };
     *lock(&RUNNING) = Some(Running { plan, view });
     keep_looking();
@@ -324,10 +328,11 @@ fn keep_looking() {
         .name("history-plan".to_owned())
         .spawn(|| {
             let (mut asked, mut counted) = (Asked::new(), Counted::new());
+            let mut watch = Watch::default();
             // It stays: a thread that sleeps costs nothing, and one that ends can miss a start.
             loop {
                 start_automatic();
-                look(&mut asked, &mut counted);
+                look(&mut asked, &mut counted, &mut watch);
                 ask_singles();
                 std::thread::sleep(LOOK_EVERY);
             }
@@ -343,7 +348,7 @@ type Asked = HashMap<(String, i64), Instant>;
 /// The years of each series, and when they were counted.
 type Counted = HashMap<String, (Instant, Arc<Vec<Year>>)>;
 
-fn look(asked: &mut Asked, counted: &mut Counted) {
+fn look(asked: &mut Asked, counted: &mut Counted, watch: &mut Watch) {
     // One that is over stays on show, and has nothing left to count or ask for.
     let under_way = lock(&RUNNING)
         .as_ref()
@@ -352,6 +357,7 @@ fn look(asked: &mut Asked, counted: &mut Counted) {
     let Some(mut plan) = under_way else {
         asked.clear();
         counted.clear();
+        *watch = Watch::default();
         return;
     };
     let before = plan.clone();
@@ -377,9 +383,17 @@ fn look(asked: &mut Asked, counted: &mut Counted) {
     }
     let years = |code: &str| counted.get(code).map(|(_, years)| years.as_slice());
     asked.retain(|_, at| at.elapsed() < ANSWER_WITHIN);
-    let (asks, view) = step(&mut plan, &status, &symbols, &years, &|what| {
+    let (asks, mut view) = step(&mut plan, &status, &symbols, &years, &|what| {
         asked.contains_key(what)
     });
+    view.arrived = watch.look(
+        &view,
+        &status,
+        &symbols,
+        metatrader_bridge::folder().as_deref(),
+        civil_from_days(crate::clock::now_ms().div_euclid(86_400_000)).0,
+        status.link() == metatrader_bridge::Link::Ready,
+    );
     {
         let mut running = lock(&RUNNING);
         // Stopped, or another one started, while this was worked out.
@@ -506,6 +520,7 @@ fn step<'a>(
     let view = View {
         from_year: plan.from_year,
         pairs,
+        arrived: None,
     };
     (asks, view)
 }
@@ -546,6 +561,7 @@ mod tests {
                 .iter()
                 .map(|code| SentSeries {
                     code: (*code).to_owned(),
+                    broker: String::new(),
                     m5_from: None,
                 })
                 .collect(),

@@ -1,5 +1,15 @@
 [
   {
+    "number": 202612311236,
+    "version": "2026.12.31-3",
+    "date": "2026-12-31",
+    "new": [
+      "Scaricamento dello storico: la finestra ora mostra quanti GB sono arrivati e quanti ne mancano, i MB di ogni pair e il tempo rimanente misurato sulla velocità vera del computer. Prima, mentre MetaTrader preparava i pair, restava tutto a 0% senza spiegazioni. Se per 15 minuti non arriva più niente, lo dice e spiega cosa fare.",
+      "Aggiornamenti: l'avviso di una nuova versione arriva da solo entro circa 5 minuti, senza chiudere e riaprire Ombra. Prima il controllo era ogni ora."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202612310103,
     "version": "2026.12.31-2",
     "date": "2026-12-31",

@@ -835,6 +835,10 @@ msgid ""
 "the line measured; estimated, not subtracted"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid "About {time} left."
+msgstr ""
+
 #: src/model/alert/draft/mod.rs
 msgid "Above"
 msgstr ""
@@ -10156,6 +10160,12 @@ msgid ""
 "history usually fixes it."
 msgstr ""
 
+#: src/platform.rs
+msgid ""
+"It takes a few minutes. If the Mac asks for its password, type it: only macOS "
+"sees it."
+msgstr ""
+
 #: src/pine_studio/ai/agent.rs
 msgid "It used all {steps} steps without finishing."
 msgstr ""
@@ -11855,6 +11865,12 @@ msgid ""
 " open already, close it."
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid ""
+"MetaTrader 5 gets the bars of every pair first: the percentages stay at 0 for "
+"a while. You can close this window."
+msgstr ""
+
 #: src/host/custom/mod.rs
 msgid ""
 "MetaTrader 5 is already set up. To connect it again, use More ▸ New token…"
@@ -11877,6 +11893,12 @@ msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
 msgid "MetaTrader 5 was not found: install it and log in once."
+msgstr ""
+
+#: src/platform.rs
+msgid ""
+"MetaTrader 5 was not installed: the Mac did not get your permission. Try again"
+" and type the password of this Mac when it asks."
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/request.rs
@@ -13377,6 +13399,12 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/results.rs
 msgid "Nothing matches “{query}”. Searched: {searched}."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid ""
+"Nothing new for {minutes} min: close Ombra and open it again, it goes on from "
+"here."
 msgstr ""
 
 #: src/ui/market_flow/flow.rs
@@ -23792,14 +23820,6 @@ msgid "When (n = {days}): half by {median} · 90% by {p90}"
 msgstr ""
 
 #: src/platform.rs
-msgid "MetaTrader 5 was not installed: the Mac did not get your permission. Try again and type the password of this Mac when it asks."
-msgstr ""
-
-#: src/platform.rs
-msgid "It takes a few minutes. If the Mac asks for its password, type it: only macOS sees it."
-msgstr ""
-
-#: src/platform.rs
 msgid "When Windows asks for permission, press Yes. It takes a few minutes."
 msgstr ""
 
@@ -23982,6 +24002,10 @@ msgstr ""
 #: src/ui/trade/order_sheet/open_orders.rs
 #: src/ui/trade/tables.rs
 msgid "Working orders rest here until they fill or are cancelled."
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid "Working out the time left…"
 msgstr ""
 
 #: src/ui/setup/words.rs
@@ -26106,6 +26130,10 @@ msgstr ""
 msgid "{good} of {total} sample rows read"
 msgstr ""
 
+#: src/ui/replay/history_sheet.rs
+msgid "{here} of about {all} GB downloaded."
+msgstr ""
+
 #: src/ui/workspace/empty_state/tiles.rs
 msgid "{hidden} more"
 msgstr ""
@@ -26261,6 +26289,10 @@ msgstr[1] ""
 
 #: src/pine_studio/inputs.rs
 msgid "{max} or less"
+msgstr ""
+
+#: src/ui/replay/history_sheet.rs
+msgid "{megabytes} MB · {percent}%"
 msgstr ""
 
 #: src/ui/portfolio/import_preview.rs

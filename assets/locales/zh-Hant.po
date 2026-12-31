@@ -25975,3 +25975,27 @@ msgstr "搜尋 MetaTrader 5（例如 EURUSD、GOLD、US100）"
 #: src/ui/tradingview/choose/symbols.rs
 msgid "From MetaTrader 5"
 msgstr "來自 MetaTrader 5"
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 gets the bars of every pair first: the percentages stay at 0 for a while. You can close this window."
+msgstr "MetaTrader 5 會先取得所有貨幣對的 K 線：百分比會有一段時間停在 0。可以關閉此視窗。"
+
+#: src/ui/replay/history_sheet.rs
+msgid "{megabytes} MB · {percent}%"
+msgstr "{megabytes} MB · {percent}%"
+
+#: src/ui/replay/history_sheet.rs
+msgid "{here} of about {all} GB downloaded."
+msgstr "已下載 {here} GB，共約 {all} GB。"
+
+#: src/ui/replay/history_sheet.rs
+msgid "Nothing new for {minutes} min: close Ombra and open it again, it goes on from here."
+msgstr "{minutes} 分鐘沒有新資料：請關閉 Ombra 再重新開啟，下載會從這裡繼續。"
+
+#: src/ui/replay/history_sheet.rs
+msgid "About {time} left."
+msgstr "大約還需 {time}。"
+
+#: src/ui/replay/history_sheet.rs
+msgid "Working out the time left…"
+msgstr "正在計算剩餘時間…"

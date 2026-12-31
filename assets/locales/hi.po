@@ -26131,3 +26131,27 @@ msgstr "MetaTrader 5 में खोजें (जैसे EURUSD, GOLD, US100
 #: src/ui/tradingview/choose/symbols.rs
 msgid "From MetaTrader 5"
 msgstr "MetaTrader 5 से"
+
+#: src/ui/replay/history_sheet.rs
+msgid "MetaTrader 5 gets the bars of every pair first: the percentages stay at 0 for a while. You can close this window."
+msgstr "MetaTrader 5 पहले सभी पेयर के बार लाता है: प्रतिशत कुछ देर 0 पर रहेगा। आप यह विंडो बंद कर सकते हैं।"
+
+#: src/ui/replay/history_sheet.rs
+msgid "{megabytes} MB · {percent}%"
+msgstr "{megabytes} MB · {percent}%"
+
+#: src/ui/replay/history_sheet.rs
+msgid "{here} of about {all} GB downloaded."
+msgstr "लगभग {all} GB में से {here} GB डाउनलोड हुआ।"
+
+#: src/ui/replay/history_sheet.rs
+msgid "Nothing new for {minutes} min: close Ombra and open it again, it goes on from here."
+msgstr "{minutes} मिनट से कुछ नया नहीं आया: Ombra बंद करके फिर खोलें, यह यहीं से आगे चलेगा।"
+
+#: src/ui/replay/history_sheet.rs
+msgid "About {time} left."
+msgstr "लगभग {time} बाकी।"
+
+#: src/ui/replay/history_sheet.rs
+msgid "Working out the time left…"
+msgstr "बचे समय की गणना हो रही है…"

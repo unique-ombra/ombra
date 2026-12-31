@@ -29,10 +29,11 @@ const NEWS_SEEN_KEY: &str = "update.newsSeen";
 
 /// How long after launch the first check waits, so it never competes with startup.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(15);
-/// Between checks while the app stays open.
-const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// Between checks while the app stays open: a release shows up by itself minutes after it is out. The
+/// feed is one small file.
+const CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// Between checks after one failed (offline, rate limited).
-const RETRY_INTERVAL: Duration = Duration::from_secs(30 * 60);
+const RETRY_INTERVAL: Duration = Duration::from_secs(2 * 60);
 /// What an available update says about itself until `install_target` has answered. On macOS that
 /// runs `codesign`, which must not hold up the first window.
 fn pending_target() -> &'static str {
@@ -461,6 +462,10 @@ impl UpdateHost {
         if due {
             self.start_check(ctx, false);
         }
+        // An app that has nothing to draw would not get here again.
+        if check::has_feed() {
+            ctx.request_repaint_after(RETRY_INTERVAL);
+        }
     }
 
     /// Looks up what this copy can replace, once, on the update worker. It runs before any check
@@ -762,7 +767,7 @@ fn available_phase(release: &Release, target: &Result<PathBuf, String>) -> Phase
     }
 }
 
-/// The schedule: once shortly after launch, then every six hours (half an hour after a failure),
+/// The schedule: once shortly after launch, then every five minutes (two after a failure),
 /// and never while an install is under way or waiting for its restart. A failed install does not
 /// stop it: a corrected release published since must still be found.
 fn check_due(state: &State, now: Instant) -> bool {

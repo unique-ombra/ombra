@@ -3,6 +3,7 @@
 //! pair stands. A pure view: it returns what was asked, and `service::history_plan` does it.
 
 use crate::i18n::tr;
+use crate::service::history_arrivals::Arrived;
 use crate::service::history_plan::{FIRST_YEAR, PairState, View};
 use crate::service::metatrader_bridge::Link;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, sheet, size};
@@ -232,12 +233,7 @@ fn summary(state: &HistorySheetState, shown: &Shown, pairs: usize) -> String {
         return tr!("Choose at least one pair.").to_owned();
     }
     let years = (shown.this_year - state.from_year + 1).max(1) as f64 * pairs as f64;
-    let minutes = (years * YEAR_SECONDS / 60.0).ceil();
-    let time = if minutes > 90.0 {
-        tr!("{hours} h", hours = format!("{:.1}", minutes / 60.0))
-    } else {
-        tr!("{minutes} min", minutes = minutes)
-    };
+    let time = duration(years * YEAR_SECONDS / 60.0);
     let mut text = tr!(
         "Pairs: {pairs}. At most {time} and {size} GB; what is here already is skipped.",
         pairs = pairs,
@@ -280,7 +276,13 @@ fn under_way(ui: &mut Ui, plan: &View, shown: &Shown) -> Option<Action> {
         tr!("The pairs can be replayed from {year}.", year = plan.from_year)
     } else {
         waiting(shown.link)
-            .unwrap_or(tr!("You can close this window: it goes on by itself."))
+            .unwrap_or(if percent(plan.share()) == 0 {
+                tr!(
+                    "MetaTrader 5 gets the bars of every pair first: the percentages stay at 0 for a while. You can close this window."
+                )
+            } else {
+                tr!("You can close this window: it goes on by itself.")
+            })
             .to_owned()
     };
     let heading = if over {
@@ -294,6 +296,18 @@ fn under_way(ui: &mut Ui, plan: &View, shown: &Shown) -> Option<Action> {
     };
     title(ui, &heading, &detail);
     bar(ui, plan.share());
+    if let Some(arrived) = plan.arrived.as_ref().filter(|_| !over) {
+        ui.add_space(8.0);
+        ui.add(
+            egui::Label::new(kit::text(
+                arrivals(arrived, shown.link),
+                size::CALLOUT,
+                REGULAR,
+                theme::text_primary(),
+            ))
+            .wrap(),
+        );
+    }
     ui.add_space(12.0);
     list(ui, plan.pairs.len(), |ui, at| {
         let pair = &plan.pairs[at];
@@ -301,7 +315,7 @@ fn under_way(ui: &mut Ui, plan: &View, shown: &Shown) -> Option<Action> {
             .find(|offered| offered.code == pair.code)
             .map_or(pair.code.as_str(), |offered| offered.name.as_str());
         let (mark, text) = match pair.state {
-            PairState::Running(share) => (Mark::None, format!("{}%", percent(share))),
+            PairState::Running(share) => (Mark::None, running(plan, &pair.code, share)),
             PairState::Done => (Mark::Tick, String::new()),
             PairState::Refused => (Mark::None, tr!("Unavailable").to_owned()),
         };
@@ -324,6 +338,57 @@ fn under_way(ui: &mut Ui, plan: &View, shown: &Shown) -> Option<Action> {
         }
     });
     action
+}
+
+/// How a pair stands: what MetaTrader has of it, and how much of that is here.
+fn running(plan: &View, code: &str, share: f32) -> String {
+    let megabytes = (plan.arrived.as_ref())
+        .and_then(|arrived| arrived.of_pair.get(code))
+        .map_or(0, |bytes| bytes / 1_000_000);
+    let percent = percent(share);
+    if megabytes == 0 {
+        format!("{percent}%")
+    } else {
+        tr!(
+            "{megabytes} MB · {percent}%",
+            megabytes = megabytes,
+            percent = percent
+        )
+    }
+}
+
+/// The gigabytes that came and the time the rest takes.
+fn arrivals(arrived: &Arrived, link: Link) -> String {
+    let gigabytes = |bytes: u64| bytes as f64 / 1e9;
+    let mut text = tr!(
+        "{here} of about {all} GB downloaded.",
+        here = format!("{:.2}", gigabytes(arrived.bytes)),
+        all = format!("{:.1}", gigabytes(arrived.expected).max(0.1))
+    );
+    if link != Link::Ready {
+        return text;
+    }
+    text.push(' ');
+    if let Some(still) = arrived.still {
+        text.push_str(&tr!(
+            "Nothing new for {minutes} min: close Ombra and open it again, it goes on from here.",
+            minutes = still.as_secs() / 60
+        ));
+    } else if let Some(left) = arrived.left {
+        text.push_str(&tr!("About {time} left.", time = duration(left.as_secs_f64() / 60.0)));
+    } else {
+        text.push_str(tr!("Working out the time left…"));
+    }
+    text
+}
+
+fn duration(minutes: f64) -> String {
+    let minutes = minutes.ceil().max(1.0);
+    if minutes > 90.0 {
+        tr!("{hours} h", hours = format!("{:.1}", minutes / 60.0))
+    } else {
+        tr!("{minutes} min", minutes = minutes)
+    }
 }
 
 /// Whole percent, and 100 only when it is all there.
@@ -385,7 +450,7 @@ fn row(ui: &mut Ui, code: &str, name: &str, mark: Mark, state: Option<&str>) -> 
         left += 28.0;
     }
     let ink = theme::text_primary();
-    let room = rect.right() - left - 90.0;
+    let room = rect.right() - left - 130.0;
     let name = kit::galley(ui, name, size::BODY, MEDIUM, ink, room);
     ui.painter()
         .galley(pos2(left, rect.center().y - name.size().y / 2.0), name, ink);
@@ -482,7 +547,46 @@ mod tests {
                 state: state(now),
             })
             .to_vec(),
+            arrived: None,
         }
+    }
+
+    /// Every pair at 0%, while MetaTrader gets their bars.
+    fn arriving(left: Option<u64>) -> View {
+        let mut view = plan(false);
+        view.pairs.iter_mut().for_each(|pair| pair.state = PairState::Running(0.0));
+        view.arrived = Some(Arrived {
+            bytes: 1_340_000_000,
+            expected: 8_700_000_000,
+            of_pair: [("GOLD_PRO".to_owned(), 266_000_000), ("EURUSD_PRO".to_owned(), 88_000_000)]
+                .into(),
+            left: left.map(std::time::Duration::from_secs),
+            still: None,
+        });
+        view
+    }
+
+    fn still() -> View {
+        let mut view = arriving(None);
+        if let Some(arrived) = &mut view.arrived {
+            arrived.still = Some(std::time::Duration::from_secs(17 * 60));
+        }
+        view
+    }
+
+    #[test]
+    fn a_download_says_its_gigabytes_and_its_time() {
+        with_locale(Locale::ENGLISH, || {
+            let says = |view: View| arrivals(&view.arrived.expect("files"), Link::Ready);
+            assert_eq!(
+                says(arriving(Some(9_000))),
+                "1.34 of about 8.7 GB downloaded. About 2.5 h left."
+            );
+            assert!(says(arriving(None)).ends_with("Working out the time left…"));
+            assert!(says(still()).contains("Nothing new for 17 min"));
+            assert_eq!(running(&arriving(None), "GOLD_PRO", 0.0), "266 MB · 0%");
+            assert_eq!(running(&arriving(None), "US100_PRO", 0.0), "0%");
+        });
     }
 
     fn texts(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
@@ -582,7 +686,10 @@ mod tests {
                     ("silent", None, Link::Silent),
                     ("offline", None, Link::Offline),
                     ("running", Some(plan(false)), Link::Ready),
-                    ("waiting", Some(plan(false)), Link::Silent),
+                    ("preparing", Some(arriving(None)), Link::Ready),
+                    ("timed", Some(arriving(Some(9_000))), Link::Ready),
+                    ("still", Some(still()), Link::Ready),
+                    ("waiting", Some(arriving(None)), Link::Silent),
                     ("over", Some(plan(true)), Link::Ready),
                 ] {
                     for (theme_name, app_theme) in
