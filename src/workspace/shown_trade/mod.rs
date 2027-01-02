@@ -116,7 +116,11 @@ impl ChartWorkspace {
         let trades: Arc<[TradeRecord]> =
             trades.into_iter().filter(|trade| end.is_none_or(|end| trade.exit_ms < end)).collect();
         if trades.is_empty() {
-            self.say("Esci dal replay per riguardare questi trade.", false);
+            let said = self
+                .backtest
+                .language()
+                .say("Esci dal replay per riguardare questi trade.", "Exit the replay to review these trades.");
+            self.say(said, false);
             return;
         }
         let at = trades.iter().position(|trade| Some(trade.uid) == wanted).unwrap_or(0);

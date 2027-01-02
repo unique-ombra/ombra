@@ -333,7 +333,7 @@ fn start(look: &Arc<dyn Fn() -> Survey + Send + Sync>, ctx: &egui::Context) -> P
 /// Whether nothing else is asking for the window's attention: no other sheet or dialog was drawn
 /// last frame, no menu is open, no field is being typed into and nothing is being dragged. A
 /// sheet nobody asked for waits for such a frame instead of covering what the person is doing.
-fn calm(ctx: &egui::Context) -> bool {
+pub fn calm(ctx: &egui::Context) -> bool {
     ctx.memory(|memory| memory.top_modal_layer()).is_none()
         && !egui::Popup::is_any_open(ctx)
         && !ctx.egui_wants_keyboard_input()

@@ -133,6 +133,7 @@ fn gallery_of_the_backtest() {
         // name, light, tab, checklist sheet, editor, review
         ("backtest-summary-dark", false, 0, false, false, false),
         ("backtest-summary-light", true, 0, false, false, false),
+        ("backtest-summary-english-light", true, 0, false, false, false),
         ("backtest-unfolded-light", true, 0, false, false, false),
         ("backtest-trades-dark", false, 1, false, false, false),
         ("backtest-trades-light", true, 1, false, false, false),
@@ -162,6 +163,9 @@ fn gallery_of_the_backtest() {
             if name.contains("aside") {
                 state.put_close_aside();
             }
+        }
+        if name.contains("english") {
+            state.speak(crate::backtest::language::Language::English);
         }
         state.ticks.toggle(0);
         state.ticks.toggle(1);
@@ -345,6 +349,14 @@ fn the_statistics_page_is_read_by_clicking() {
     let filters = clicks.rects_of("All backtests")[0];
     assert!(tabs.right() < filters.left(), "the tabs run under the filters");
     assert!(clicks.words().iter().any(|word| word == "Result of 50 trades"));
+
+    // The coach changes language where it speaks.
+    assert!(clicks.words().iter().any(|word| word == "Come gestire i tuoi trade"));
+    clicks.click_text("English", draw!());
+    clicks.frame(vec![], draw!());
+    assert!(clicks.words().iter().any(|word| word == "How to manage your trades"));
+    assert!(clicks.words().iter().any(|word| word == "The most important advice"));
+    assert!(!clicks.words().iter().any(|word| word.contains("trade sul grafico") || word == "Altri consigli"), "{:?}", clicks.words());
 
     clicks.click_text("More analysis", draw!());
     clicks.frame(vec![], draw!());

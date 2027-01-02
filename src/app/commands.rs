@@ -270,6 +270,14 @@ impl DegenViewApp {
                 }
                 TabRequest::Close(tab) => self.tabs.request_close(ctx, tab),
                 TabRequest::OpenSettings => self.open_settings(ctx),
+                // Custom build: on the Mac the last window's close button only puts the app away,
+                // tabs and alerts as they are. A click on its Dock icon brings it back.
+                TabRequest::CloseWindow(_)
+                    if cfg!(target_os = "macos")
+                        && self.tabs.windows().snapshot().len() == 1 =>
+                {
+                    native_bridge::hide_app();
+                }
                 TabRequest::CloseWindow(window) => match self.tabs.windows().close_window(window) {
                     WindowClose::Quit => self.request_quit(ctx),
                     WindowClose::CloseTabs => {

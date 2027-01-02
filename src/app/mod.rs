@@ -598,6 +598,8 @@ impl eframe::App for DegenViewApp {
         // Custom build: Cmd+Q ends the app here, and nothing after its window runs.
         #[cfg(target_os = "macos")]
         crate::service::metatrader::close_with_app();
+        #[cfg(target_os = "macos")]
+        crate::service::system::background::stop();
         if let Err(error) = self.updates.relaunch_if_armed() {
             eprintln!("{error}");
         }

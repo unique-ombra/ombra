@@ -14,6 +14,7 @@ use crate::host::portfolio::PortfolioHost;
 use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::host::settings::{SettingsHost, SettingsHostAction};
 use crate::host::connect_prices::ConnectPrices;
+use crate::host::coach_language;
 use crate::host::setup::{Outcome, SetupAssistant};
 use crate::host::snapshot::SnapshotHost;
 use crate::host::tab::window::TabWindowHost;
@@ -238,11 +239,17 @@ fn show_window(
                 pending.push(AppAction::ChooseTradingViewImport);
                 ctx.request_repaint_of(egui::ViewportId::ROOT);
             }
-            if !ctx.egui_wants_keyboard_input()
+            // Custom build: the coach's language is asked once what the update brought is read, and
+            // the next update waits for the answer.
+            if coach_language::is_open() {
+                coach_language::show(&ctx);
+            } else if !ctx.egui_wants_keyboard_input()
                 && !ctx.input(|input| input.pointer.any_down())
                 && env.updates.bring_up(ctx.viewport_id())
             {
                 ctx.request_repaint();
+            } else if env.updates.news_in(ctx.viewport_id()).is_none() {
+                coach_language::ask(&ctx);
             }
         }
         show_restart_prompt(&ctx, env, &update);

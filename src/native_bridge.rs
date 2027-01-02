@@ -285,6 +285,13 @@ mod platform {
         INTERCEPT_QUIT.store(on, Ordering::Release);
     }
 
+    pub fn hide_app() {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        NSApplication::sharedApplication(mtm).hide(None);
+    }
+
     extern "C-unwind" fn new_script(_d: &AnyObject, _s: Sel, _sender: Option<&AnyObject>) {
         push(NativeCommand::NewScript);
     }
@@ -927,6 +934,8 @@ mod platform {
 
     pub fn intercept_quit(_on: bool) {}
 
+    pub fn hide_app() {}
+
     pub fn drag_window() -> bool {
         false
     }
@@ -1105,6 +1114,11 @@ pub fn take_commands() -> Vec<NativeCommand> {
 /// the app can ask about unsaved scripts first. It ends itself once the answer is in.
 pub fn intercept_quit(on: bool) {
     platform::intercept_quit(on);
+}
+
+/// Custom build: puts the app away as ⌘H does. Nothing off the Mac.
+pub fn hide_app() {
+    platform::hide_app();
 }
 
 /// The mouse cursor on the whole desktop, in egui points (what `ViewportInfo::outer_rect` uses),

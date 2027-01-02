@@ -8,6 +8,7 @@
 
 use super::insights;
 use super::journal::TradeRecord;
+use super::language::{Language, say};
 use super::stats;
 use super::trade::ExitKind;
 use degenview_data_core::{ObservationStore, Range, SymbolCode, Values};
@@ -208,10 +209,10 @@ fn level(value: f64) -> String {
     format!("+{value}R")
 }
 
-fn times(count: usize) -> String {
+fn times(count: usize, lang: Language) -> String {
     match count {
-        1 => "1 volta".to_owned(),
-        _ => format!("{count} volte"),
+        1 => lang.say("1 volta", "once").to_owned(),
+        _ => say!(lang, "{count} volte", "{count} times"),
     }
 }
 
@@ -249,43 +250,56 @@ fn best<K>(own: &[f64], ways: Vec<(K, Vec<f64>)>) -> Option<Rival<K>> {
         .reduce(|best, one| if one.gain > best.gain + 1e-9 { one } else { best })
 }
 
-const EARLY: &str = "Troppo presto per dirlo";
+fn early(lang: Language) -> String {
+    lang.say("Troppo presto per dirlo", "Too early to tell").to_owned()
+}
+
 /// Less than this over all the trades is no reason to change.
 const WORTH: f64 = 1.0;
 /// Below this many trades "go on as you do" is no advice either.
 const FEW: usize = 15;
 
-fn trust<K>(rival: &Rival<K>, n: usize) -> String {
+fn trust<K>(rival: &Rival<K>, n: usize, lang: Language) -> String {
     match rival.certainty {
-        Certainty::Firm => format!("Affidabile: {n} trade, {} cambierebbero", rival.changed),
-        Certainty::Trend => format!("Una tendenza, non ancora una regola: {n} trade, {} cambierebbero", rival.changed),
-        Certainty::Early => format!("Pochi casi per cambiare adesso: {n} trade, {} cambierebbero", rival.changed),
+        Certainty::Firm => say!(lang, "Affidabile: {n} trade, {} cambierebbero", "Reliable: {n} trades, {} would change", rival.changed),
+        Certainty::Trend => say!(
+            lang,
+            "Una tendenza, non ancora una regola: {n} trade, {} cambierebbero",
+            "A trend, not a rule yet: {n} trades, {} would change",
+            rival.changed
+        ),
+        Certainty::Early => say!(
+            lang,
+            "Pochi casi per cambiare adesso: {n} trade, {} cambierebbero",
+            "Too few cases to change now: {n} trades, {} would change",
+            rival.changed
+        ),
     }
 }
 
 /// Nothing earns more than what the person does.
-fn go_on(topic: &'static str, order: &str, why: String, n: usize) -> Advice {
+fn go_on(topic: &'static str, order: &str, why: String, n: usize, lang: Language) -> Advice {
     let few = n < FEW;
     Advice {
         topic,
-        order: if few { EARLY.to_owned() } else { order.to_owned() },
+        order: if few { early(lang) } else { order.to_owned() },
         why,
         certainty: if few { Certainty::Early } else { Certainty::Trend },
-        trust: format!("Su {n} trade"),
+        trust: say!(lang, "Su {n} trade", "Over {n} trades"),
     }
 }
 
 /// The instruction by how sure it is: `firm` as an order, `soft` as something to try.
-fn order(certainty: Certainty, firm: String, soft: String) -> String {
+fn order(certainty: Certainty, firm: String, soft: String, lang: Language) -> String {
     match certainty {
         Certainty::Firm => firm,
         Certainty::Trend => soft,
-        Certainty::Early => EARLY.to_owned(),
+        Certainty::Early => early(lang),
     }
 }
 
 /// The advice on `trades`, each with its walk.
-pub fn advise(trades: &[(&TradeRecord, &Walk)], left_out: usize) -> Report {
+pub fn advise(trades: &[(&TradeRecord, &Walk)], left_out: usize, lang: Language) -> Report {
     if trades.is_empty() {
         return Report { left_out, ..Report::default() };
     }
@@ -293,20 +307,26 @@ pub fn advise(trades: &[(&TradeRecord, &Walk)], left_out: usize) -> Report {
     let alone: f64 = trades.iter().map(|(_, walk)| walk.play(&Plan::default()).0).sum();
     let total: f64 = own.iter().sum();
     let verdict = if (total - alone).abs() < WORTH {
-        format!(
+        say!(
+            lang,
             "Per ora gestire a mano cambia poco: {} come hai fatto tu, {} lasciando ogni trade al suo primo stop o target.",
+            "So far managing by hand changes little: {} the way you did it, {} leaving every trade to its first stop or target.",
             r(total),
             r(alone)
         )
     } else if total > alone {
-        format!(
+        say!(
+            lang,
             "Gestire a mano ti aiuta: {} come hai fatto tu, {} lasciando ogni trade al suo primo stop o target.",
+            "Managing by hand helps you: {} the way you did it, {} leaving every trade to its first stop or target.",
             r(total),
             r(alone)
         )
     } else {
-        format!(
+        say!(
+            lang,
             "Gestire a mano ti costa {}: {} come hai fatto tu, {} lasciando ogni trade al suo primo stop o target.",
+            "Managing by hand costs you {}: {} the way you did it, {} leaving every trade to its first stop or target.",
             size(alone - total),
             r(total),
             r(alone)
@@ -314,7 +334,7 @@ pub fn advise(trades: &[(&TradeRecord, &Walk)], left_out: usize) -> Report {
     };
     Report {
         verdict: Some(verdict),
-        advice: vec![break_even(trades, &own), partials(trades, &own), exits(trades, &own)],
+        advice: vec![break_even(trades, &own, lang), partials(trades, &own, lang), exits(trades, &own, lang)],
         left_out,
     }
 }
@@ -335,8 +355,8 @@ fn usual_even(trades: &[(&TradeRecord, &Walk)]) -> Option<f64> {
     Some(at[at.len() / 2])
 }
 
-fn break_even(trades: &[(&TradeRecord, &Walk)], own: &[f64]) -> Advice {
-    const TOPIC: &str = "Break-even";
+fn break_even(trades: &[(&TradeRecord, &Walk)], own: &[f64], lang: Language) -> Advice {
+    let topic = "Break-even";
     let n = trades.len();
     let plans: Vec<Plan> = trades.iter().map(|(trade, _)| own_plan(trade)).collect();
     let with = |even_at: Option<f64>| -> (Vec<f64>, usize) {
@@ -359,55 +379,75 @@ fn break_even(trades: &[(&TradeRecord, &Walk)], own: &[f64]) -> Advice {
     if !effect.is_empty() {
         let cut: Vec<f64> = effect.iter().copied().filter(|one| *one < 0.0).collect();
         let net: f64 = effect.iter().sum();
-        why = format!("Sei uscito a break-even {}. ", times(effect.len()));
+        why = say!(lang, "Sei uscito a break-even {}. ", "You went out at break-even {}. ", times(effect.len(), lang));
         if cut.is_empty() {
-            why += "Nessuno di quei trade sarebbe andato a target";
+            why += lang.say("Nessuno di quei trade sarebbe andato a target", "None of those trades would have reached the target");
         } else {
             let mean = cut.iter().sum::<f64>() / cut.len() as f64;
-            why += &format!(
+            why += &say!(
+                lang,
                 "Trade andati poi a target: {}, con {} persi in media su ognuno",
+                "Trades that then reached the target: {}, with {} lost on each on average",
                 cut.len(),
                 size(mean)
             );
         }
-        why += &format!("; in tutto il break-even ti {} {}. ", if net < 0.0 { "è costato" } else { "ha salvato" }, size(net));
+        why += &say!(
+            lang,
+            "; in tutto il break-even ti {} {}. ",
+            "; in all break-even {} you {}. ",
+            if net < 0.0 { lang.say("è costato", "cost") } else { lang.say("ha salvato", "saved") },
+            size(net)
+        );
     }
     if let Some(usual) = usual_even(trades) {
-        why += &format!("Di solito lo metti a circa {}. ", r(usual));
+        why += &say!(lang, "Di solito lo metti a circa {}. ", "You usually set it at about {}. ", r(usual));
     }
     let mut ways: Vec<(Option<f64>, Vec<f64>)> = vec![(None, never)];
     ways.extend(EVEN_AT.iter().map(|at| (Some(*at), with(Some(*at)).0)));
     let Some(rival) = best(own, ways) else {
-        return go_on(TOPIC, "Continua così", why, n);
+        return go_on(topic, lang.say("Continua così", "Keep going like this"), why, n, lang);
     };
     if rival.gain < WORTH {
-        why += "Nessun altro punto ti avrebbe fatto guadagnare di più.";
-        return go_on(TOPIC, "Tieni il break-even come lo usi", why.trim_end().to_owned(), n);
+        why += lang.say("Nessun altro punto ti avrebbe fatto guadagnare di più.", "No other point would have made you more.");
+        return go_on(
+            topic,
+            lang.say("Tieni il break-even come lo usi", "Keep using break-even as you do"),
+            why.trim_end().to_owned(),
+            n,
+            lang,
+        );
     }
     let (firm, soft, way) = match rival.way {
         None => (
-            "Non mettere break-even".to_owned(),
-            "Prova senza break-even".to_owned(),
-            "senza break-even".to_owned(),
+            lang.say("Non mettere break-even", "Do not use break-even").to_owned(),
+            lang.say("Prova senza break-even", "Try without break-even").to_owned(),
+            lang.say("senza break-even", "no break-even").to_owned(),
         ),
         Some(at) => (
-            format!("Metti break-even a {}", level(at)),
-            format!("Prova il break-even a {}", level(at)),
-            format!("break-even a {}", level(at)),
+            say!(lang, "Metti break-even a {}", "Move to break-even at {}", level(at)),
+            say!(lang, "Prova il break-even a {}", "Try break-even at {}", level(at)),
+            say!(lang, "break-even a {}", "break-even at {}", level(at)),
         ),
     };
-    why += &format!("Finora il meglio è: {way}, {} invece di {}", r(rival.total), r(own.iter().sum()));
+    why += &say!(lang, "Finora il meglio è: {way}, {} invece di {}", "Best so far: {way}, {} instead of {}", r(rival.total), r(own.iter().sum()));
     if rival.way.is_some() {
         let outs = with(rival.way).1;
-        why += &format!(", con {} a break-even invece di {}", times(outs), effect.len());
+        why += &say!(
+            lang,
+            ", con {} a break-even invece di {}",
+            ", going out at break-even {} instead of {}",
+            times(outs, lang),
+            effect.len()
+        );
     }
     why.push('.');
     Advice {
-        topic: TOPIC,
-        order: order(rival.certainty, firm, soft),
+        topic,
+        order: order(rival.certainty, firm, soft, lang),
         why,
         certainty: rival.certainty,
-        trust: trust(&rival, n),
+        trust: trust(&rival, n, lang),
     }
 }
 
@@ -418,8 +458,8 @@ fn without_partials(trade: &TradeRecord) -> Option<f64> {
     (share < 0.999).then(|| (trade.r - taken) / (1.0 - share))
 }
 
-fn partials(trades: &[(&TradeRecord, &Walk)], own: &[f64]) -> Advice {
-    const TOPIC: &str = "Parziali";
+fn partials(trades: &[(&TradeRecord, &Walk)], own: &[f64], lang: Language) -> Advice {
+    let topic = lang.say("Parziali", "Partials");
     let n = trades.len();
     let whole: Vec<f64> = trades
         .iter()
@@ -433,12 +473,14 @@ fn partials(trades: &[(&TradeRecord, &Walk)], own: &[f64]) -> Advice {
         .collect();
     let net: f64 = taken.iter().sum();
     let mut why = if taken.is_empty() {
-        "Non hai mai preso parziali. ".to_owned()
+        lang.say("Non hai mai preso parziali. ", "You have never taken partials. ").to_owned()
     } else {
-        format!(
+        say!(
+            lang,
             "Hai preso parziali su {} trade: {} {} rispetto a tenere tutto fino alla tua uscita. ",
+            "Trades with partials: {}. They {} you {} against holding everything until your exit. ",
             taken.len(),
-            if net < 0.0 { "ti sono costati" } else { "ti hanno fatto guadagnare" },
+            if net < 0.0 { lang.say("ti sono costati", "cost") } else { lang.say("ti hanno fatto guadagnare", "made") },
             size(net)
         )
     };
@@ -454,28 +496,36 @@ fn partials(trades: &[(&TradeRecord, &Walk)], own: &[f64]) -> Advice {
     let mut ways: Vec<(Option<f64>, Vec<f64>)> = vec![(None, whole.clone())];
     ways.extend([1.0, 1.5, 2.0, 3.0].map(|at| (Some(at), half(at))));
     let Some(rival) = best(own, ways) else {
-        return go_on(TOPIC, "Continua così", why, n);
+        return go_on(topic, lang.say("Continua così", "Keep going like this"), why, n, lang);
     };
     if rival.gain < WORTH {
-        let order = if taken.is_empty() { "Continua senza parziali" } else { "Tieni i parziali come li usi" };
-        why += "Nessun altro modo ti avrebbe fatto guadagnare di più.";
-        return go_on(TOPIC, order, why, n);
+        let order = if taken.is_empty() {
+            lang.say("Continua senza parziali", "Carry on without partials")
+        } else {
+            lang.say("Tieni i parziali come li usi", "Keep taking partials as you do")
+        };
+        why += lang.say("Nessun altro modo ti avrebbe fatto guadagnare di più.", "No other way would have made you more.");
+        return go_on(topic, order, why, n, lang);
     }
     let (firm, soft, way) = match rival.way {
-        None => ("Non prendere parziali".to_owned(), "Prova senza parziali".to_owned(), "nessun parziale".to_owned()),
+        None => (
+            lang.say("Non prendere parziali", "Do not take partials").to_owned(),
+            lang.say("Prova senza parziali", "Try without partials").to_owned(),
+            lang.say("nessun parziale", "no partials").to_owned(),
+        ),
         Some(at) => (
-            format!("Chiudi metà a {}", level(at)),
-            format!("Prova a chiudere metà a {}", level(at)),
-            format!("metà chiusa a {}", level(at)),
+            say!(lang, "Chiudi metà a {}", "Close half at {}", level(at)),
+            say!(lang, "Prova a chiudere metà a {}", "Try closing half at {}", level(at)),
+            say!(lang, "metà chiusa a {}", "half closed at {}", level(at)),
         ),
     };
-    why += &format!("Finora il meglio è: {way}, {} invece di {}.", r(rival.total), r(own.iter().sum()));
+    why += &say!(lang, "Finora il meglio è: {way}, {} invece di {}.", "Best so far: {way}, {} instead of {}.", r(rival.total), r(own.iter().sum()));
     Advice {
-        topic: TOPIC,
-        order: order(rival.certainty, firm, soft),
+        topic,
+        order: order(rival.certainty, firm, soft, lang),
         why,
         certainty: rival.certainty,
-        trust: trust(&rival, n),
+        trust: trust(&rival, n, lang),
     }
 }
 
@@ -487,8 +537,8 @@ enum Way {
     Nearer(f64),
 }
 
-fn exits(trades: &[(&TradeRecord, &Walk)], own: &[f64]) -> Advice {
-    const TOPIC: &str = "Uscita";
+fn exits(trades: &[(&TradeRecord, &Walk)], own: &[f64], lang: Language) -> Advice {
+    let topic = lang.say("Uscita", "Exit");
     let n = trades.len();
     let run: Vec<f64> = trades
         .iter()
@@ -509,10 +559,12 @@ fn exits(trades: &[(&TradeRecord, &Walk)], own: &[f64]) -> Advice {
     let mut why = String::new();
     if !by_hand.is_empty() {
         let net: f64 = by_hand.iter().sum();
-        why = format!(
+        why = say!(
+            lang,
             "Hai chiuso a mano {}: {} {} rispetto a lasciar correre. ",
-            times(by_hand.len()),
-            if net < 0.0 { "ti è costato" } else { "ti ha fatto guadagnare" },
+            "You closed by hand {}: it {} you {} against letting it run. ",
+            times(by_hand.len(), lang),
+            if net < 0.0 { lang.say("ti è costato", "cost") } else { lang.say("ti ha fatto guadagnare", "made") },
             size(net)
         );
     }
@@ -533,31 +585,39 @@ fn exits(trades: &[(&TradeRecord, &Walk)], own: &[f64]) -> Advice {
     let mut ways = vec![(Way::LetRun, run)];
     ways.extend([1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0].map(|at| (Way::Nearer(at), nearer(at))));
     let Some(rival) = best(own, ways) else {
-        return go_on(TOPIC, "Continua così", why, n);
+        return go_on(topic, lang.say("Continua così", "Keep going like this"), why, n, lang);
     };
     if rival.gain < WORTH {
-        why += "Né un target più vicino né lasciar correre ti avrebbe fatto guadagnare di più.";
-        return go_on(TOPIC, "Tieni i target come li usi", why, n);
+        why += lang.say(
+            "Né un target più vicino né lasciar correre ti avrebbe fatto guadagnare di più.",
+            "Neither a nearer target nor letting it run would have made you more.",
+        );
+        return go_on(topic, lang.say("Tieni i target come li usi", "Keep your targets as they are"), why, n, lang);
     }
     let (firm, soft, way) = match rival.way {
         Way::LetRun => (
-            "Non chiudere a mano".to_owned(),
-            "Prova a non chiudere a mano".to_owned(),
-            "mai chiudere a mano".to_owned(),
+            lang.say("Non chiudere a mano", "Do not close by hand").to_owned(),
+            lang.say("Prova a non chiudere a mano", "Try not closing by hand").to_owned(),
+            lang.say("mai chiudere a mano", "never closing by hand").to_owned(),
         ),
         Way::Nearer(at) => (
-            format!("Prendi profitto a {}", level(at)),
-            format!("Prova a prendere profitto a {}", level(at)),
-            format!("tutto chiuso a {} quando il target è più lontano", level(at)),
+            say!(lang, "Prendi profitto a {}", "Take profit at {}", level(at)),
+            say!(lang, "Prova a prendere profitto a {}", "Try taking profit at {}", level(at)),
+            say!(
+                lang,
+                "tutto chiuso a {} quando il target è più lontano",
+                "everything closed at {} when the target is further away",
+                level(at)
+            ),
         ),
     };
-    why += &format!("Finora il meglio è: {way}, {} invece di {}.", r(rival.total), r(own.iter().sum()));
+    why += &say!(lang, "Finora il meglio è: {way}, {} invece di {}.", "Best so far: {way}, {} instead of {}.", r(rival.total), r(own.iter().sum()));
     Advice {
-        topic: TOPIC,
-        order: order(rival.certainty, firm, soft),
+        topic,
+        order: order(rival.certainty, firm, soft, lang),
         why,
         certainty: rival.certainty,
-        trust: trust(&rival, n),
+        trust: trust(&rival, n, lang),
     }
 }
 
@@ -607,6 +667,7 @@ impl Coach {
         &mut self,
         trades: &[&TradeRecord],
         playing: Option<(u64, i64)>,
+        lang: Language,
         wake: impl Fn() + Send + 'static,
     ) -> Option<&Report> {
         if let Some(reading) = &self.reading {
@@ -643,7 +704,7 @@ impl Coach {
             return None;
         }
         let mut hasher = DefaultHasher::new();
-        (insights::fingerprint(trades, 0.0), playing).hash(&mut hasher);
+        (insights::fingerprint(trades, 0.0), playing, lang).hash(&mut hasher);
         for trade in trades {
             (key(trade), trade.partials.len(), trade.stop_moves.len()).hash(&mut hasher);
         }
@@ -656,7 +717,7 @@ impl Coach {
                     playing.is_none_or(|(run, moment)| trade.run_id != run || walk.end_ms() < moment)
                 })
                 .collect();
-            let report = advise(&told, trades.len() - told.len());
+            let report = advise(&told, trades.len() - told.len(), lang);
             self.report = Some((stamp, report));
         }
         self.report.as_ref().map(|(_, report)| report)

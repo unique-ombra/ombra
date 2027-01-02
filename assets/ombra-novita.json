@@ -1,5 +1,15 @@
 [
   {
+    "number": 202701021338,
+    "version": "2027.01.02",
+    "date": "2027-01-02",
+    "new": [
+      "Mac: la X sull'ultima finestra ora mette Ombra in background con le schede com'erano e le notifiche attive; si riapre dall'icona nel Dock. Con Esci (Cmd+Q) si spegne tutto, collegamento compreso, e riaprendo Ombra riparte tutto.",
+      "Consigliere del backtest: ora parla italiano o inglese. Al primo avvio dopo l'aggiornamento una finestra chiede quale lingua vuoi; poi si cambia quando vuoi nelle statistiche, accanto a «Come gestire i tuoi trade»."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202612311236,
     "version": "2026.12.31-3",
     "date": "2026-12-31",

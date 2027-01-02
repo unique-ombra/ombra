@@ -77,6 +77,12 @@ impl BackgroundAlertService {
     pub fn open_login_items() {
         platform::open_login_items();
     }
+
+    /// Custom build: stops the login item at Quit.
+    #[cfg(target_os = "macos")]
+    pub fn unregister() {
+        platform::unregister();
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -133,6 +139,14 @@ mod platform {
         } else {
             status
         }
+    }
+
+    pub fn unregister() {
+        if !embedded() {
+            return;
+        }
+        // SAFETY: a valid SMAppService; an item that is not registered only returns an error.
+        let _ = unsafe { service().unregisterAndReturnError() };
     }
 
     pub fn register(force: bool) -> NativeServiceStatus {

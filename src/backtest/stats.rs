@@ -1,5 +1,6 @@
 //! Custom build: the numbers of the backtest dashboard, worked from closed trades. Pure.
 
+use super::language::Language;
 use super::journal::{Outcome, TradeRecord};
 use super::session::{Session, local_hour_and_weekday};
 use crate::model::forecast::position::Side;
@@ -289,11 +290,11 @@ impl Checklist {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, lang: Language) -> &'static str {
         match self {
-            Self::Complete => "Checklist completa",
-            Self::Partial => "Checklist parziale",
-            Self::None => "Senza checklist",
+            Self::Complete => lang.say("Checklist completa", "Full checklist"),
+            Self::Partial => lang.say("Checklist parziale", "Partial checklist"),
+            Self::None => lang.say("Senza checklist", "No checklist"),
         }
     }
 }

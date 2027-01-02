@@ -9,6 +9,7 @@
 use degenview_market_core::market::custom;
 use super::widgets::{self, Bar, Column};
 use crate::backtest::insights;
+use crate::backtest::language::{Language, say};
 use crate::backtest::manage::{self, Certainty};
 use crate::backtest::journal::{Journal, Room, TradeRecord};
 use crate::backtest::session::{self, Session, WEEKDAYS};
@@ -282,9 +283,17 @@ fn look_again(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord]) {
     if trades.is_empty() {
         return;
     }
-    let label = if trades.len() == 1 { "Riguarda il trade sul grafico".to_owned() } else { format!("Riguarda i {} trade sul grafico", trades.len()) };
+    let lang = state.language();
+    let label = if trades.len() == 1 {
+        lang.say("Riguarda il trade sul grafico", "Review the trade on the chart").to_owned()
+    } else {
+        say!(lang, "Riguarda i {} trade sul grafico", "Review the {} trades on the chart", trades.len())
+    };
     if widgets::line_button(ui, Some(Icon::Eye), &label, true)
-        .on_hover_text("Uno alla volta, con la checklist da correggere. Valgono il backtest e i filtri scelti in alto")
+        .on_hover_text(lang.say(
+            "Uno alla volta, con la checklist da correggere. Valgono il backtest e i filtri scelti in alto",
+            "One at a time, with the checklist to correct. The backtest and filters chosen above apply",
+        ))
         .clicked()
     {
         go_through(state, None);
@@ -601,12 +610,13 @@ fn summary_page(
     rule(ui, width);
     ui.add_space(26.0);
 
+    let lang = state.language();
     let caption = if state.dashboard.friend.is_some() {
-        "Il consiglio più importante per il tuo amico"
+        lang.say("Il consiglio più importante per il tuo amico", "The most important advice for your friend")
     } else {
-        "Il consiglio più importante"
+        lang.say("Il consiglio più importante", "The most important advice")
     };
-    let advice = state.dashboard.coach.get(trades, risk).to_vec();
+    let advice = state.dashboard.coach.get(trades, risk, lang).to_vec();
     let checklist = stats::by_checklist(trades, risk);
     let narrow = width < 980.0;
     let gap = 52.0;
@@ -618,7 +628,7 @@ fn summary_page(
         [part * 1.25, part, part]
     };
     let mut advise = |ui: &mut Ui, width: f32| {
-        first_advice(ui, caption, &advice, &checklist, &mut state.dashboard.more_advice, width);
+        first_advice(ui, lang, caption, &advice, &checklist, &mut state.dashboard.more_advice, width);
     };
     if narrow {
         advise(ui, width);
@@ -769,18 +779,38 @@ fn figures(ui: &mut Ui, summary: &Summary, tested: Option<stats::Tested>, risk: 
 /// What to do with a trade once it is on: an instruction each for break-even, partials and exits, with
 /// the figures behind it and how far to trust it.
 fn management(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], width: f32) {
-    heading(ui, "Come gestire i tuoi trade");
+    let mut lang = state.language();
+    ui.horizontal(|ui| {
+        ui.label(kit::text(
+            lang.say("Come gestire i tuoi trade", "How to manage your trades"),
+            size::HEADLINE + 2.0,
+            REGULAR,
+            theme::text_primary(),
+        ));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let at = Language::ALL.iter().position(|one| *one == lang).unwrap_or(0);
+            if let Some(picked) = widgets::segmented(ui, &Language::ALL.map(Language::name), at, 0.0) {
+                lang = Language::ALL[picked];
+                state.speak(lang);
+                ui.ctx().request_repaint();
+            }
+        });
+    });
+    ui.add_space(10.0);
     let playing = state.run_id().zip(state.moment_ms);
     let ctx = ui.ctx().clone();
     let quiet = |ui: &mut Ui, text: &str| {
         widgets::wrapped(ui, kit::text(text, size::BODY, REGULAR, theme::text_secondary()));
     };
-    let Some(report) = state.dashboard.manager.get(trades, playing, move || ctx.request_repaint()) else {
-        quiet(ui, "Sto rigiocando i tuoi trade sulle candele…");
+    let Some(report) = state.dashboard.manager.get(trades, playing, lang, move || ctx.request_repaint()) else {
+        quiet(ui, lang.say("Sto rigiocando i tuoi trade sulle candele…", "Replaying your trades on the candles…"));
         return;
     };
     let Some(verdict) = &report.verdict else {
-        quiet(ui, "Per ora non posso rigiocare nessuno di questi trade: le loro candele non sono su questo computer, oppure il replay non le ha ancora superate.");
+        quiet(ui, lang.say(
+            "Per ora non posso rigiocare nessuno di questi trade: le loro candele non sono su questo computer, oppure il replay non le ha ancora superate.",
+            "None of these trades can be replayed for now: their candles are not on this computer, or the replay has not got past them yet.",
+        ));
         return;
     };
     quiet(ui, verdict);
@@ -819,7 +849,12 @@ fn management(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], w
     }
     if report.left_out > 0 {
         ui.add_space(14.0);
-        let text = format!("{} fuori dal conto: mancano le candele, oppure il replay non le ha ancora superate.", format!("{} trade", report.left_out));
+        let text = say!(
+            lang,
+            "{} trade fuori dal conto: mancano le candele, oppure il replay non le ha ancora superate.",
+            "Trades left out: {}. Their candles are missing, or the replay has not got past them yet.",
+            report.left_out
+        );
         ui.label(kit::text(text, size::CALLOUT, REGULAR, theme::text_tertiary()));
     }
 }
@@ -828,6 +863,7 @@ fn management(ui: &mut Ui, state: &mut BacktestState, trades: &[&TradeRecord], w
 /// unfold under it.
 fn first_advice(
     ui: &mut Ui,
+    lang: Language,
     caption: &str,
     advice: &[insights::Insight],
     checklist: &[stats::Group<stats::Checklist>],
@@ -837,7 +873,7 @@ fn first_advice(
     ui.label(kit::text(caption, size::CALLOUT, REGULAR, theme::text_secondary()));
     ui.add_space(6.0);
     let Some(first) = advice.first() else {
-        ui.label(kit::text("Niente da segnalare per ora.", size::BODY, REGULAR, theme::text_primary()));
+        ui.label(kit::text(lang.say("Niente da segnalare per ora.", "Nothing to report for now."), size::BODY, REGULAR, theme::text_primary()));
         return;
     };
     widgets::wrapped(ui, kit::text(&first.title, 19.0, REGULAR, theme::text_primary()));
@@ -856,15 +892,15 @@ fn first_advice(
             let text = |x: f32, align: Align2, value: &str, color: Color32| {
                 widgets::paint_text(ui, pos2(x, y), align, value, size::BODY, REGULAR, color);
             };
-            text(rect.left(), Align2::LEFT_CENTER, group.key.label(), theme::text_primary());
-            text(rect.left() + width * 0.46, Align2::LEFT_CENTER, &format!("{} trade", group.summary.trades), theme::text_secondary());
+            text(rect.left(), Align2::LEFT_CENTER, group.key.label(lang), theme::text_primary());
+            text(rect.left() + width * 0.46, Align2::LEFT_CENTER, &say!(lang, "{} trade", "{} trades", group.summary.trades), theme::text_secondary());
             text(rect.left() + width * 0.65, Align2::LEFT_CENTER, &widgets::percent_text(group.summary.win_rate), theme::text_secondary());
             text(rect.right(), Align2::RIGHT_CENTER, &widgets::r_text(group.summary.net_r), widgets::result_color(group.summary.net_r));
         }
     }
     if advice.len() > 1 {
         ui.add_space(8.0);
-        if fold(ui, *more, "Altri consigli", &(advice.len() - 1).to_string()) {
+        if fold(ui, *more, lang.say("Altri consigli", "More advice"), &(advice.len() - 1).to_string()) {
             *more = !*more;
         }
         if *more {

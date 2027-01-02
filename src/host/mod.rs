@@ -1,5 +1,6 @@
 pub mod alert;
 pub mod broker;
+pub mod coach_language;
 pub mod connect_prices;
 pub mod custom;
 pub mod depth;

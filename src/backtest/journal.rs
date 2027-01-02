@@ -3,6 +3,7 @@
 //! and the strategy checklist, in `Backtest/journal.json` in the app's data folder.
 
 use degenview_market_core::market::custom;
+use super::language::Language;
 use super::session::Session;
 use super::strategy::{ChecklistMark, Strategy};
 use super::prop::Challenge;
@@ -125,6 +126,9 @@ pub struct Settings {
     pub risk_percent: f64,
     /// Custom build: the simulated account's starting balance, for the results in money.
     pub balance: f64,
+    /// The language the coach speaks; `None` until the person has chosen it
+    /// ([`crate::host::coach_language`]).
+    pub coach_language: Option<Language>,
 }
 
 impl Default for Settings {
@@ -132,6 +136,7 @@ impl Default for Settings {
         Self {
             risk_percent: 1.0,
             balance: DEFAULT_BALANCE,
+            coach_language: None,
         }
     }
 }

@@ -16,6 +16,7 @@
 
 pub mod insights;
 pub mod journal;
+pub mod language;
 pub mod manage;
 pub mod news;
 pub mod prop;
@@ -1090,6 +1091,17 @@ impl BacktestState {
             self.journal.save();
         }
         self.stand();
+    }
+
+    /// The language the coach speaks.
+    pub fn language(&self) -> language::Language {
+        self.journal.settings.coach_language.unwrap_or_default()
+    }
+
+    pub fn speak(&mut self, language: language::Language) {
+        self.journal.refresh();
+        self.journal.settings.coach_language = Some(language);
+        self.journal.save();
     }
 
     /// Clears every trade and saved backtest (from the dashboard), their pictures too. The

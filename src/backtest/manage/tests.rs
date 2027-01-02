@@ -33,7 +33,7 @@ const SHAKEN: [f64; 5] = [100.2, 100.6, 99.8, 102.0, 104.0];
 
 fn advice(cases: &[(TradeRecord, Walk)]) -> Report {
     let refs: Vec<(&TradeRecord, &Walk)> = cases.iter().map(|(trade, walk)| (trade, walk)).collect();
-    advise(&refs, 0)
+    advise(&refs, 0, Language::Italian)
 }
 
 #[test]
@@ -54,6 +54,15 @@ fn break_even_too_early_is_told_where_to_go() {
     assert!(first.why.contains("Sei uscito a break-even 30 volte. Trade andati poi a target: 30, con 4.0R persi in media su ognuno"), "{}", first.why);
     assert!(first.why.contains("Di solito lo metti a circa +0.5R"), "{}", first.why);
     assert!(first.why.contains("con 20 volte a break-even invece di 30"), "{}", first.why);
+
+    // The same advice in English, with none of the Italian left.
+    let refs: Vec<(&TradeRecord, &Walk)> = cases.iter().map(|(trade, walk)| (trade, walk)).collect();
+    let english = advise(&refs, 0, Language::English);
+    let said = &english.advice[0];
+    assert_eq!((said.order.as_str(), said.certainty), ("Move to break-even at +1R", Certainty::Firm));
+    assert!(said.why.starts_with("You went out at break-even 30 times. Trades that then reached the target: 30, with 4.0R lost"), "{}", said.why);
+    assert!(said.why.contains("going out at break-even 20 times instead of 30"), "{}", said.why);
+    assert_eq!(english.advice.iter().map(|one| one.topic).collect::<Vec<_>>(), ["Break-even", "Partials", "Exit"]);
 }
 
 #[test]
@@ -121,7 +130,7 @@ fn the_real_journal() {
     let trades: Vec<&TradeRecord> = journal.trades.iter().collect();
     let mut coach = Coach::default();
     let report = loop {
-        if let Some(report) = coach.get(&trades, None, || {}) {
+        if let Some(report) = coach.get(&trades, None, Language::Italian, || {}) {
             break report.clone();
         }
         std::thread::sleep(std::time::Duration::from_millis(20));

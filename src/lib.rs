@@ -48,6 +48,9 @@ pub fn run_gui_with(
     sync: Option<std::sync::Arc<dyn TransportFactory>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     crash_report::begin_startup_log();
+    // Custom build: what the last Quit turned off.
+    #[cfg(target_os = "macos")]
+    service::system::background::start();
     // Started by an update on Windows or Linux: let the process it replaces exit before the database
     // opens, and do not open it at all if that process never does (two instances on one store).
     service::update::install::wait_for_predecessor()?;
