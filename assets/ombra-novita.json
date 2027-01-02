@@ -1,5 +1,15 @@
 [
   {
+    "number": 202701021513,
+    "version": "2027.01.02-2",
+    "date": "2027-01-02",
+    "new": [
+      "Foto del grafico: in alto a sinistra ci sono il simbolo del pair, il suo nome e il timeframe. Tassi, inflazione e cerchietti delle news non ci sono più nella foto; sul grafico restano.",
+      "Nuovo indicatore pronto in My scripts: LH session, con le sessioni Asia, Londra e New York. Non viene messo sul grafico: lo aggiungi tu quando vuoi."
+    ],
+    "fixed": []
+  },
+  {
     "number": 202701021338,
     "version": "2027.01.02",
     "date": "2027-01-02",

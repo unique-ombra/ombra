@@ -797,6 +797,7 @@ fn drawing_with_overrides_changes_nothing_in_the_card() {
             hide_watermark: true,
             text_scale: 2.0,
         },
+        heading: None,
     };
     let size = harness.card.snapshot_size();
     for scale in SnapshotScale::ALL {

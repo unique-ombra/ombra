@@ -60,7 +60,30 @@ pub struct ChartParts {
     pub logo: Option<Logo>,
 }
 
+/// What a picture with no title block writes at its top: the market's logo, its name and the
+/// timeframe.
+#[derive(Clone)]
+pub struct Heading<'a> {
+    pub chart_id: u64,
+    pub name: &'a str,
+    pub timeframe: String,
+    /// What the monogram that stands in for a missing logo is made of.
+    pub base: String,
+    pub logo: Option<&'a Logo>,
+}
+
 impl ChartParts {
+    /// The market and the timeframe, for a picture with no title block.
+    pub fn heading(&self) -> Option<Heading<'_>> {
+        Some(Heading {
+            chart_id: self.chart_id,
+            name: &self.title,
+            timeframe: self.timeframe.label(),
+            base: self.source.base_asset(&self.symbol).to_string(),
+            logo: self.logo.as_ref(),
+        })
+    }
+
     /// What the card paints this chart from. `frame` says where it departs from the live chart.
     pub fn input<'a>(&'a self, frame: SnapshotFrame<'a>) -> SnapshotInput<'a> {
         SnapshotInput {
@@ -185,6 +208,10 @@ impl ChartCapture {
 
     pub fn symbol(&self) -> &str {
         &self.parts.symbol
+    }
+
+    pub fn heading(&self) -> Option<Heading<'_>> {
+        self.parts.heading()
     }
 
     pub fn title(&self) -> &str {

@@ -227,7 +227,7 @@ fn a_drawing_that_is_not_there_changes_nothing() {
 }
 
 #[test]
-fn the_styled_look_names_the_market_and_the_chart_look_does_not() {
+fn each_look_names_the_market_and_the_timeframe_in_its_own_way() {
     let fixture = Fixture::plain(ChartCanvas::default(), 300);
     let capture = single(&fixture);
     let cards = |id: u64| (id == CHART_ID).then(|| fixture.card());
@@ -243,7 +243,10 @@ fn the_styled_look_names_the_market_and_the_chart_look_does_not() {
     );
     assert!(styled_words.contains(&"BINANCE · 1h".to_owned()));
     let chart_words = texts(&painted(&capture, &cards, &plain(), 1.0));
-    assert!(!chart_words.contains(&"BTC/USDT".to_owned()));
+    // No title block, so the market and the timeframe are written on the plot, once.
+    assert_eq!(chart_words.iter().filter(|word| *word == "BTC/USDT").count(), 1);
+    assert!(chart_words.contains(&"1h".to_owned()), "{chart_words:?}");
+    assert_eq!(styled_words.iter().filter(|word| *word == "BTC/USDT").count(), 1);
     assert!(!chart_words.contains(&"Ombra".to_owned()));
     // The header is inside the strip the layout gave it.
     let config = styled(AspectRatio::Original, Background::None);

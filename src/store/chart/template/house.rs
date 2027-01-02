@@ -20,6 +20,7 @@ const SMALL_WORDS_GIVEN: &str = "house.small_words.2";
 /// Set once each was done.
 const TEMPLATES_GIVEN: &str = "house.templates";
 const INDICATORS_GIVEN: &str = "house.indicators";
+const SESSIONS_GIVEN: &str = "house.indicators.sessions";
 const THEMES: &str = "drawing.themes";
 const DRAWING_DEFAULTS: &str = "drawing.defaults";
 
@@ -37,6 +38,8 @@ const INDICATORS: [(&str, &str); 5] = [
     indicator!("Zone strategia", "zone-strategia"),
     indicator!("Zone strategia backtest", "zone-strategia-backtest"),
 ];
+/// The sessions' indicator, given on its own: it came later.
+const SESSIONS: [(&str, &str); 1] = [indicator!("LH session", "lh-session")];
 
 #[derive(Deserialize)]
 struct House {
@@ -145,12 +148,23 @@ impl Store {
     }
 
     pub fn give_house_indicators(&self, library: &mut ScriptStore) -> Result<(), ScriptStoreError> {
-        if self.setting::<u32>(INDICATORS_GIVEN).is_some() {
+        self.give_scripts(library, &INDICATORS, INDICATORS_GIVEN)?;
+        self.give_scripts(library, &SESSIONS, SESSIONS_GIVEN)
+    }
+
+    /// Puts `scripts` in the library, on no chart, unless `given` says it was done.
+    fn give_scripts(
+        &self,
+        library: &mut ScriptStore,
+        scripts: &[(&str, &str)],
+        given: &str,
+    ) -> Result<(), ScriptStoreError> {
+        if self.setting::<u32>(given).is_some() {
             return Ok(());
         }
         let own = library.all_scripts()?;
         // The library lists the newest first: the last one in leads.
-        for (name, source) in INDICATORS.iter().rev() {
+        for (name, source) in scripts.iter().rev() {
             let source = with_trailing_newline(source);
             if own.iter().any(|script| same_name(&script.name, name) || script.source == source) {
                 continue;
@@ -160,7 +174,7 @@ impl Store {
                 Err(error) => return Err(error),
             }
         }
-        self.set_setting(INDICATORS_GIVEN, &1).map_err(|error| ScriptStoreError::Io(error.to_string()))
+        self.set_setting(given, &1).map_err(|error| ScriptStoreError::Io(error.to_string()))
     }
 }
 
@@ -248,11 +262,19 @@ mod tests {
         library.create("My bias", kind, Some(INDICATORS[1].1), false).unwrap();
         store.give_house_indicators(&mut library).unwrap();
         let all = library.all_scripts().unwrap();
-        assert_eq!(all.len(), 5);
+        assert_eq!(all.len(), 6);
+        assert!(all.iter().any(|script| script.name == "LH session"));
         library.delete(&all[0].id).unwrap();
         store.give_house_indicators(&mut library).unwrap();
-        assert_eq!(library.all_scripts().unwrap().len(), 4, "one deleted stays deleted");
-        for (name, source) in INDICATORS {
+        assert_eq!(library.all_scripts().unwrap().len(), 5, "one deleted stays deleted");
+        // Who had the first five before the sessions came gets those alone.
+        let before = Store::open_in_memory().unwrap();
+        before.set_setting(INDICATORS_GIVEN, &1).unwrap();
+        let mut theirs = ScriptStore::new(root.join("Theirs"), root.join("TheirsMetadata"));
+        before.give_house_indicators(&mut theirs).unwrap();
+        let names: Vec<String> = theirs.all_scripts().unwrap().into_iter().map(|script| script.name).collect();
+        assert_eq!(names, ["LH session"]);
+        for (name, source) in INDICATORS.into_iter().chain(SESSIONS) {
             let program = compiler::compile(source, Limits::default(), &NoLibraries);
             let errors: Vec<_> = program.diagnostics.iter().filter(|d| d.severity == DiagnosticSeverity::Error).collect();
             assert!(errors.is_empty(), "{name}: {errors:?}");

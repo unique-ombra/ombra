@@ -18,6 +18,9 @@ use crate::model::{Drawing, Tool};
 use crate::service::snapshot::raster::Scene;
 use crate::ui::chart::canvas::Restyle;
 use crate::ui::chart::snapshot_scene::{self, Images};
+use crate::ui::kit;
+use crate::ui::snapshot_studio::capture::Heading;
+use crate::ui::snapshot_studio::compose::styled;
 use degenview_market_core::market::quote::ExtendedQuote;
 
 /// What a snapshot is made from besides the card itself: the data the workspace holds.
@@ -62,7 +65,15 @@ pub struct SnapshotFrame<'a> {
     /// chart takes the whole height.
     pub include_indicators: bool,
     pub restyle: Restyle,
+    /// Custom build: the market's logo, its name and the timeframe, written at the plot's top left over the
+    /// indicators' names: a picture has no header to say them. `None` writes nothing.
+    pub heading: Option<Heading<'a>>,
 }
+
+/// The heading's size, and the room it takes over the indicators' names.
+const HEADING_SIZE: f32 = 13.0;
+const HEADING_LOGO: f32 = 16.0;
+const HEADING_HEIGHT: f32 = 24.0;
 
 impl SnapshotFrame<'_> {
     /// Draws exactly the slots of `viewport`, none added past its bars, as a viewport worked out
@@ -85,6 +96,7 @@ impl Default for SnapshotFrame<'_> {
             outputs: None,
             include_indicators: true,
             restyle: Restyle::default(),
+            heading: None,
         }
     }
 }
@@ -321,8 +333,13 @@ impl ChartCard {
             countdown: input.countdown,
             extended: input.extended,
             delay: self.shown_delay(input.symbol, source),
+            still: true,
         };
-        let layout = self.frame_layout(&data, framing, rect, 0.0, painter, &style);
+        let mut layout = self.frame_layout(&data, framing, rect, 0.0, painter, &style);
+        // Only what is written at the top moves down: the bars and prices stay where they are.
+        if frame.heading.is_some() {
+            layout.top_inset = HEADING_HEIGHT;
+        }
         let view = self
             .view_with(
                 framing,
@@ -371,6 +388,24 @@ impl ChartCard {
                 },
                 &mut overlays,
             );
+            if let Some(heading) = &input.frame.heading {
+                let style = &layout.style;
+                let painter = painter.with_clip_rect(layout.plot);
+                let logo = Rect::from_min_size(
+                    layout.plot.left_top() + Vec2::new(8.0, 6.0),
+                    Vec2::splat(HEADING_LOGO),
+                );
+                styled::paint_logo(&painter, logo, (heading.chart_id, heading.logo), &heading.base, style);
+                let ink = styled::ink_on(style.fill);
+                let mut left = logo.right() + 6.0;
+                for (word, weight) in [(heading.name, kit::BOLD), (&heading.timeframe, kit::MEDIUM)] {
+                    let room = (layout.plot.right() - left).max(1.0);
+                    let word = kit::galley_on(&painter, word, HEADING_SIZE, weight, ink, room);
+                    let size = word.size();
+                    painter.galley(egui::pos2(left, logo.center().y - size.y / 2.0), word, ink);
+                    left += size.x + 6.0;
+                }
+            }
         })
     }
 

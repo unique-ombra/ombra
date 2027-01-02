@@ -62,7 +62,7 @@ pub fn top_color(fill: Fill) -> Color32 {
 }
 
 /// Text that reads on `fill`: near black on a light canvas, near white on a dark one.
-fn ink_on(fill: Fill) -> Color32 {
+pub(crate) fn ink_on(fill: Fill) -> Color32 {
     let color = top_color(fill);
     let luminance = (0.2126 * f32::from(color.r())
         + 0.7152 * f32::from(color.g())
@@ -102,6 +102,58 @@ enum Mark {
     Omitted,
 }
 
+/// The market's logo in the circle of `logo`: the one chart `chart_id` has, or a monogram of `base`.
+pub(crate) fn paint_logo(
+    painter: &Painter,
+    logo: Rect,
+    (chart_id, image): (u64, Option<&Logo>),
+    base: &str,
+    style: &CanvasStyle,
+) {
+    let diameter = logo.width();
+    match image {
+        Some(Logo::Image(image)) => {
+            paint_round_image(
+                painter,
+                logo,
+                &format!("studio-logo-{}", chart_id),
+                image,
+                Color32::WHITE,
+            );
+            painter.circle_stroke(
+                logo.center(),
+                diameter / 2.0,
+                Stroke::new(1.0, style.scale_line),
+            );
+        }
+        Some(Logo::Emblem { emblem, flags }) => kit::emblem::paint(
+            painter,
+            logo,
+            *emblem,
+            top_color(style.fill),
+            1.0,
+            &|mark, _| {
+                let (_, image) = flags.iter().find(|(known, _)| *known == mark)?;
+                let name = format!("studio-flag-{}-{}", chart_id, mark.flag()?);
+                let image = egui::ImageData::Color(Arc::clone(image));
+                Some(
+                    painter
+                        .ctx()
+                        .load_texture(name, image, TextureOptions::LINEAR)
+                        .id(),
+                )
+            },
+        ),
+        None => kit::monogram_on(
+            painter,
+            logo,
+            base,
+            0.4,
+            Some(BOLD),
+        ),
+    }
+}
+
 /// The title block, in `strip`, the chart's top: the market's logo (a monogram until it has one),
 /// its name in bold and `EXCHANGE · timeframe` under it, and the DegenView mark at the strip's
 /// right end when `mark` (its place, as the layout reserved it) says there is one.
@@ -123,47 +175,13 @@ pub fn paint_header(
         pos2(strip.min.x + pad, strip.center().y - diameter / 2.0),
         vec2(diameter, diameter),
     );
-    match chart.logo() {
-        Some(Logo::Image(image)) => {
-            paint_round_image(
-                painter,
-                logo,
-                &format!("studio-logo-{}", chart.chart_id()),
-                image,
-                Color32::WHITE,
-            );
-            painter.circle_stroke(
-                logo.center(),
-                diameter / 2.0,
-                Stroke::new(1.0, style.scale_line),
-            );
-        }
-        Some(Logo::Emblem { emblem, flags }) => kit::emblem::paint(
-            painter,
-            logo,
-            *emblem,
-            top_color(style.fill),
-            1.0,
-            &|mark, _| {
-                let (_, image) = flags.iter().find(|(known, _)| *known == mark)?;
-                let name = format!("studio-flag-{}-{}", chart.chart_id(), mark.flag()?);
-                let image = egui::ImageData::Color(Arc::clone(image));
-                Some(
-                    painter
-                        .ctx()
-                        .load_texture(name, image, TextureOptions::LINEAR)
-                        .id(),
-                )
-            },
-        ),
-        None => kit::monogram_on(
-            painter,
-            logo,
-            &chart.source().base_asset(chart.symbol()),
-            0.4,
-            Some(BOLD),
-        ),
-    }
+    paint_logo(
+        painter,
+        logo,
+        (chart.chart_id(), chart.logo()),
+        &chart.source().base_asset(chart.symbol()),
+        style,
+    );
 
     let left = logo.max.x + height * HEADER_GAP_SHARE;
     let room = (strip.max.x - pad - left).max(1.0);

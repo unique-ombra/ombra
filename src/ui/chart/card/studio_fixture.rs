@@ -22,6 +22,15 @@ impl Fixture {
         Self { harness }
     }
 
+    /// A chart of `candles` in `appearance`.
+    pub(in crate::ui) fn of(appearance: ChartAppearance, candles: Vec<Kline>) -> Self {
+        let mut harness = Harness::new(ChartCanvas::default());
+        harness.card.set_appearance(appearance);
+        harness.candles = candles;
+        settled(&mut harness);
+        Self { harness }
+    }
+
     /// A chart of `bars` candles with every built-in indicator, two script panes and a trend
     /// line over its last bars.
     pub(in crate::ui) fn busy(canvas: ChartCanvas, bars: usize) -> Self {

@@ -685,6 +685,7 @@ impl ChartCard {
             countdown: self.countdown,
             extended: self.shown_extended_quote(),
             delay: self.shown_delay(args.symbol, args.source),
+            still: false,
         };
         self.advance_wheel_zoom(ui, &response, bars.len());
         let layout = self.frame_layout(

@@ -42,6 +42,8 @@ pub fn paint(
             outputs: Some(chart.outputs()),
             include_indicators: config.include.indicators,
             restyle,
+            // The Styled look has a title block of its own.
+            heading: (config.style == Style::Chart).then(|| chart.heading()).flatten(),
             ..SnapshotFrame::exactly(viewport)
         });
         input.hide_all_drawings = !config.include.drawings;

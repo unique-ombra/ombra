@@ -136,3 +136,49 @@ fn gallery_of_the_studio_layouts_and_portions() {
     framed.set_style(Style::Styled);
     write(&dir, "portion-styled", &capture, &cards, &framed);
 }
+
+/// A plain picture of EURUSD in a house template. `OMBRA_CANDLES` is a list of hours:
+/// `[open time in ms, open, high, low, close]`; `OMBRA_FLAGS` a folder with `european_union.svg` and `us.svg`.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_the_heading() {
+    use degenview_market_core::{DataSource, Kline};
+    let (Some(dir), Some(file)) = (gallery_dir(), std::env::var_os("OMBRA_CANDLES")) else {
+        return;
+    };
+    let rows: Vec<(i64, f64, f64, f64, f64)> = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    let candles: Vec<Kline> = rows
+        .into_iter()
+        .map(|(at, open, high, low, close)| Kline {
+            open_time: at,
+            close_time: at + 3_599_999,
+            open,
+            high,
+            low,
+            close,
+            volume: 0.0,
+        })
+        .collect();
+    let house: serde_json::Value = serde_json::from_str(include_str!("../../../assets/house/templates.json")).unwrap();
+    let ctx = eframe::egui::Context::default();
+    egui_extras::install_image_loaders(&ctx);
+    if let Some(flags) = std::env::var_os("OMBRA_FLAGS").map(std::path::PathBuf::from) {
+        let emblem = degenview_market_core::market::emblem::of(DataSource::Biquote, "EURUSD").unwrap();
+        for (mark, file) in [(Some(emblem.front), "european_union.svg"), (emblem.back, "us.svg")] {
+            let url = crate::service::image::icon::flag_url(mark.unwrap()).unwrap();
+            ctx.include_bytes(url, std::fs::read(flags.join(file)).unwrap());
+        }
+    }
+    for name in ["PERSONAL TEMPLATE", "Corvo"] {
+        let found = house["charts"].as_array().unwrap().iter().find(|one| one["name"] == name).unwrap();
+        let appearance = serde_json::from_value(found["appearance"].clone()).unwrap();
+        let fixture = Fixture::of(appearance, candles.clone());
+        let mut parts = super::fixtures::parts(&fixture, CHART_ID);
+        (parts.symbol, parts.title) = ("EURUSD".to_owned(), "EURUSD".to_owned());
+        parts.source = DataSource::Biquote;
+        parts.logo = super::capture::cached_logo_image(&ctx, "EURUSD", DataSource::Biquote);
+        let capture = Capture::Single(super::capture::ChartCapture::new(fixture.card(), parts, 1.0, None).unwrap());
+        let cards = |id: u64| (id == CHART_ID).then(|| fixture.card());
+        write(&dir, &format!("heading-{name}"), &capture, &cards, &super::fixtures::plain());
+    }
+}

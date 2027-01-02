@@ -1,0 +1,174 @@
+//@version=6
+indicator("Sessioni: Asia, Londra, New York", "Sessioni", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+// ───────────── Impostazioni ─────────────
+const string G_SESS  = "Sessioni"
+const string G_STYLE = "Aspetto"
+
+string tz = input.string("Europe/Rome", "Fuso orario", options = ["Europe/Rome", "Europe/London", "America/New_York", "Asia/Tokyo", "UTC"], group = G_SESS, tooltip = "Gli orari qui sotto sono espressi in questo fuso.")
+
+bool   asiaOn   = input.bool(true, "Asia", inline = "asia", group = G_SESS)
+string asiaTime = input.session("0100-0900", "", inline = "asia", group = G_SESS)
+color  asiaCol  = input.color(#7C8DB5, "", inline = "asia", group = G_SESS)
+string asiaFrom = input.string("M1", "   visibile da", options = ["M1", "M5", "M15", "M30", "H1", "H2", "H4"], inline = "asiaTf", group = G_SESS, tooltip = "La sessione appare solo sui timeframe compresi tra questi due, estremi inclusi.")
+string asiaTo   = input.string("H4", "a", options = ["M1", "M5", "M15", "M30", "H1", "H2", "H4"], inline = "asiaTf", group = G_SESS)
+
+bool   lonOn   = input.bool(true, "Londra", inline = "lon", group = G_SESS)
+string lonTime = input.session("0900-1730", "", inline = "lon", group = G_SESS)
+color  lonCol  = input.color(#C9A66B, "", inline = "lon", group = G_SESS)
+string lonFrom = input.string("M1", "   visibile da", options = ["M1", "M5", "M15", "M30", "H1", "H2", "H4"], inline = "lonTf", group = G_SESS, tooltip = "La sessione appare solo sui timeframe compresi tra questi due, estremi inclusi.")
+string lonTo   = input.string("H4", "a", options = ["M1", "M5", "M15", "M30", "H1", "H2", "H4"], inline = "lonTf", group = G_SESS)
+
+bool   nyOn   = input.bool(true, "New York", inline = "ny", group = G_SESS)
+string nyTime = input.session("1530-2200", "", inline = "ny", group = G_SESS)
+color  nyCol  = input.color(#5FA08E, "", inline = "ny", group = G_SESS)
+string nyFrom = input.string("M1", "   visibile da", options = ["M1", "M5", "M15", "M30", "H1", "H2", "H4"], inline = "nyTf", group = G_SESS, tooltip = "La sessione appare solo sui timeframe compresi tra questi due, estremi inclusi.")
+string nyTo   = input.string("H4", "a", options = ["M1", "M5", "M15", "M30", "H1", "H2", "H4"], inline = "nyTf", group = G_SESS)
+
+int  keep       = input.int(3, "Sessioni passate da mostrare", minval = 1, maxval = 50, group = G_STYLE, tooltip = "Numero massimo per ciascuna sessione, inclusa quella in corso.")
+bool showBox    = input.bool(true, "Sfondo della sessione", group = G_STYLE)
+int  boxTransp  = input.int(92, "Trasparenza sfondo", minval = 0, maxval = 100, group = G_STYLE)
+bool extendLv   = input.bool(true, "Estendi i livelli finché non vengono superati", group = G_STYLE)
+bool showLabels = input.bool(true, "Etichette", group = G_STYLE)
+bool showPrice  = input.bool(false, "Prezzo nelle etichette", group = G_STYLE)
+
+// ───────────── Struttura dati ─────────────
+type Sess
+    int   t0
+    float hi
+    float lo
+    bool  hiLive
+    bool  loLive
+    box   bx
+    line  hiLn
+    line  loLn
+    label hiLb
+    label loLb
+
+// Le sessioni di un tipo, più lo stato dell'ultima barra letta
+type Track
+    array<Sess> list
+    bool        was = false
+
+// ───────────── Funzioni ─────────────
+tfSeconds(string tf) =>
+    switch tf
+        "M1"  => 60
+        "M5"  => 300
+        "M15" => 900
+        "M30" => 1800
+        "H1"  => 3600
+        "H2"  => 7200
+        => 14400
+
+// "da M1" include anche i grafici in secondi
+isVisible(string from, string to) =>
+    int sec = timeframe.in_seconds()
+    timeframe.isintraday and (from == "M1" or sec >= tfSeconds(from)) and sec <= tfSeconds(to)
+
+// Durata della sessione in millisecondi, ricavata da "HHMM-HHMM"
+durationMs(string hours) =>
+    float a = str.tonumber(str.substring(hours, 0, 2)) * 60 + str.tonumber(str.substring(hours, 2, 4))
+    float b = str.tonumber(str.substring(hours, 5, 7)) * 60 + str.tonumber(str.substring(hours, 7, 9))
+    float m = b > a ? b - a : b - a + 1440
+    m * 60000
+
+labelText(string name, string side, float price) =>
+    name + " " + side + (showPrice ? "  " + str.tostring(price, format.mintick) : "")
+
+newSession(string name, color col, int t, float h, float l) =>
+    color none = color.new(col, 100)
+    box bx = showBox ? box.new(bar_index, h, bar_index, l, border_color = none, bgcolor = color.new(col, boxTransp)) : na
+    line hiLn = line.new(bar_index, h, bar_index, h, color = col, width = 1)
+    line loLn = line.new(bar_index, l, bar_index, l, color = col, width = 1)
+    label hiLb = showLabels ? label.new(bar_index, h, labelText(name, "Max", h), color = none, textcolor = col, style = label.style_label_left, size = size.small) : na
+    label loLb = showLabels ? label.new(bar_index, l, labelText(name, "Min", l), color = none, textcolor = col, style = label.style_label_left, size = size.small) : na
+    Sess.new(t, h, l, true, true, bx, hiLn, loLn, hiLb, loLb)
+
+removeSession(Sess s) =>
+    box.delete(s.bx)
+    line.delete(s.hiLn)
+    line.delete(s.loLn)
+    label.delete(s.hiLb)
+    label.delete(s.loLb)
+
+// Aggiorna massimo, minimo e disegni mentre la sessione è in corso
+growSession(Sess s, string name, float h, float l) =>
+    s.hi := math.max(s.hi, h)
+    s.lo := math.min(s.lo, l)
+    box.set_top(s.bx, s.hi)
+    box.set_bottom(s.bx, s.lo)
+    box.set_right(s.bx, bar_index)
+    line.set_y1(s.hiLn, s.hi)
+    line.set_xy2(s.hiLn, bar_index, s.hi)
+    line.set_y1(s.loLn, s.lo)
+    line.set_xy2(s.loLn, bar_index, s.lo)
+    label.set_xy(s.hiLb, bar_index, s.hi)
+    label.set_text(s.hiLb, labelText(name, "Max", s.hi))
+    label.set_xy(s.loLb, bar_index, s.lo)
+    label.set_text(s.loLb, labelText(name, "Min", s.lo))
+
+// Prolunga i livelli di una sessione chiusa; quando vengono superati si fermano e sbiadiscono
+extendSession(Sess s, color col, float h, float l) =>
+    color faded = color.new(col, 55)
+    if s.hiLive
+        line.set_x2(s.hiLn, bar_index)
+        label.set_x(s.hiLb, bar_index)
+        if h > s.hi
+            s.hiLive := false
+            line.set_color(s.hiLn, faded)
+            label.set_textcolor(s.hiLb, faded)
+    if s.loLive
+        line.set_x2(s.loLn, bar_index)
+        label.set_x(s.loLb, bar_index)
+        if l < s.lo
+            s.loLive := false
+            line.set_color(s.loLn, faded)
+            label.set_textcolor(s.loLb, faded)
+
+// Elabora una singola barra (o sotto-barra, sui timeframe alti)
+stepSession(Track tr, string name, float dur, color col, bool inS, int t, float h, float l) =>
+    bool isNew = inS and not tr.was
+    // Sui titoli azionari le barre di due giorni possono essere contigue: conta il tempo trascorso
+    if inS and tr.was and tr.list.size() > 0
+        Sess prev = tr.list.last()
+        isNew := t - prev.t0 >= dur
+    if isNew
+        tr.list.push(newSession(name, col, t, h, l))
+        if tr.list.size() > keep
+            removeSession(tr.list.shift())
+    int n = tr.list.size()
+    if n > 0
+        for i = 0 to n - 1
+            Sess s = tr.list.get(i)
+            if inS and i == n - 1
+                growSession(s, name, h, l)
+            else if extendLv
+                extendSession(s, col, h, l)
+    tr.was := inS
+    n
+
+runSession(Track tr, bool on, string name, string hours, color col, array<int> flags, array<int> ts, array<float> hs, array<float> ls) =>
+    int n = ts.size()
+    if on and n > 0
+        float dur = durationMs(hours)
+        for i = 0 to n - 1
+            stepSession(tr, name, dur, col, flags.get(i) == 1, ts.get(i), hs.get(i), ls.get(i))
+    n
+
+// ───────────── Dati ─────────────
+inSession(string hours) =>
+    na(time(timeframe.period, hours, tz)) ? 0 : 1
+
+// Sopra M15 legge le barre da 15 minuti, così orari e livelli restano precisi anche su H1 e H4
+string dataTf = timeframe.in_seconds() > 900 ? "15" : timeframe.period
+[ts, hs, ls, asiaIn, lonIn, nyIn] = request.security_lower_tf(syminfo.tickerid, dataTf, [time, high, low, inSession(asiaTime), inSession(lonTime), inSession(nyTime)])
+
+// ───────────── Esecuzione ─────────────
+var Track asia = Track.new(array.new<Sess>())
+var Track lon  = Track.new(array.new<Sess>())
+var Track ny   = Track.new(array.new<Sess>())
+
+runSession(asia, asiaOn and isVisible(asiaFrom, asiaTo), "Asia", asiaTime, asiaCol, asiaIn, ts, hs, ls)
+runSession(lon, lonOn and isVisible(lonFrom, lonTo), "Londra", lonTime, lonCol, lonIn, ts, hs, ls)
+runSession(ny, nyOn and isVisible(nyFrom, nyTo), "New York", nyTime, nyCol, nyIn, ts, hs, ls)

@@ -14,7 +14,7 @@
 pub mod background;
 mod chart;
 mod layout;
-mod styled;
+pub(crate) mod styled;
 mod surround;
 
 use super::capture::Capture;

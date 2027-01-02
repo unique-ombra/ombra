@@ -69,6 +69,9 @@ pub(super) struct FrameData<'a> {
     pub extended: Option<ExtendedQuote>,
     /// How late the market is published, for the "D" beside its price.
     pub delay: Option<std::time::Duration>,
+    /// Custom build: a picture, which leaves out the rates and the calendar's news: nothing in it
+    /// can be pointed at to say more.
+    pub still: bool,
 }
 
 impl FrameData<'_> {
@@ -716,7 +719,7 @@ impl ChartCard {
             projection.header_bottom += values_line::LINE_HEIGHT;
         }
         // Custom build: the market's interest rates, in a row under the values line.
-        let macro_summary = if main_visible {
+        let macro_summary = if main_visible && !data.still {
             self.macro_summary(data)
         } else {
             None
@@ -737,7 +740,9 @@ impl ChartCard {
                 plot,
                 super::events::strip_height(&event_markers),
             );
-            super::economic::paint(&clipped, &news, style.fill.foot());
+            if !data.still {
+                super::economic::paint(&clipped, &news, style.fill.foot());
+            }
             event_markers
         } else {
             Vec::new()

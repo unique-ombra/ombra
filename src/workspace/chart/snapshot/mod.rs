@@ -17,7 +17,7 @@ use crate::service::snapshot::raster;
 use crate::service::{system::timezone, work_queue};
 use crate::ui::icons::Icon;
 use crate::ui::kit;
-use crate::ui::snapshot_studio::capture::ChartParts;
+use crate::ui::snapshot_studio::capture::{ChartParts, cached_logo_image};
 use crate::ui::snapshot_studio::window::Export;
 use crate::ui::{SnapshotError, SnapshotFrame};
 use crate::workspace::drawing::content::snapshot_images;
@@ -211,7 +211,7 @@ impl ChartWorkspace {
     /// pictures that are loaded. Drawings are left out while the workspace hides them all, so a
     /// picture shows what the chart does and a capture knows it has none to offer; a Shift
     /// measurement on screen is in it either way. The market's
-    /// logo is not looked up: only a Studio capture shows one. The countdown is the one at
+    /// logo is not looked up here: who shows it asks for it. The countdown is the one at
     /// `now_ms`, the instant of the capture, and stays that in the picture.
     fn chart_parts(
         &self,
@@ -285,11 +285,15 @@ impl ChartWorkspace {
         let size = chart.chart.snapshot_size();
         let dimensions = SnapshotDimensions::fit(size.x, size.y, options.scale)
             .ok_or(CaptureError::NotLaidOut)?;
-        let parts = self.chart_parts(ctx, index, options.include_trading, now_ms());
+        let mut parts = self.chart_parts(ctx, index, options.include_trading, now_ms());
+        parts.logo = cached_logo_image(ctx, &parts.symbol, parts.source);
         chart
             .chart
             .snapshot_scene(
-                &parts.input(SnapshotFrame::default()),
+                &parts.input(SnapshotFrame {
+                    heading: parts.heading(),
+                    ..SnapshotFrame::default()
+                }),
                 dimensions,
                 ui::theme::chart_surface(),
             )
